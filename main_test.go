@@ -138,7 +138,8 @@ func TestRun(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var stdout, stderr bytes.Buffer
-			err := run(context.Background(), tt.args, env(tt.env), &stdout, &stderr, time.Now)
+			con := console{In: strings.NewReader(""), Out: &stdout, Err: &stderr}
+			err := run(context.Background(), tt.args, env(tt.env), con, time.Now)
 
 			if tt.wantErr == "" && err != nil {
 				t.Fatalf("unexpected error: %v", err)
@@ -181,51 +182,78 @@ func newConsole(t *testing.T) (string, string) {
 func TestExportCertificateTrust(t *testing.T) {
 	url, fingerprint := newConsole(t)
 	wrong := strings.Repeat("00", 32)
+	line := "FWCHECK_UNIFI_CERT_FINGERPRINT=" + fingerprint
 
 	tests := []struct {
 		name        string
 		fingerprint string
-		wantErr     []string
+		interactive bool
+		input       string
+		wantExport  bool
+		wantErr     []string // in the returned error
+		wantStderr  []string // printed while running
+		notStderr   string   // must not be printed
 	}{
 		{
-			name: "unknown certificate: hint with the line to add",
-			wantErr: []string{
-				"is self-signed and issued for example.com",
-				"To trust this certificate, add this line",
-				"FWCHECK_UNIFI_CERT_FINGERPRINT=" + fingerprint,
-			},
+			name:    "unknown certificate without terminal: hint with the line to add",
+			wantErr: []string{"is self-signed and issued for example.com", "To trust this certificate, add this line", line},
 		},
 		{
-			name:        "changed certificate: hint with old and new fingerprint",
-			fingerprint: wrong,
-			wantErr: []string{
-				"has changed",
-				"pinned:    00:00:",
-				"Otherwise someone may be intercepting the connection",
-				"FWCHECK_UNIFI_CERT_FINGERPRINT=" + fingerprint,
-			},
+			name:        "unknown certificate, confirmed in terminal: export runs and shows the line",
+			interactive: true, input: "y\n", wantExport: true,
+			wantStderr: []string{"is self-signed", "Trust this certificate and continue? [y/N]", "To not be asked again", line},
 		},
-		{name: "pinned certificate: export runs", fingerprint: fingerprint},
+		{
+			name: "confirmed with yes", interactive: true, input: "YES\n", wantExport: true,
+		},
+		{
+			name: "declined in terminal", interactive: true, input: "n\n",
+			wantErr: []string{"not trusted, nothing was sent"}, notStderr: "To not be asked again",
+		},
+		{
+			name: "empty answer means no", interactive: true, input: "\n",
+			wantErr: []string{"not trusted, nothing was sent"},
+		},
+		{
+			name: "end of input without answer: hint with the line to add", interactive: true, input: "",
+			wantErr: []string{"To trust this certificate, add this line", line},
+		},
+		{
+			name: "changed certificate: never asks, even in a terminal", fingerprint: wrong, interactive: true, input: "y\n",
+			wantErr:   []string{"has changed", "pinned:    00:00:", "Otherwise someone may be intercepting the connection", line},
+			notStderr: "Trust this certificate",
+		},
+		{name: "pinned certificate: export runs without asking", fingerprint: fingerprint, interactive: true, wantExport: true, notStderr: "Trust this"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			out := filepath.Join(t.TempDir(), "export")
-			var stdout bytes.Buffer
+			var stdout, stderr bytes.Buffer
+			con := console{In: strings.NewReader(tt.input), Interactive: tt.interactive, Out: &stdout, Err: &stderr}
 			now := func() time.Time { return time.Date(2026, 12, 20, 15, 0, 0, 0, time.UTC) }
 			err := run(context.Background(), []string{"export"}, env(map[string]string{
 				"FWCHECK_UNIFI_URL":              url,
 				"FWCHECK_UNIFI_API_KEY":          "key",
 				"FWCHECK_UNIFI_CERT_FINGERPRINT": tt.fingerprint,
 				"FWCHECK_EXPORT_DIR":             out,
-			}), &stdout, &bytes.Buffer{}, now)
+			}), con, now)
 
-			if len(tt.wantErr) == 0 {
+			for _, w := range tt.wantStderr {
+				if !strings.Contains(stderr.String(), w) {
+					t.Errorf("stderr does not contain %q:\n%s", w, stderr.String())
+				}
+			}
+			if tt.notStderr != "" && strings.Contains(stderr.String(), tt.notStderr) {
+				t.Errorf("stderr contains %q:\n%s", tt.notStderr, stderr.String())
+			}
+
+			if tt.wantExport {
 				if err != nil {
 					t.Fatalf("unexpected error: %v", err)
 				}
 				want := filepath.Join(out, "2026-12-20T150000Z")
 				if strings.TrimSpace(stdout.String()) != want {
-					t.Errorf("stdout = %q, want %q", stdout.String(), want)
+					t.Errorf("stdout = %q, want only the snapshot path %q", stdout.String(), want)
 				}
 				if _, err := os.Stat(filepath.Join(want, "snapshot.json")); err != nil {
 					t.Error(err)
@@ -244,5 +272,31 @@ func TestExportCertificateTrust(t *testing.T) {
 				t.Error("export directory created although the certificate was not trusted")
 			}
 		})
+	}
+}
+
+func TestIsTerminal(t *testing.T) {
+	f, err := os.CreateTemp(t.TempDir(), "stdin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = f.Close() }()
+	if isTerminal(f) {
+		t.Error("a regular file is not a terminal")
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if isTerminal(f) {
+		t.Error("a closed file is not a terminal")
+	}
+
+	null, err := os.Open(os.DevNull)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = null.Close() }()
+	if isTerminal(null) {
+		t.Error("os.DevNull is not a terminal (stdin under cron and systemd)")
 	}
 }

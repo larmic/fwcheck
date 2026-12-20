@@ -97,27 +97,31 @@ The API key is sent with every request, so fwcheck only talks to a console whose
 trusts. Verification is never switched off.
 
 * **Certificate from a public CA** (e.g. Let's Encrypt) for the host in `FWCHECK_UNIFI_URL`: works as is.
-* **Factory certificate of the console** (self-signed, issued for `unifi.local`): the first
-  `fwcheck export` stops before sending anything and prints the certificate's fingerprint and the
-  line that trusts it:
+* **Factory certificate of the console** (self-signed, issued for `unifi.local`): fwcheck stops
+  before sending anything and shows the certificate's fingerprint:
 
   ```
-  fwcheck: the certificate of udm.example.com is self-signed and issued for unifi.local, ….
+  the certificate of udm.example.com is self-signed and issued for unifi.local, ….
   This is normal for a UniFi console without its own certificate.
 
     fingerprint: 3F:A1:5C:0E:…:E2:90:4B:7D
 
   To be sure, compare it with the fingerprint your browser shows for https://udm.example.com.
-  To trust this certificate, add this line to your configuration (.env) and run again:
+  Trust this certificate and continue? [y/N] y
+
+  To not be asked again, add this line to your configuration (.env):
 
     FWCHECK_UNIFI_CERT_FINGERPRINT=3FA15C0E…E2904B7D
   ```
 
   Compare the fingerprint with the one your browser shows (certificate details, SHA-256) while you
-  are in your own network, then add the line. From then on fwcheck accepts exactly this certificate,
-  for whatever name it is issued, and nothing else.
+  are in your own network. In a terminal, `y` continues the export; anything else aborts it.
+  Without a terminal (cron, systemd, a pipe) fwcheck never asks: it stops and prints the line instead.
+  Add the line to your `.env`: from then on fwcheck accepts exactly this certificate, for whatever
+  name it is issued, and nothing else, without asking.
 * **Certificate changed** (new certificate installed, console reset): fwcheck stops and shows the
-  pinned and the presented fingerprint. Update the line only if you changed the certificate yourself.
+  pinned and the presented fingerprint. It deliberately does not ask, so a habitual `y` cannot
+  accept a swapped certificate. Update the line only if you changed the certificate yourself.
 
 The fingerprint can also be read with
 `openssl s_client -connect <host>:443 </dev/null 2>/dev/null | openssl x509 -noout -fingerprint -sha256`.
