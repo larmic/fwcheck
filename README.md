@@ -342,6 +342,7 @@ make validate     # run `fwcheck validate` on ./fwcheck.yaml
 make validate-draft # draft from the newest snapshot and validate that draft
 make plan         # run `fwcheck plan` on ./fwcheck.yaml
 make plan-draft   # draft from the newest snapshot and plan that draft
+make fwcheck-help # the help of fwcheck; CMD=plan for the help of one command
 ```
 
 Code layout:

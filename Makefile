@@ -5,7 +5,7 @@ LDFLAGS := -s -w -X main.version=$(VERSION)
 MIN_COVERAGE ?= 80
 
 .DEFAULT_GOAL := help
-.PHONY: help go-build-binary go-build-dist check tidy-check go-test coverage lint vuln export draft validate validate-draft plan plan-draft
+.PHONY: help go-build-binary go-build-dist check tidy-check go-test coverage lint vuln export draft validate validate-draft plan plan-draft fwcheck-help
 
 help: ## Outputs this help screen
 	@grep -E '(^[a-zA-Z0-9_-]+:.*?##.*$$)|(^##)' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}{printf "\033[32m%-30s\033[0m %s\n", $$1, $$2}' | sed -e 's/\[32m##/[33m/'
@@ -56,6 +56,9 @@ validate-draft: ## Drafts from the newest snapshot and validates that draft wher
 	@set -a; if [ -f .env ]; then . ./.env; fi; set +a; \
 	draft=$$(go run -ldflags "$(LDFLAGS)" . draft) && \
 	go run -ldflags "$(LDFLAGS)" . validate "$$draft"
+
+fwcheck-help: ## Shows the help of fwcheck itself, or of one command with CMD=<command> (e.g. CMD=plan)
+	@go run -ldflags "$(LDFLAGS)" . help $(CMD)
 
 plan: ## Runs fwcheck plan on ./fwcheck.yaml (shows the tests it results in)
 	go run -ldflags "$(LDFLAGS)" . plan
