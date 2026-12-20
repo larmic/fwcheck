@@ -449,7 +449,7 @@ func TestValidateCommand(t *testing.T) {
 		{name: "valid file", args: []string{good}, wantStdout: good + ": ok (1 networks, 0 devices, 1 expectations)\n"},
 		{name: "shape problems with lines", args: []string{bad}, wantErr: "has 2 problem(s)", wantStderr: []string{bad + `:4: unknown key "alow"`, bad + `:4: missing "allow"`}},
 		{name: "every problem is reported", args: []string{broken}, wantErr: "has 2 problem(s)", wantStderr: []string{broken + `:3: unknown key "alow"`, broken + `:3: missing "allow"`}},
-		{name: "missing default file", wantErr: "fwcheck.yaml not found; create it from a draft (make spec)"},
+		{name: "missing default file", wantErr: "fwcheck.yaml not found; save a reviewed draft there or name a file"},
 		{name: "missing named file", args: []string{filepath.Join(dir, "nope.yaml")}, wantErr: "validate: open"},
 		{name: "two files", args: []string{good, bad}, wantErr: "validate takes at most one file", wantUsage: true},
 	}

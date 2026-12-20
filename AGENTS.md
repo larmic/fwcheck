@@ -54,6 +54,6 @@ make            # list all targets
 make check      # everything CI checks (run before committing)
 make export     # run fwcheck export locally
 make draft      # run fwcheck draft on the newest snapshot
-make spec       # draft, move it to ./fwcheck.yaml, validate
+make validate-draft # draft from the newest snapshot and validate that draft
 make vuln       # govulncheck
 ```

@@ -23,7 +23,7 @@ func runValidate(args []string, con console) error {
 
 	data, err := fs.ReadFile(os.DirFS(filepath.Dir(file)), filepath.Base(file))
 	if errors.Is(err, fs.ErrNotExist) && len(args) == 0 {
-		return fmt.Errorf("validate: %s not found; create it from a draft (make spec) or name a file: fwcheck validate <file>", file)
+		return fmt.Errorf("validate: %s not found; save a reviewed draft there or name a file: fwcheck validate <file>", file)
 	}
 	if err != nil {
 		return fmt.Errorf("validate: %w", err)

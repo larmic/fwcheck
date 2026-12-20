@@ -27,4 +27,3 @@ go.work.sum
 # fwcheck export snapshots and the desired state: they describe your network, never commit them
 /export/
 /fwcheck.yaml
-/fwcheck.yaml.bak

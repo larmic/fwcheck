@@ -5,7 +5,7 @@ LDFLAGS := -s -w -X main.version=$(VERSION)
 MIN_COVERAGE ?= 80
 
 .DEFAULT_GOAL := help
-.PHONY: help go-build-binary go-build-dist check tidy-check go-test coverage lint vuln export draft validate spec
+.PHONY: help go-build-binary go-build-dist check tidy-check go-test coverage lint vuln export draft validate validate-draft
 
 help: ## Outputs this help screen
 	@grep -E '(^[a-zA-Z0-9_-]+:.*?##.*$$)|(^##)' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}{printf "\033[32m%-30s\033[0m %s\n", $$1, $$2}' | sed -e 's/\[32m##/[33m/'
@@ -52,9 +52,7 @@ draft: ## Runs fwcheck draft on the newest snapshot (writes fwcheck.draft.yaml i
 validate: ## Runs fwcheck validate on ./fwcheck.yaml
 	go run -ldflags "$(LDFLAGS)" . validate
 
-spec: ## Drafts from the newest snapshot, moves the draft to ./fwcheck.yaml (old one kept as .bak) and validates it
+validate-draft: ## Drafts from the newest snapshot and validates that draft where it is (nothing is copied)
 	@set -a; if [ -f .env ]; then . ./.env; fi; set +a; \
 	draft=$$(go run -ldflags "$(LDFLAGS)" . draft) && \
-	if [ -f fwcheck.yaml ]; then mv fwcheck.yaml fwcheck.yaml.bak && echo "previous fwcheck.yaml kept as fwcheck.yaml.bak"; fi && \
-	mv "$$draft" fwcheck.yaml && echo "$$draft -> fwcheck.yaml" && \
-	go run -ldflags "$(LDFLAGS)" . validate
+	go run -ldflags "$(LDFLAGS)" . validate "$$draft"

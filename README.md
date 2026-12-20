@@ -150,9 +150,9 @@ export/2026-12-20T140405Z/
 └── fwcheck.draft.yaml
 ```
 
-You review it and save it as `fwcheck.yaml`, the file later commands test against (`make spec`
-does that in one step, see [below](#fwcheck-validate)). Running `draft` again replaces the draft of
-that snapshot (it follows from the snapshot alone); fwcheck never writes `fwcheck.yaml`.
+You review it and save it as `fwcheck.yaml`, the file later commands test against. Running `draft`
+again replaces the draft of that snapshot (it follows from the snapshot alone); fwcheck never writes
+`fwcheck.yaml`.
 
 `fwcheck.yaml` describes your network (names, addresses, VLANs). Keep it out of this repository:
 `/fwcheck.yaml` is git-ignored here. If you want its history, keep it in a private repository of
@@ -257,7 +257,7 @@ Checks a desired state file and reports every problem with its line, like a comp
 ```sh
 fwcheck validate                     # checks ./fwcheck.yaml
 fwcheck validate path/to/file.yaml   # checks any file, e.g. a draft in export/<snapshot>/
-make spec                            # draft from the newest snapshot, move it to ./fwcheck.yaml, validate
+make validate-draft                  # drafts from the newest snapshot and validates that draft
 ```
 
 ```
@@ -279,10 +279,6 @@ It works offline and needs no configuration. It checks:
 Exit code `0` if the file is valid, `1` otherwise. Whether the content is what you want is not
 checked: that is the review.
 
-`make spec` is meant for trying things out: it replaces `./fwcheck.yaml` with the newest draft. The
-previous `fwcheck.yaml` is kept as `fwcheck.yaml.bak` (one generation only), so do not run it on a file
-you are reviewing.
-
 ## Local development
 
 Requirements: [Go](https://go.dev/doc/install) (version from [go.mod](go.mod)) and
@@ -297,7 +293,7 @@ make go-build-dist # build the release binaries and checksums.txt into ./dist
 make export       # run `fwcheck export` with the FWCHECK_* variables from .env or your shell
 make draft        # run `fwcheck draft` on the newest snapshot
 make validate     # run `fwcheck validate` on ./fwcheck.yaml
-make spec         # draft, move the draft to ./fwcheck.yaml (old one kept as .bak), validate
+make validate-draft # draft from the newest snapshot and validate that draft
 ```
 
 Code layout:
