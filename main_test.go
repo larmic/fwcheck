@@ -10,11 +10,14 @@ import (
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	testrun "github.com/larmic/fwcheck/internal/run"
 )
 
 func env(vars map[string]string) func(string) string {
@@ -569,5 +572,104 @@ func TestPlanCommand(t *testing.T) {
 				t.Errorf("stderr = %q, want %q", stderr.String(), tt.wantStderr)
 			}
 		})
+	}
+}
+
+// fakeNetworks lets every connection from Home to IoT succeed and drops everything else.
+type fakeNetworks struct{}
+
+func (fakeNetworks) Network(name string, vlan int) (testrun.Network, error) {
+	return testrun.Network{Name: name, VLAN: vlan, Addr: netip.MustParseAddr(fmt.Sprintf("10.0.%d.2", vlan))}, nil
+}
+
+func (fakeNetworks) Listen(testrun.Network, testrun.Port, func(netip.Addr) bool) (func() error, error) {
+	return func() error { return nil }, nil
+}
+
+func (fakeNetworks) Probe(_ context.Context, from testrun.Network, _ testrun.Port, to netip.Addr) testrun.Outcome {
+	if from.Name == "Home" && to == netip.MustParseAddr("10.0.30.2") {
+		return testrun.Connected
+	}
+	return testrun.TimedOut
+}
+
+func (fakeNetworks) Resolve(context.Context, string) (netip.Addr, error) {
+	return netip.Addr{}, errors.New("no DNS in tests")
+}
+
+func TestRunCommand(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, content string) string {
+		t.Helper()
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	networks := "version: 1\nports: [tcp/443]\nnetworks:\n  Home: { vlan: 10, zone: Internal }\n  IoT:  { vlan: 30, zone: IoT }\nexpect:\n"
+	passing := write("pass.yaml", networks+"  - { from: Home, to: IoT, allow: true }\n  - { from: IoT, to: Home, allow: false }\n")
+	failing := write("fail.yaml", networks+"  - { from: Home, to: IoT, allow: false }\n  - { from: IoT, to: Home, allow: false }\n")
+	conflict := write("conflict.yaml", networks+"  - { from: Home, to: IoT, ports: [tcp/22], allow: true }\n  - { from: Home, to: IoT, ports: [tcp/22, tcp/80], allow: false }\n")
+
+	original := newSystem
+	t.Cleanup(func() { newSystem = original })
+	newSystem = func(string) (testrun.System, error) { return fakeNetworks{}, nil }
+
+	tests := []struct {
+		name       string
+		args       []string
+		env        map[string]string
+		system     func(string) (testrun.System, error)
+		wantErr    string
+		wantStdout []string
+	}{
+		{name: "all tests pass", args: []string{passing}, wantStdout: []string{passing + ": 2 tests: 2 passed, 0 failed, 0 skipped", "ok    → IoT   allow  tcp/443"}},
+		{name: "a test fails", args: []string{failing}, wantErr: "run: 1 test(s) failed", wantStdout: []string{"FAIL  → IoT   block  tcp/443: expected block, got connected (line 7)"}},
+		{name: "conflicts are not run", args: []string{conflict}, wantErr: "has 1 conflict(s), see fwcheck plan"},
+		{name: "invalid configuration", args: []string{passing}, env: map[string]string{"FWCHECK_RUN_TIMEOUT": "soon", "FWCHECK_RUN_PARALLEL": "0"}, wantErr: "FWCHECK_RUN_TIMEOUT \"soon\""},
+		{name: "no system", args: []string{passing}, system: func(string) (testrun.System, error) { return nil, errors.New("needs Linux") }, wantErr: "run: needs Linux"},
+		{name: "missing file", wantErr: "run: fwcheck.yaml not found"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if tt.system != nil {
+				newSystem = tt.system
+				t.Cleanup(func() { newSystem = func(string) (testrun.System, error) { return fakeNetworks{}, nil } })
+			}
+			var stdout bytes.Buffer
+			err := run(context.Background(), append([]string{"run"}, tt.args...), env(tt.env),
+				console{In: strings.NewReader(""), Out: &stdout, Err: &bytes.Buffer{}}, time.Now)
+			if tt.wantErr == "" && err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if tt.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tt.wantErr)) {
+				t.Fatalf("err = %v, want %q", err, tt.wantErr)
+			}
+			for _, w := range tt.wantStdout {
+				if !strings.Contains(stdout.String(), w) {
+					t.Errorf("stdout does not contain %q:\n%s", w, stdout.String())
+				}
+			}
+		})
+	}
+}
+
+func TestLoadRunConfig(t *testing.T) {
+	cfg, err := loadRunConfig(env(map[string]string{"FWCHECK_RUN_TIMEOUT": "500ms", "FWCHECK_RUN_PARALLEL": "4", "FWCHECK_INTERNET_HOST": "example.org"}))
+	if err != nil || cfg.Timeout != 500*time.Millisecond || cfg.Parallel != 4 || cfg.InternetHost != "example.org" || cfg.NetnsPrefix != "fwcheck-vlan" {
+		t.Errorf("cfg = %+v, err = %v", cfg, err)
+	}
+	if _, err := loadRunConfig(env(map[string]string{"FWCHECK_RUN_PARALLEL": "1000"})); err == nil {
+		t.Error("want error for too many parallel attempts")
+	}
+}
+
+func TestRandomPort(t *testing.T) {
+	for range 100 {
+		p, err := randomPort()
+		if err != nil || p < 20000 || p >= 60000 {
+			t.Fatalf("randomPort = %d, %v", p, err)
+		}
 	}
 }

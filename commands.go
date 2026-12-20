@@ -83,6 +83,27 @@ fail (exit code 1).`,
 			},
 		},
 		{
+			name:    "run",
+			args:    "[file]",
+			maxArgs: 1,
+			summary: "Run every test of a desired state file (default fwcheck.yaml) once and report the results",
+			help: `Runs on the checker (Linux, root or CAP_SYS_ADMIN and CAP_NET_ADMIN). For every network of the
+file it enters the network namespace FWCHECK_NETNS_PREFIX<VLAN>, set up beforehand by the
+system, and connects to every target of the plan (see fwcheck plan). Between networks it
+opens a short-lived test port itself; devices, the gateway and the internet are contacted
+directly. Results go to the console; exit code 0 if every test passed, 1 otherwise.
+Run it from a scheduler (systemd timer, cron) to test regularly.
+
+Environment:
+  FWCHECK_NETNS_PREFIX   prefix of the namespace per VLAN (default "fwcheck-vlan")
+  FWCHECK_INTERNET_HOST  host for tests to the internet; unset skips them
+  FWCHECK_RUN_TIMEOUT    timeout per connection attempt (default "3s")
+  FWCHECK_RUN_PARALLEL   connection attempts at the same time (default 16)`,
+			run: func(ctx context.Context, args []string, getenv func(string) string, con console, _ func() time.Time) error {
+				return runRun(ctx, args, getenv, con)
+			},
+		},
+		{
 			name:    "version",
 			summary: "Print the version",
 			run: func(_ context.Context, _ []string, _ func(string) string, con console, _ func() time.Time) error {

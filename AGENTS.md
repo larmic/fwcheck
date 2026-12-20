@@ -7,9 +7,9 @@ Humans are welcome to follow them too.
 
 fwcheck, a CLI that checks a UniFi firewall against a desired state. Go; the only dependency is
 `go.yaml.in/yaml/v3` for reading the desired state.
-`fwcheck export`, `draft`, `validate` and `plan` are implemented; the planned commands are listed in `README.md`.
+`fwcheck export`, `draft`, `validate`, `plan` and `run` are implemented; the planned commands are listed in `README.md`.
 
-- `main.go`: command dispatch (`export`, `draft`, `validate`, `plan`, `version`, `help`), help texts in `commands.go`
+- `main.go`: command dispatch (`export`, `draft`, `validate`, `plan`, `run`, `version`, `help`), help texts in `commands.go`
 - `config.go`: configuration from `FWCHECK_*` environment variables
 - `internal/unifi`: read-only client for the UniFi Network Integration API
 - `internal/export`: writes the dated JSON snapshot; `internal/snapshot`: its file format, reads it back
@@ -17,7 +17,11 @@ fwcheck, a CLI that checks a UniFi firewall against a desired state. Go; the onl
 - `internal/draft`: derives the desired state from a snapshot; test data must be made up, never taken
   from a real network (see `internal/draft/testdata`)
 - `internal/spec/validate.go`: the checks of `fwcheck validate`
-- `internal/plan`: turns a desired state into the concrete tests (`fwcheck plan`, later `run`)
+- `internal/plan`: turns a desired state into the concrete tests (`fwcheck plan`)
+- `internal/run`: executes them (`fwcheck run`); network access behind the `System` interface,
+  `linux.go` enters network namespaces, tested for real by `make integration` (privileged Docker)
+- Anything sent to Docker must not contain `.env`, `export/` or `fwcheck.yaml`: build contexts are
+  made from `git ls-files`, see the `integration` target
 - `internal/specfile`: writes and reads the desired state as YAML
 - A desired state (`fwcheck.yaml`) and snapshots (`export/`) describe a real network and never go into
   this repository; both are git-ignored

@@ -19,7 +19,7 @@ the desired state.
 | `fwcheck validate` | **implemented** | Does the YAML match its schema? Can every name be resolved?               |
 | `fwcheck plan`     | **implemented** | Dry run: which tests result from the YAML?                                |
 | `fwcheck drift`    | planned         | New export against the YAML: have rules changed? Static, no root needed   |
-| `fwcheck run`      | planned         | Run the tests from one network namespace per VLAN, publish results to MQTT |
+| `fwcheck run`      | **implemented** | Run every test once from one network namespace per VLAN, console output (MQTT planned) |
 
 `fwcheck version` prints the version. `fwcheck help` (or `-h`, `--help`) lists the commands;
 `fwcheck <command> --help` or `fwcheck help <command>` shows what a command does and which
@@ -325,6 +325,63 @@ Two equally specific lines that disagree are a **conflict**; `plan` then fails w
 The full plan of the example network is in
 [internal/plan/testdata/example.plan.txt](internal/plan/testdata/example.plan.txt).
 
+## `fwcheck run`
+
+Runs every test of the plan once, prints the results and exits: `0` if every test passed, `1`
+otherwise. To test regularly, start it from a scheduler (systemd timer, cron). It runs on the
+checker, a Linux machine connected to every VLAN.
+
+```sh
+sudo fwcheck run                     # runs ./fwcheck.yaml
+sudo fwcheck run path/to/file.yaml
+```
+
+```
+fwcheck.yaml: 403 tests: 399 passed, 2 failed, 2 skipped
+
+from IoT (VLAN 3, zone IoT)
+  ok    → Intern    block  tcp/22, tcp/80, tcp/443, tcp/41237
+  FAIL  → gateway   block  tcp/22: expected block, got connected (line 79)
+  skip  → internet  allow  tcp/22, tcp/80, tcp/443, tcp/41237: no internet target configured (FWCHECK_INTERNET_HOST) (line 80)
+```
+
+### What you need
+
+* **Linux, root** (or `CAP_SYS_ADMIN` and `CAP_NET_ADMIN`).
+* **One network namespace per VLAN**, named `fwcheck-vlan<VLAN ID>` (e.g. `fwcheck-vlan5`), each with
+  an interface in that VLAN, an IPv4 address and a default route to the UniFi gateway. The system
+  sets them up, fwcheck only enters them; a step-by-step setup follows.
+* fwcheck changes nothing in UniFi and nothing in the network setup.
+
+### Configuration
+
+| Variable                | Default        | Description                                                        |
+|-------------------------|----------------|--------------------------------------------------------------------|
+| `FWCHECK_NETNS_PREFIX`  | `fwcheck-vlan` | Prefix of the network namespace per VLAN                           |
+| `FWCHECK_INTERNET_HOST` | –              | Host for tests to the internet. Unset: these tests are skipped, so nothing is sent to a third party you did not choose |
+| `FWCHECK_RUN_TIMEOUT`   | `3s`           | Timeout per connection attempt                                     |
+| `FWCHECK_RUN_PARALLEL`  | `16`           | Connection attempts at the same time                               |
+
+### How a test is decided
+
+* **Between networks** the checker opens a short-lived test port in the target network itself
+  (TCP: accepts and closes; UDP: echoes, only to its own addresses) and connects from the source
+  network. Connected means allowed; a refusal or no answer means blocked.
+* **To devices, the gateway and the internet** it connects to the real target. Connected or refused
+  (a closed port answers itself) means the firewall let the packet through; no answer means
+  blocked. UDP is only tested on port 53 with a DNS query; other UDP ports of real targets are
+  skipped, nothing answers them reliably.
+* `tcp/random` and `udp/random` use one random port from 20000–59999 per run.
+* An offline device does not answer either and therefore looks blocked: an `allow` test to it fails,
+  a `block` test passes. Run with the devices online.
+* Devices given only by MAC address are skipped for now; resolving them via UniFi comes later.
+
+### Testing the namespace code
+
+`make integration` tests the Linux part against real network namespaces with an nftables router in
+a privileged Docker container. It sends only files git tracks or would track to Docker, never
+`.env`, `export/` or `fwcheck.yaml`.
+
 ## Local development
 
 Requirements: [Go](https://go.dev/doc/install) (version from [go.mod](go.mod)) and
@@ -343,6 +400,7 @@ make validate-draft # draft from the newest snapshot and validate that draft
 make plan         # run `fwcheck plan` on ./fwcheck.yaml
 make plan-draft   # draft from the newest snapshot and plan that draft
 make fwcheck-help # the help of fwcheck; CMD=plan for the help of one command
+make integration  # test fwcheck run against real network namespaces (privileged Docker)
 ```
 
 Code layout:
@@ -352,7 +410,8 @@ Code layout:
 * `internal/export`: writes the snapshot; `internal/snapshot`: its file format, reads it back
 * `internal/spec`: the desired state (core, no I/O); `internal/draft`: snapshot → desired state;
   `internal/specfile`: writes and reads it as YAML; `spec.Validate`: the checks of `fwcheck validate`;
-  `internal/plan`: the tests of `fwcheck plan`
+  `internal/plan`: the tests of `fwcheck plan`; `internal/run`: executes them (`fwcheck run`),
+  the Linux namespace access in `internal/run/linux.go`
 
 ## Guardrails for humans and AI agents
 

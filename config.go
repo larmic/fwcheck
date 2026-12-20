@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -100,4 +101,46 @@ type draftConfig struct {
 // Keep README.md in sync with this list.
 func loadDraftConfig(getenv func(string) string) draftConfig {
 	return draftConfig{ExportDir: envOr(getenv, "FWCHECK_EXPORT_DIR", "export")}
+}
+
+type runConfig struct {
+	NetnsPrefix  string
+	InternetHost string
+	Timeout      time.Duration
+	Parallel     int
+}
+
+// loadRunConfig reads the configuration of `fwcheck run` from environment variables:
+//
+//	FWCHECK_NETNS_PREFIX   prefix of the network namespace per VLAN (default "fwcheck-vlan" → fwcheck-vlan5)
+//	FWCHECK_INTERNET_HOST  host for tests to the internet; unset skips them (no default: nothing is sent to third parties)
+//	FWCHECK_RUN_TIMEOUT    timeout per connection attempt (default "3s")
+//	FWCHECK_RUN_PARALLEL   connection attempts at the same time (default 16)
+//
+// Keep README.md in sync with this list.
+func loadRunConfig(getenv func(string) string) (runConfig, error) {
+	cfg := runConfig{
+		NetnsPrefix:  envOr(getenv, "FWCHECK_NETNS_PREFIX", "fwcheck-vlan"),
+		InternetHost: getenv("FWCHECK_INTERNET_HOST"),
+		Timeout:      3 * time.Second,
+		Parallel:     16,
+	}
+	var errs []error
+	if raw := getenv("FWCHECK_RUN_TIMEOUT"); raw != "" {
+		d, err := time.ParseDuration(raw)
+		if err != nil || d <= 0 {
+			errs = append(errs, fmt.Errorf("FWCHECK_RUN_TIMEOUT %q is not a positive duration", raw))
+		} else {
+			cfg.Timeout = d
+		}
+	}
+	if raw := getenv("FWCHECK_RUN_PARALLEL"); raw != "" {
+		n, err := strconv.Atoi(raw)
+		if err != nil || n < 1 || n > 256 {
+			errs = append(errs, fmt.Errorf("FWCHECK_RUN_PARALLEL %q is not a number between 1 and 256", raw))
+		} else {
+			cfg.Parallel = n
+		}
+	}
+	return cfg, errors.Join(errs...)
 }

@@ -5,7 +5,7 @@ LDFLAGS := -s -w -X main.version=$(VERSION)
 MIN_COVERAGE ?= 80
 
 .DEFAULT_GOAL := help
-.PHONY: help go-build-binary go-build-dist check tidy-check go-test coverage lint vuln export draft validate validate-draft plan plan-draft fwcheck-help
+.PHONY: help go-build-binary go-build-dist check tidy-check go-test coverage integration lint vuln export draft validate validate-draft plan plan-draft fwcheck-help
 
 help: ## Outputs this help screen
 	@grep -E '(^[a-zA-Z0-9_-]+:.*?##.*$$)|(^##)' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}{printf "\033[32m%-30s\033[0m %s\n", $$1, $$2}' | sed -e 's/\[32m##/[33m/'
@@ -35,6 +35,12 @@ coverage: ## Runs tests and fails if total coverage is below $(MIN_COVERAGE)%
 	@go tool cover -func=coverage.out | awk -v min=$(MIN_COVERAGE) '/^total:/ { sub("%", "", $$3); \
 		if ($$3 + 0 < min) { printf "coverage %.1f%% is below %d%%\n", $$3, min; exit 1 } \
 		printf "coverage %.1f%% (min %d%%)\n", $$3, min }'
+
+integration: ## Tests fwcheck run against real network namespaces in a privileged container (needs Docker)
+	@# only files git tracks or would track go to Docker: never .env, export/ or fwcheck.yaml
+	git ls-files --cached --others --exclude-standard -z | tar --null -T - -cf - | \
+		docker build -q -t fwcheck-integration -f internal/run/testdata/integration.Dockerfile - >/dev/null
+	docker run --rm --privileged fwcheck-integration; status=$$?; docker rmi -f fwcheck-integration >/dev/null; exit $$status
 
 lint: ## Runs golangci-lint (https://golangci-lint.run/welcome/install/)
 	golangci-lint run
