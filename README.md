@@ -115,7 +115,7 @@ make              # list all targets
 make check        # everything CI checks (run before every commit)
 make go-test      # run tests with the race detector
 make lint         # run golangci-lint
-make go-build-pi  # build ./bin/fwcheck-linux-arm64 for a 64-bit Raspberry Pi
+make go-build-dist # build the release binaries and checksums.txt into ./dist
 make export       # run `fwcheck export` with the FWCHECK_* variables of your shell
 ```
 
@@ -149,10 +149,39 @@ CI alone does not stop anything from reaching `main`. Configure a ruleset for `m
 
 No guard proves that a change is *correct*. Review what an agent built, especially new tests.
 
-## Versioning
+## Installation
 
-The version comes from git (`git describe`), there is no version file. `fwcheck version` prints it.
-Release binaries are not published yet.
+Binaries for Linux are attached to every [GitHub release](https://github.com/larmic/fwcheck/releases):
+
+| File                   | For                                                     |
+|------------------------|---------------------------------------------------------|
+| `fwcheck-linux-arm64`  | Raspberry Pi 3/4/5 with a 64-bit OS                     |
+| `fwcheck-linux-armv7`  | Raspberry Pi 2/3/4 with a 32-bit OS                     |
+| `fwcheck-linux-amd64`  | Linux on x86-64                                         |
+| `checksums.txt`        | SHA-256 checksums of the binaries                       |
+
+On a Raspberry Pi with a 64-bit OS (`uname -m` prints `aarch64`):
+
+```sh
+VERSION=v0.1.0   # see the releases page
+curl -fLO "https://github.com/larmic/fwcheck/releases/download/${VERSION}/fwcheck-linux-arm64"
+curl -fLO "https://github.com/larmic/fwcheck/releases/download/${VERSION}/checksums.txt"
+sha256sum --check --ignore-missing checksums.txt
+sudo install -m 0755 fwcheck-linux-arm64 /usr/local/bin/fwcheck
+fwcheck version
+```
+
+## Releases
+
+The version comes from git, there is no version file; `fwcheck version` prints it.
+
+| Event               | CI result                                                          | Version in binary |
+|---------------------|--------------------------------------------------------------------|-------------------|
+| Pull request, push  | binaries built and smoke-tested, not published                     | short commit SHA  |
+| Tag `v1.2.3`        | GitHub release `v1.2.3` with the binaries and `checksums.txt`     | `v1.2.3`          |
+
+Create a release with `git tag v1.2.3 && git push origin v1.2.3`. The release job runs only after `test` and
+`build` passed for the tagged commit, and it is the only job with write access to the repository.
 
 ## Dependency updates
 

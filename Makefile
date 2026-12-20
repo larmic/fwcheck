@@ -5,7 +5,7 @@ LDFLAGS := -s -w -X main.version=$(VERSION)
 MIN_COVERAGE ?= 80
 
 .DEFAULT_GOAL := help
-.PHONY: help go-build-binary go-build-pi check tidy-check go-test coverage lint vuln export
+.PHONY: help go-build-binary go-build-dist check tidy-check go-test coverage lint vuln export
 
 help: ## Outputs this help screen
 	@grep -E '(^[a-zA-Z0-9_-]+:.*?##.*$$)|(^##)' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}{printf "\033[32m%-30s\033[0m %s\n", $$1, $$2}' | sed -e 's/\[32m##/[33m/'
@@ -14,8 +14,12 @@ help: ## Outputs this help screen
 go-build-binary: ## Builds binary ./bin/fwcheck for the local machine
 	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o ./bin/fwcheck .
 
-go-build-pi: ## Builds binary ./bin/fwcheck-linux-arm64 for a 64-bit Raspberry Pi
-	CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags "$(LDFLAGS)" -o ./bin/fwcheck-linux-arm64 .
+go-build-dist: ## Builds the release binaries (linux amd64, arm64, armv7) and checksums.txt into ./dist
+	rm -rf dist
+	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "$(LDFLAGS)" -o dist/fwcheck-linux-amd64 .
+	CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags "$(LDFLAGS)" -o dist/fwcheck-linux-arm64 .
+	CGO_ENABLED=0 GOOS=linux GOARCH=arm GOARM=7 go build -trimpath -ldflags "$(LDFLAGS)" -o dist/fwcheck-linux-armv7 .
+	cd dist && shasum -a 256 fwcheck-* > checksums.txt
 
 ## —— Quality 👀——————————————————————————————————————————————————————————————————————————————————————————————————
 check: tidy-check lint coverage ## Runs all checks that CI runs (run before every commit)
