@@ -63,12 +63,17 @@ func (p *printer) networks(networks []spec.Network) {
 		p.line("")
 		return
 	}
-	p.line("networks:")
-	rows := make([][2]string, len(networks))
-	for i, n := range networks {
-		rows[i] = [2]string{"  " + scalar(n.Name) + ":", fmt.Sprintf("{ vlan: %d, zone: %s }", n.VLAN, scalar(n.Zone))}
+	p.line("networks:                    # grouped by firewall zone")
+	keyW := 0
+	for _, n := range networks {
+		keyW = max(keyW, width("  "+scalar(n.Name)+":"))
 	}
-	p.aligned(rows, nil)
+	for i, n := range networks {
+		if i == 0 || n.Zone != networks[i-1].Zone {
+			p.line("  # zone " + n.Zone)
+		}
+		p.line(pad("  "+scalar(n.Name)+":", keyW) + fmt.Sprintf(" { vlan: %d, zone: %s }", n.VLAN, scalar(n.Zone)))
+	}
 	p.line("")
 }
 
@@ -78,7 +83,7 @@ func (p *printer) devices(devices []spec.Device) {
 		p.line("")
 		return
 	}
-	p.line("devices:                     # IP addresses are looked up at run time via the UniFi client list")
+	p.line("devices:                     # IP or MAC addresses, resolved at run time via the UniFi client list")
 	rows := make([][2]string, len(devices))
 	comments := make([]string, len(devices))
 	for i, d := range devices {

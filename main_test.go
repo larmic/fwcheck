@@ -380,7 +380,7 @@ func TestDraft(t *testing.T) {
 			if !strings.Contains(stderr.String(), "expectations") {
 				t.Errorf("stderr = %q, want a summary", stderr.String())
 			}
-			if !strings.Contains(string(content), "- { from: Media,    to: nas,") {
+			if !strings.Contains(strings.Join(strings.Fields(string(content)), " "), "- { from: Media, to: nas,") {
 				t.Errorf("unexpected draft:\n%s", content)
 			}
 		})

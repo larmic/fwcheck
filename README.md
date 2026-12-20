@@ -167,32 +167,41 @@ fwcheck draft    # or: make draft
 version: 1
 ports: [tcp/22, tcp/80, tcp/443, tcp/random]   # tested where a line names no ports
 
-networks:
+networks:                                       # grouped by firewall zone
+  # zone Internal
   Home:       { vlan: 10, zone: Internal }
+  # zone IoT
   Smart Home: { vlan: 30, zone: IoT }
   Media:      { vlan: 31, zone: IoT }
 
-devices:                                        # IP addresses are looked up at run time via the UniFi client list
-  nas: 192.168.10.20
+devices:                                        # IP or MAC addresses, resolved via the UniFi client list
+  nas:            192.168.10.20
+  home-assistant: aa:bb:cc:00:00:02
 
 expect:
-  - { from: zone:Internal, to: zone:IoT,      allow: true, why: control lights and TV from phones }
-  - { from: zone:IoT,      to: zone:Internal, allow: false }
-  - { from: Media,         to: nas,           ports: [tcp/32400], allow: true, why: the TV streams from the NAS }
-  - { from: zone:IoT,      to: gateway,       ports: [tcp/53, udp/53], allow: true, why: DNS only }
+  - { from: zone:Internal,  to: zone:IoT,      allow: true, why: control lights and TV from phones }
+  - { from: zone:IoT,       to: zone:Internal, allow: false }
+  - { from: Media,          to: nas,           ports: [tcp/32400], allow: true, why: the TV streams from the NAS }
+  - { from: home-assistant, to: nas,           ports: [tcp/445], allow: true, why: backups }   # not testable
+  - { from: zone:IoT,       to: nas,           ports: [tcp/445], allow: false, why: only home-assistant is allowed }
+  - { from: zone:IoT,       to: gateway,       ports: [tcp/53, udp/53], allow: true, why: DNS only }
 ```
 
-* **`networks`**: every enabled network (VLAN) with its firewall zone.
-* **`devices`**: single devices that rules refer to, named after the UniFi client. A device without a
-  known client is called `host-<address>` and marked `TODO`; give it a name.
-* **`expect`**: each line is a statement the checker tests. `from` and `to` take a network or device
-  name, `zone:<name>` for all networks of a zone, `gateway` (the UniFi gateway itself) or `internet`.
-  When lines overlap, the most specific one wins: device before network before zone, with ports
-  before without.
-* **`why`**: the reason for a line, also shown when a test fails. The draft writes `TODO` for every
-  line that comes from your own policies or deviates from a zone default; only you know why. Where the
-  reason follows from a policy itself (a rule for a single device, see below), it is filled in. A
-  comment next to a line names the policy it comes from.
+* **`networks`**: every enabled network (VLAN) with its firewall zone, grouped by zone. This is
+  where a zone is defined: `zone:IoT` means all networks listed with `zone: IoT`.
+* **`devices`**: single devices that rules refer to, named after the UniFi client, with the IP or
+  MAC address the rule uses. A device without a known client is called `host-<address>` and marked
+  `TODO`; give it a name.
+* **`expect`**: each line is a statement about the desired state. `from` and `to` take a network or
+  device name, `zone:<name>` for all networks of a zone, `gateway` (the UniFi gateway itself) or
+  `internet`. When lines overlap, the most specific one wins: device before network before zone,
+  with ports before without. A zone line that is overridden for some of its networks says in a
+  comment which networks it still applies to, e.g. `# applies to Guest Lab`.
+* **`why`**: the reason for a line, also shown when a test fails. The draft takes it from the
+  **description of the UniFi policy** (Settings → Policy Engine → the policy → Description), so the
+  reason lives where the rule is maintained. Without a description it writes `TODO`: only you know
+  why. Where the reason follows from a policy itself (the rest of a zone around a single device, see
+  below), it is filled in. A comment next to a line names the policy it comes from.
 
 A complete draft of an example network is in
 [internal/draft/testdata/example.draft.yaml](internal/draft/testdata/example.draft.yaml).
@@ -202,14 +211,19 @@ A complete draft of an example network is in
 * For every pair of zones that contain networks, plus `gateway` and `internet` as targets, the
   rule that matches all traffic (usually the zone default *Allow/Block All Traffic*, or a policy of
   yours without filters) becomes the zone line.
-* Policies applied before it become additional lines when the checker can test them: networks,
-  devices (single IP addresses or address lists) and TCP/UDP ports.
+* Policies applied before it become additional lines: networks, devices (single IP addresses or
+  address lists) and TCP/UDP ports.
 * Return traffic rules and system rules that change nothing for a new connection are left out.
-* A policy for a single source device (by MAC or IP) cannot be tested as that device. The draft
-  tests the opposite instead: that the rest of the zone cannot reach the target.
+* A policy for a single source device (by MAC or IP) becomes a line `from: <device>`. It belongs to
+  the desired state, but the checker cannot send as that device, so the line is marked
+  `# not testable` and only `drift` compares it. Next to it the draft adds the line the checker
+  can test: the rest of the zone cannot reach the target.
 * Everything else (ICMP, IPv6 only, subnets, source ports, traffic from the internet, …) is listed as
   a comment under **Not tested**, so nothing disappears silently. **Notes** lists port and address
   lists no policy uses.
+
+Whether a line is tested is decided by fwcheck from the line itself, not by a setting in the file,
+so a failing test cannot be switched off by marking it untestable.
 
 ## Local development
 

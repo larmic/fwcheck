@@ -163,29 +163,34 @@ func TestPolicies(t *testing.T) {
 			policy: func(p *snapshot.Policy) {
 				*p = user("ALLOW", filter(`{"macAddressFilter":{"macAddresses":["AA:AA:AA:AA:AA:02"]}}`), filter(nasIP), tcp())
 			},
-			want: []string{`to: nas, allow: false, why: 'only Home Assistant is allowed, policy "rule"' }`, "applies to Home Assistant only; the checker cannot send as it"},
+			want: []string{
+				"from: home-assistant, to: nas, allow: true, why: TODO", `# policy "rule", not testable: the checker cannot send as home-assistant`,
+				`from: zone:IoT, to: nas, allow: false, why: 'only home-assistant is allowed, policy "rule"' }`,
+				" home-assistant: aa:aa:aa:aa:aa:02",
+			},
+			absent: []string{"Not tested"},
 		},
 		{
 			name: "source device by IP without destination filter: zone line covers the rest",
 			policy: func(p *snapshot.Policy) {
 				*p = user("ALLOW", filter(`{"ipAddressFilter":{"items":[{"type":"IP_ADDRESS","value":"192.168.30.99"}]}}`), nil, nil)
 			},
-			want:   []string{"applies to 192.168.30.99 only"},
-			absent: []string{"only 192.168.30.99 is allowed"},
+			want:   []string{"from: host-192-168-30-99, to: zone:Internal, allow: true, why: TODO", "not testable"},
+			absent: []string{"is allowed"},
 		},
 		{
 			name: "unknown MAC is shown as is",
 			policy: func(p *snapshot.Policy) {
 				*p = user("ALLOW", filter(`{"macAddressFilter":{"macAddresses":["bb:bb:bb:bb:bb:bb"]}}`), filter(nasIP), nil)
 			},
-			want: []string{"only bb:bb:bb:bb:bb:bb is allowed"},
+			want: []string{"only host-bb-bb-bb-bb-bb-bb is allowed", " host-bb-bb-bb-bb-bb-bb: bb:bb:bb:bb:bb:bb # TODO: name it"},
 		},
 		{
 			name: "named client of an IP source",
 			policy: func(p *snapshot.Policy) {
 				*p = user("ALLOW", filter(`{"ipAddressFilter":{"items":[{"type":"IP_ADDRESS","value":"192.168.30.5"}]}}`), filter(nasIP), nil)
 			},
-			want: []string{"only Home Assistant is allowed"},
+			want: []string{"only home-assistant is allowed"},
 		},
 		{
 			name: "same slug gets a suffix, unnamed client a host name",
@@ -193,6 +198,21 @@ func TestPolicies(t *testing.T) {
 				*p = user("ALLOW", nil, filter(`{"ipAddressFilter":{"items":[{"type":"IP_ADDRESS","value":"192.168.10.20"},{"type":"IP_ADDRESS","value":"192.168.10.21"},{"type":"IP_ADDRESS","value":"192.168.10.22"}]}}`), nil)
 			},
 			want: []string{"to: [nas, nas-2, host-192-168-10-22]", "no UniFi client has this address"},
+		},
+		{
+			name: "why comes from the description",
+			policy: func(p *snapshot.Policy) {
+				p.Description = "  backups\n to the NAS "
+				p.Destination.TrafficFilter = filter(nasIP)
+			},
+			want: []string{"to: nas, allow: true, why: backups to the NAS }"},
+		},
+		{
+			name: "one client by MAC and by IP is one device",
+			policy: func(p *snapshot.Policy) {
+				*p = user("ALLOW", filter(`{"macAddressFilter":{"macAddresses":["aa:aa:aa:aa:aa:01"]}}`), filter(`{"ipAddressFilter":{"items":[{"type":"IP_ADDRESS","value":"192.168.10.20"}]}}`), nil)
+			},
+			want: []string{" nas: [aa:aa:aa:aa:aa:01, 192.168.10.20]", "from: nas, to: nas"},
 		},
 		{name: "IPv6 only", policy: func(p *snapshot.Policy) { p.IPProtocolScope.IPVersion = "IPV6" }, want: []string{"(IPv6 only)"}},
 		{name: "ICMP", policy: func(p *snapshot.Policy) {
@@ -320,6 +340,32 @@ func TestPoliciesOutsideTestedPairs(t *testing.T) {
 	}
 	if strings.Contains(got, "Block Invalid Traffic") {
 		t.Errorf("system rules of untestable pairs are listed:\n%s", got)
+	}
+}
+
+func TestZoneLineAppliesTo(t *testing.T) {
+	tests := []struct {
+		name     string
+		networks []string // networks with a line of their own, from IoT to Internal
+		want     string
+	}{
+		{name: "some networks", networks: []string{"n-iot"}, want: "allow: false } # applies to Cameras"},
+		{name: "every network", networks: []string{"n-iot", "n-cam"}, want: "# applies to no network today, only to new networks of the zone"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := base()
+			s.Networks = append(s.Networks, snapshot.Network{ID: "n-cam", Name: "Cameras", Enabled: true, VLANID: 31, ZoneID: "z-iot"})
+			ids, err := json.Marshal(tt.networks)
+			if err != nil {
+				t.Fatal(err)
+			}
+			s.Policies = append(s.Policies, user("ALLOW", filter(`{"networkFilter":{"networkIds":`+string(ids)+`}}`), nil, nil))
+			got := spaces.ReplaceAllString(render(t, s), " ")
+			if !strings.Contains(got, tt.want) {
+				t.Errorf("missing %q:\n%s", tt.want, got)
+			}
+		})
 	}
 }
 

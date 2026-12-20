@@ -30,7 +30,7 @@ type builder struct {
 	lists        map[string]snapshot.TrafficMatchingList
 	clientsByIP  map[string]snapshot.Client
 	clientsByMAC map[string]snapshot.Client
-	deviceByKey  map[string]string // joined addresses → device name
+	deviceIndex  map[string]int // identity of a device → index in spec.Devices
 	deviceNames  map[string]bool
 }
 
@@ -44,7 +44,7 @@ func Build(s *snapshot.Snapshot) *spec.Spec {
 		lists:        make(map[string]snapshot.TrafficMatchingList),
 		clientsByIP:  make(map[string]snapshot.Client),
 		clientsByMAC: make(map[string]snapshot.Client),
-		deviceByKey:  make(map[string]string),
+		deviceIndex:  make(map[string]int),
 		deviceNames:  make(map[string]bool),
 	}
 	for _, z := range s.Zones {
@@ -96,14 +96,20 @@ func (b *builder) networksAndSourceZones() []snapshot.Zone {
 			minVLAN[z.ID] = n.VLANID
 		}
 	}
-	slices.SortFunc(b.spec.Networks, func(a, c spec.Network) int { return cmp.Compare(a.VLAN, c.VLAN) })
-
 	var sources []snapshot.Zone
 	for id := range minVLAN {
 		sources = append(sources, b.zones[id])
 	}
 	slices.SortFunc(sources, func(a, c snapshot.Zone) int {
 		return cmp.Or(cmp.Compare(minVLAN[a.ID], minVLAN[c.ID]), cmp.Compare(a.Name, c.Name))
+	})
+
+	// networks grouped by zone, in the order of the zones, so the file shows what a zone contains
+	order := func(zone string) int {
+		return slices.IndexFunc(sources, func(z snapshot.Zone) bool { return z.Name == zone })
+	}
+	slices.SortFunc(b.spec.Networks, func(a, c spec.Network) int {
+		return cmp.Or(cmp.Compare(order(a.Zone), order(c.Zone)), cmp.Compare(a.VLAN, c.VLAN))
 	})
 	return sources
 }
@@ -212,17 +218,54 @@ func (b *builder) pair(src, dst snapshot.Zone, policies []snapshot.Policy) {
 
 	line := spec.Expectation{Group: group, From: []string{spec.Zone(src.Name)}, To: []string{target(dst)}, Allow: defaultAllow}
 	if verdict.Metadata.Origin != snapshot.OriginSystem {
-		line.Why = spec.TODO
+		line.Why = why(verdict)
 		line.Comment = ref(verdict)
 		if i := slices.IndexFunc(policies[catchAll+1:], isCatchAll); i >= 0 && allows(policies[catchAll+1+i]) != defaultAllow {
 			line.Comment += ", zone default: " + verb(!defaultAllow)
 		}
 	}
+	zoneLine := len(b.spec.Expect)
 	b.spec.Expect = append(b.spec.Expect, line)
 
 	for _, p := range policies[:catchAll] {
 		b.policy(p, src, dst, defaultAllow, group, label)
 	}
+	b.appliesTo(zoneLine, src)
+}
+
+// appliesTo notes on a zone line for which networks it still holds when lines for single
+// networks of the zone override it, e.g. "applies to Lab" when Home has a line of its own.
+func (b *builder) appliesTo(zoneLine int, src snapshot.Zone) {
+	line := &b.spec.Expect[zoneLine]
+	var covered []string
+	for _, e := range b.spec.Expect[zoneLine+1:] {
+		if len(e.Ports) == 0 && slices.Equal(e.To, line.To) && b.allNetworksOf(e.From, src) {
+			covered = append(covered, e.From...)
+		}
+	}
+	if len(covered) == 0 {
+		return
+	}
+	var rest []string
+	for _, n := range b.spec.Networks {
+		if n.Zone == src.Name && !slices.Contains(covered, n.Name) {
+			rest = append(rest, n.Name)
+		}
+	}
+	note := "applies to " + strings.Join(rest, ", ")
+	if len(rest) == 0 {
+		note = "applies to no network today, only to new networks of the zone"
+	}
+	line.Comment = strings.TrimPrefix(line.Comment+"; "+note, "; ")
+}
+
+func (b *builder) allNetworksOf(names []string, zone snapshot.Zone) bool {
+	for _, name := range names {
+		if !slices.ContainsFunc(b.spec.Networks, func(n spec.Network) bool { return n.Name == name && n.Zone == zone.Name }) {
+			return false
+		}
+	}
+	return true
 }
 
 // policy adds what a policy that is applied before the pair's verdict changes.
@@ -252,7 +295,7 @@ func (b *builder) policy(p snapshot.Policy, src, dst snapshot.Zone, defaultAllow
 	}
 
 	from := []string{spec.Zone(src.Name)}
-	sourceDevice := ""
+	var sourceDevices []string
 	if f := p.Source.TrafficFilter; f != nil {
 		switch {
 		case len(f.Other) > 0:
@@ -270,14 +313,16 @@ func (b *builder) policy(p snapshot.Policy, src, dst snapshot.Zone, defaultAllow
 				return
 			}
 		case f.MACAddress != nil:
-			sourceDevice = b.describeMACs(f.MACAddress.MACAddresses)
+			for _, mac := range f.MACAddress.MACAddresses {
+				sourceDevices = append(sourceDevices, b.addressDevice(strings.ToLower(mac)))
+			}
 		case f.IPAddress != nil:
 			addrs, reason := b.addresses(f.IPAddress)
 			if reason != "" {
 				notTested("source " + reason)
 				return
 			}
-			sourceDevice = b.describeIPs(addrs)
+			sourceDevices = b.devices(f.IPAddress, addrs)
 		}
 	}
 
@@ -318,21 +363,32 @@ func (b *builder) policy(p snapshot.Policy, src, dst snapshot.Zone, defaultAllow
 		}
 	}
 
-	line := spec.Expectation{Group: group, From: from, To: to, Ports: ports, Allow: allow, Why: spec.TODO, Comment: ref(p)}
-	if sourceDevice != "" {
-		// The checker cannot send as that device. What it can test is that the rule
-		// does not apply to the rest of the zone.
-		b.spec.NotTested = append(b.spec.NotTested,
-			fmt.Sprintf("%s: %s applies to %s only; the checker cannot send as it", label, ref(p), sourceDevice))
-		if allow == defaultAllow || (wholeTarget && ports == nil) {
-			return // the rest of the zone is already covered by the zone line
-		}
-		// The reason follows from the policy itself, so it is given right away.
-		line.Allow = defaultAllow
-		line.Why = fmt.Sprintf("only %s is %s, %s", sourceDevice, verb(allow)+"ed", ref(p))
-		line.Comment = ""
+	line := spec.Expectation{Group: group, From: from, To: to, Ports: ports, Allow: allow, Why: why(p), Comment: ref(p)}
+	if sourceDevices == nil {
+		b.spec.Expect = append(b.spec.Expect, line)
+		return
 	}
+
+	// The rule for the device itself is part of the desired state, but the checker cannot send
+	// as that device. What it can test is that the rule does not apply to the rest of the zone.
+	names := strings.Join(sourceDevices, ", ")
+	line.From = sourceDevices
+	line.Comment = ref(p) + ", not testable: the checker cannot send as " + names
 	b.spec.Expect = append(b.spec.Expect, line)
+	if allow == defaultAllow || (wholeTarget && ports == nil) {
+		return // the rest of the zone is already covered by the zone line
+	}
+	rest := line
+	rest.From = []string{spec.Zone(src.Name)}
+	rest.Allow = defaultAllow
+	rest.Why = fmt.Sprintf("only %s is %s, %s", names, verb(allow)+"ed", ref(p)) // follows from the policy
+	rest.Comment = ""
+	b.spec.Expect = append(b.spec.Expect, rest)
+}
+
+// why is the reason of a policy: its description in UniFi, or TODO for the review.
+func why(p snapshot.Policy) string {
+	return cmp.Or(strings.Join(strings.Fields(p.Description), " "), spec.TODO)
 }
 
 func (b *builder) networkNames(f *snapshot.NetworkFilter) ([]string, string) {
@@ -426,61 +482,52 @@ func (b *builder) ports(f *snapshot.ValueFilter, protocols []string) ([]string, 
 	return ports, ""
 }
 
-// devices returns the device names for the addresses of a destination filter: one device per
-// traffic matching list, otherwise one per address.
+// devices returns the device names for the addresses of a filter: one device per traffic
+// matching list, otherwise one per address.
 func (b *builder) devices(f *snapshot.ValueFilter, addrs []string) []string {
 	if l, ok := b.lists[f.TrafficMatchingListID]; ok {
-		return []string{b.device(slug(l.Name), addrs, fmt.Sprintf("list %q", l.Name))}
+		return []string{b.device("list:"+l.ID, slug(l.Name), addrs, fmt.Sprintf("list %q", l.Name))}
 	}
 	names := make([]string, 0, len(addrs))
 	for _, a := range addrs {
-		if c, ok := b.clientsByIP[a]; ok && slug(c.Name) != "" {
-			names = append(names, b.device(slug(c.Name), []string{a}, ""))
-		} else {
-			names = append(names, b.device("host-"+slug(a), []string{a}, "TODO: name it, no UniFi client has this address"))
-		}
+		names = append(names, b.addressDevice(a))
 	}
 	return names
 }
 
-// device registers a device and returns its unique name; the same addresses get the same name.
-func (b *builder) device(name string, addrs []string, comment string) string {
-	key := strings.Join(addrs, ",")
-	if existing, ok := b.deviceByKey[key]; ok {
-		return existing
+// addressDevice returns the device for an IP or MAC address, named after its UniFi client.
+// A client referred to by IP and by MAC is one device with both addresses.
+func (b *builder) addressDevice(addr string) string {
+	c, ok := b.clientsByIP[addr]
+	if !ok {
+		c, ok = b.clientsByMAC[addr]
+	}
+	if ok && slug(c.Name) != "" {
+		return b.device("client:"+cmp.Or(c.ID, c.MACAddress, c.IPAddress), slug(c.Name), []string{addr}, "")
+	}
+	return b.device("address:"+addr, "host-"+slug(addr), []string{addr}, "TODO: name it, no UniFi client has this address")
+}
+
+// device registers addrs under the identity key and returns the device's unique name. A known
+// key keeps its name and gains the addresses it does not have yet.
+func (b *builder) device(key, name string, addrs []string, comment string) string {
+	if i, ok := b.deviceIndex[key]; ok {
+		d := &b.spec.Devices[i]
+		for _, a := range addrs {
+			if !slices.Contains(d.Addresses, a) {
+				d.Addresses = append(d.Addresses, a)
+			}
+		}
+		return d.Name
 	}
 	unique := name
 	for i := 2; b.deviceNames[unique]; i++ {
 		unique = name + "-" + strconv.Itoa(i)
 	}
 	b.deviceNames[unique] = true
-	b.deviceByKey[key] = unique
-	b.spec.Devices = append(b.spec.Devices, spec.Device{Name: unique, Addresses: addrs, Comment: comment})
+	b.deviceIndex[key] = len(b.spec.Devices)
+	b.spec.Devices = append(b.spec.Devices, spec.Device{Name: unique, Addresses: slices.Clone(addrs), Comment: comment})
 	return unique
-}
-
-func (b *builder) describeMACs(macs []string) string {
-	names := make([]string, 0, len(macs))
-	for _, m := range macs {
-		if c, ok := b.clientsByMAC[strings.ToLower(m)]; ok && c.Name != "" {
-			names = append(names, c.Name)
-		} else {
-			names = append(names, m)
-		}
-	}
-	return strings.Join(names, ", ")
-}
-
-func (b *builder) describeIPs(addrs []string) string {
-	names := make([]string, 0, len(addrs))
-	for _, a := range addrs {
-		if c, ok := b.clientsByIP[a]; ok && c.Name != "" {
-			names = append(names, c.Name)
-		} else {
-			names = append(names, a)
-		}
-	}
-	return strings.Join(names, ", ")
 }
 
 func (b *builder) unusedLists() {

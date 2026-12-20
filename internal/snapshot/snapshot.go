@@ -88,6 +88,7 @@ type Item struct {
 type Policy struct {
 	ID                    string   `json:"id"`
 	Name                  string   `json:"name"`
+	Description           string   `json:"description"`
 	Enabled               bool     `json:"enabled"`
 	Index                 int64    `json:"index"`
 	Action                Action   `json:"action"`
