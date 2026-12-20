@@ -121,9 +121,15 @@ func TestRun(t *testing.T) {
 		{name: "no command", args: nil, wantUsage: true, wantErr: "no command given"},
 		{name: "unknown command", args: []string{"frobnicate"}, wantUsage: true, wantErr: `unknown command "frobnicate"`},
 		{name: "version", args: []string{"version"}, wantStdout: "dev\n"},
-		{name: "help", args: []string{"help"}, wantStdout: usage},
-		{name: "--help", args: []string{"--help"}, wantStdout: usage},
-		{name: "export with arguments", args: []string{"export", "x"}, wantUsage: true, wantErr: "export takes no arguments"},
+		{name: "help", args: []string{"help"}, wantStdout: usage()},
+		{name: "--help", args: []string{"--help"}, wantStdout: usage()},
+		{name: "-h", args: []string{"-h"}, wantStdout: usage()},
+		{name: "help of a command", args: []string{"help", "draft"}, wantStdout: mustCommand("draft").usage()},
+		{name: "--help of a command", args: []string{"validate", "--help"}, wantStdout: mustCommand("validate").usage()},
+		{name: "-h of a command", args: []string{"export", "-h"}, wantStdout: mustCommand("export").usage()},
+		{name: "help of an unknown command", args: []string{"help", "frobnicate"}, wantUsage: true, wantErr: `unknown command "frobnicate"`},
+		{name: "help with two topics", args: []string{"help", "a", "b"}, wantUsage: true, wantErr: "too many arguments for help"},
+		{name: "export with arguments", args: []string{"export", "x"}, wantUsage: true, wantErr: "too many arguments for export"},
 		{name: "export without configuration", args: []string{"export"}, wantErr: "FWCHECK_UNIFI_URL is required"},
 		{
 			name: "export with unreachable console",
@@ -338,7 +344,7 @@ func TestDraft(t *testing.T) {
 			},
 			wantErr: "draft: read snapshot",
 		},
-		{name: "arguments", args: []string{"x"}, exportDir: exampleExport, wantErr: "draft takes no arguments", wantUsage: true},
+		{name: "arguments", args: []string{"x"}, exportDir: exampleExport, wantErr: "too many arguments for draft", wantUsage: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -451,7 +457,7 @@ func TestValidateCommand(t *testing.T) {
 		{name: "every problem is reported", args: []string{broken}, wantErr: "has 2 problem(s)", wantStderr: []string{broken + `:3: unknown key "alow"`, broken + `:3: missing "allow"`}},
 		{name: "missing default file", wantErr: "fwcheck.yaml not found; save a reviewed draft there or name a file"},
 		{name: "missing named file", args: []string{filepath.Join(dir, "nope.yaml")}, wantErr: "validate: open"},
-		{name: "two files", args: []string{good, bad}, wantErr: "validate takes at most one file", wantUsage: true},
+		{name: "two files", args: []string{good, bad}, wantErr: "too many arguments for validate", wantUsage: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -493,5 +499,24 @@ func TestValidateCommand(t *testing.T) {
 		console{In: strings.NewReader(""), Out: &bytes.Buffer{}, Err: &stderr}, time.Now)
 	if !strings.HasPrefix(stderr.String(), noLine+`: ports: "bad"`) {
 		t.Errorf("stderr = %q", stderr.String())
+	}
+}
+
+func mustCommand(name string) command {
+	c, ok := findCommand(name)
+	if !ok {
+		panic("no command " + name)
+	}
+	return c
+}
+
+func TestEveryCommandHasHelp(t *testing.T) {
+	for _, c := range commands() {
+		if c.summary == "" || !strings.Contains(usage(), c.name) {
+			t.Errorf("command %q has no summary or is missing in the usage", c.name)
+		}
+		if c.name != "help" && c.run == nil {
+			t.Errorf("command %q has no run function", c.name)
+		}
 	}
 }

@@ -1,0 +1,121 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"slices"
+	"strings"
+	"time"
+)
+
+// command is a subcommand of fwcheck with its help text.
+type command struct {
+	name    string
+	args    string // shown in the usage, e.g. "[file]"
+	maxArgs int
+	summary string // one line for the command list
+	help    string // what `fwcheck <name> --help` adds to the usage line
+	run     func(ctx context.Context, args []string, getenv func(string) string, con console, now func() time.Time) error
+}
+
+// commands lists all subcommands in the order of the workflow.
+func commands() []command {
+	return []command{
+		{
+			name:    "export",
+			summary: "Write the UniFi firewall configuration as a dated JSON snapshot",
+			help: `Reads zones, policies, traffic matching lists, networks and connected clients of a UniFi
+site through the Network Integration API and writes them to FWCHECK_EXPORT_DIR/<time>/.
+Only reads, never changes anything on the console.
+
+Environment:
+  FWCHECK_UNIFI_URL               URL of the console, e.g. https://192.168.1.1 (required)
+  FWCHECK_UNIFI_API_KEY           API key of a view-only user (required)
+  FWCHECK_UNIFI_CERT_FINGERPRINT  SHA-256 fingerprint of a self-signed console certificate
+  FWCHECK_UNIFI_SITE              site ID, internal reference or name (default "default")
+  FWCHECK_UNIFI_TIMEOUT           timeout per API request (default "30s")
+  FWCHECK_EXPORT_DIR              directory for the snapshots (default "export")`,
+			run: func(ctx context.Context, _ []string, getenv func(string) string, con console, now func() time.Time) error {
+				return runExport(ctx, getenv, con, now)
+			},
+		},
+		{
+			name:    "draft",
+			summary: "Derive a draft of the desired state (YAML) from the newest snapshot",
+			help: `Writes fwcheck.draft.yaml into the newest snapshot directory: networks by zone, devices and
+one testable statement per line under expect. Review it and save it as fwcheck.yaml.
+Works offline. Running it again replaces the draft of that snapshot.
+
+Environment:
+  FWCHECK_EXPORT_DIR  directory with the snapshots (default "export")`,
+			run: func(_ context.Context, _ []string, getenv func(string) string, con console, _ func() time.Time) error {
+				return runDraft(getenv, con)
+			},
+		},
+		{
+			name:    "validate",
+			args:    "[file]",
+			maxArgs: 1,
+			summary: "Check a desired state file (default fwcheck.yaml) and report problems by line",
+			help: `Checks the shape of the file, that every name in from and to is a network, device or zone,
+that ports, VLANs and addresses are valid and that no two lines contradict each other.
+Reports problems as file:line: message. Exit code 0 if the file is valid, 1 otherwise.`,
+			run: func(_ context.Context, args []string, _ func(string) string, con console, _ func() time.Time) error {
+				return runValidate(args, con)
+			},
+		},
+		{
+			name:    "version",
+			summary: "Print the version",
+			run: func(_ context.Context, _ []string, _ func(string) string, con console, _ func() time.Time) error {
+				_, err := fmt.Fprintln(con.Out, version)
+				return err
+			},
+		},
+		{
+			name:    "help",
+			args:    "[command]",
+			maxArgs: 1,
+			summary: "Show this help, or the help of a command",
+		},
+	}
+}
+
+func findCommand(name string) (command, bool) {
+	all := commands()
+	i := slices.IndexFunc(all, func(c command) bool { return c.name == name })
+	if i < 0 {
+		return command{}, false
+	}
+	return all[i], true
+}
+
+func isHelpFlag(arg string) bool {
+	return arg == "-h" || arg == "-help" || arg == "--help"
+}
+
+// usage is the help of fwcheck itself.
+func usage() string {
+	var b strings.Builder
+	b.WriteString("fwcheck checks a UniFi firewall against a desired state.\n\nUsage:\n  fwcheck <command> [arguments]\n\nCommands:\n")
+	for _, c := range commands() {
+		fmt.Fprintf(&b, "  %-9s %s\n", c.name, c.summary)
+	}
+	b.WriteString("\nRun 'fwcheck <command> --help' for details. Configuration is read from environment\nvariables, see README.md.\n")
+	return b.String()
+}
+
+// help is the help of one command.
+func (c command) usage() string {
+	s := strings.TrimSpace("Usage: fwcheck "+c.name+" "+c.args) + "\n\n" + c.summary + ".\n"
+	if c.help != "" {
+		s += "\n" + c.help + "\n"
+	}
+	return s
+}
+
+func printHelp(w io.Writer, text string) error {
+	_, err := fmt.Fprint(w, text)
+	return err
+}

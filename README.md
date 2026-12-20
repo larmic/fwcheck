@@ -21,7 +21,9 @@ the desired state.
 | `fwcheck drift`    | planned         | New export against the YAML: have rules changed? Static, no root needed   |
 | `fwcheck run`      | planned         | Run the tests from one network namespace per VLAN, publish results to MQTT |
 
-`fwcheck version` prints the version, `fwcheck help` the usage.
+`fwcheck version` prints the version. `fwcheck help` (or `-h`, `--help`) lists the commands;
+`fwcheck <command> --help` or `fwcheck help <command>` shows what a command does and which
+environment variables it reads.
 
 ## `fwcheck export`
 
