@@ -423,3 +423,75 @@ func TestLoadDraftConfig(t *testing.T) {
 		t.Errorf("defaults = %+v", cfg)
 	}
 }
+
+func TestValidateCommand(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, content string) string {
+		t.Helper()
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	good := write("good.yaml", "version: 1\nnetworks:\n  Home: { vlan: 10, zone: Internal }\nexpect:\n  - { from: Home, to: internet, allow: true }\n")
+	bad := write("bad.yaml", "version: 1\nexpect:\n  - { from: Hoem, to: internet, allow: true }\n  - { from: a, to: b, alow: true }\n")
+	broken := write("broken.yaml", "version: 1\nexpect:\n  - { from: a, to: b, alow: true }\n")
+
+	tests := []struct {
+		name       string
+		args       []string
+		wantErr    string
+		wantStdout string
+		wantStderr []string
+		wantUsage  bool
+	}{
+		{name: "valid file", args: []string{good}, wantStdout: good + ": ok (1 networks, 0 devices, 1 expectations)\n"},
+		{name: "shape problems with lines", args: []string{bad}, wantErr: "has 2 problem(s)", wantStderr: []string{bad + `:4: unknown key "alow"`, bad + `:4: missing "allow"`}},
+		{name: "every problem is reported", args: []string{broken}, wantErr: "has 2 problem(s)", wantStderr: []string{broken + `:3: unknown key "alow"`, broken + `:3: missing "allow"`}},
+		{name: "missing default file", wantErr: "fwcheck.yaml not found; create it from a draft (make spec)"},
+		{name: "missing named file", args: []string{filepath.Join(dir, "nope.yaml")}, wantErr: "validate: open"},
+		{name: "two files", args: []string{good, bad}, wantErr: "validate takes at most one file", wantUsage: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var stdout, stderr bytes.Buffer
+			err := run(context.Background(), append([]string{"validate"}, tt.args...), env(nil),
+				console{In: strings.NewReader(""), Out: &stdout, Err: &stderr}, time.Now)
+			if tt.wantErr == "" && err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if tt.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tt.wantErr)) {
+				t.Fatalf("err = %v, want %q", err, tt.wantErr)
+			}
+			if errors.Is(err, errUsage) != tt.wantUsage {
+				t.Errorf("usage error = %v", errors.Is(err, errUsage))
+			}
+			if tt.wantStdout != "" && stdout.String() != tt.wantStdout {
+				t.Errorf("stdout = %q, want %q", stdout.String(), tt.wantStdout)
+			}
+			for _, w := range tt.wantStderr {
+				if !strings.Contains(stderr.String(), w) {
+					t.Errorf("stderr %q does not contain %q", stderr.String(), w)
+				}
+			}
+		})
+	}
+
+	// problems found by spec.Validate, after the file was read
+	refs := write("refs.yaml", "version: 1\nnetworks:\n  Home: { vlan: 10, zone: Internal }\nexpect:\n  - { from: Hoem, to: internet, allow: true }\n")
+	var stderr bytes.Buffer
+	err := run(context.Background(), []string{"validate", refs}, env(nil),
+		console{In: strings.NewReader(""), Out: &bytes.Buffer{}, Err: &stderr}, time.Now)
+	if err == nil || !strings.Contains(stderr.String(), refs+`:5: from: "Hoem" is no network or device`) {
+		t.Errorf("err = %v, stderr = %q", err, stderr.String())
+	}
+	// a problem without a line is reported with the file only
+	noLine := write("noline.yaml", "version: 1\nports: [bad]\nexpect: []\n")
+	stderr.Reset()
+	_ = run(context.Background(), []string{"validate", noLine}, env(nil),
+		console{In: strings.NewReader(""), Out: &bytes.Buffer{}, Err: &stderr}, time.Now)
+	if !strings.HasPrefix(stderr.String(), noLine+`: ports: "bad"`) {
+		t.Errorf("stderr = %q", stderr.String())
+	}
+}

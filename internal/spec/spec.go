@@ -28,6 +28,7 @@ type Network struct {
 	Name string
 	VLAN int
 	Zone string
+	Line int // line in the file it was read from, 0 if not read from a file
 }
 
 // Device is a named device; its addresses are resolved via the UniFi client list at run time.
@@ -35,6 +36,7 @@ type Device struct {
 	Name      string
 	Addresses []string
 	Comment   string
+	Line      int
 }
 
 // Expectation is one testable statement: traffic From → To on Ports is allowed or not.
@@ -47,6 +49,7 @@ type Expectation struct {
 	Allow   bool
 	Why     string // the description of the UniFi policy the line comes from; empty if it has none
 	Comment string
+	Line    int
 }
 
 // Zone returns the name that refers to all networks of zone.

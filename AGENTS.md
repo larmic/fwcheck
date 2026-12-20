@@ -5,17 +5,21 @@ Humans are welcome to follow them too.
 
 ## Project
 
-fwcheck, a CLI that checks a UniFi firewall against a desired state. Go, no third-party dependencies.
-`fwcheck export` and `fwcheck draft` are implemented; the planned commands are listed in `README.md`.
+fwcheck, a CLI that checks a UniFi firewall against a desired state. Go; the only dependency is
+`go.yaml.in/yaml/v3` for reading the desired state.
+`fwcheck export`, `draft` and `validate` are implemented; the planned commands are listed in `README.md`.
 
-- `main.go`: command dispatch (`export`, `draft`, `version`, `help`)
+- `main.go`: command dispatch (`export`, `draft`, `validate`, `version`, `help`)
 - `config.go`: configuration from `FWCHECK_*` environment variables
 - `internal/unifi`: read-only client for the UniFi Network Integration API
 - `internal/export`: writes the dated JSON snapshot; `internal/snapshot`: its file format, reads it back
 - `internal/spec`: the desired state, the core without I/O
 - `internal/draft`: derives the desired state from a snapshot; test data must be made up, never taken
   from a real network (see `internal/draft/testdata`)
-- `internal/specfile`: writes the desired state as YAML
+- `internal/spec/validate.go`: the checks of `fwcheck validate`
+- `internal/specfile`: writes and reads the desired state as YAML
+- A desired state (`fwcheck.yaml`) and snapshots (`export/`) describe a real network and never go into
+  this repository; both are git-ignored
 
 ## Before every commit
 
@@ -50,5 +54,6 @@ make            # list all targets
 make check      # everything CI checks (run before committing)
 make export     # run fwcheck export locally
 make draft      # run fwcheck draft on the newest snapshot
+make spec       # draft, move it to ./fwcheck.yaml, validate
 make vuln       # govulncheck
 ```

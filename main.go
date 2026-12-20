@@ -1,7 +1,8 @@
 // Command fwcheck checks a UniFi firewall against a desired state.
 //
 // `fwcheck export` writes the firewall configuration of a UniFi console as a dated JSON
-// snapshot; `fwcheck draft` derives a first desired state (YAML) from the newest snapshot.
+// snapshot; `fwcheck draft` derives a first desired state (YAML) from the newest snapshot;
+// `fwcheck validate` checks a desired state file.
 package main
 
 import (
@@ -29,6 +30,8 @@ Usage:
 Commands:
   export   Write the UniFi firewall configuration as a dated JSON snapshot
   draft    Derive a draft of the desired state (YAML) from the newest snapshot
+  validate [file]
+           Check a desired state file (default fwcheck.yaml) and report problems by line
   version  Print the version
   help     Show this help
 
@@ -87,6 +90,11 @@ func run(ctx context.Context, args []string, getenv func(string) string, con con
 			return usageError(con.Err, "draft takes no arguments")
 		}
 		return runDraft(getenv, con)
+	case "validate":
+		if len(rest) > 1 {
+			return usageError(con.Err, "validate takes at most one file")
+		}
+		return runValidate(rest, con)
 	case "version":
 		_, err := fmt.Fprintln(con.Out, version)
 		return err

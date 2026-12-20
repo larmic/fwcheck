@@ -12,16 +12,26 @@ import (
 	"testing"
 
 	"github.com/larmic/fwcheck/internal/snapshot"
+	"github.com/larmic/fwcheck/internal/spec"
 	"github.com/larmic/fwcheck/internal/specfile"
 )
 
 var update = flag.Bool("update", false, "rewrite the golden files in testdata")
 
+// render writes the draft of s and checks that fwcheck validate accepts it: a draft must
+// always be a valid desired state.
 func render(t *testing.T, s *snapshot.Snapshot) string {
 	t.Helper()
 	var buf bytes.Buffer
 	if err := specfile.Write(&buf, Build(s)); err != nil {
 		t.Fatal(err)
+	}
+	read, problems := specfile.Read(buf.Bytes())
+	if problems == nil {
+		problems = spec.Validate(read)
+	}
+	for _, p := range problems {
+		t.Errorf("draft does not validate: %s\n%s", p, buf.String())
 	}
 	return buf.String()
 }

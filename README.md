@@ -4,10 +4,11 @@
 [![CI](https://github.com/larmic/fwcheck/actions/workflows/ci.yml/badge.svg)](https://github.com/larmic/fwcheck/actions/workflows/ci.yml)
 
 A firewall checker for a UniFi home network. The goal: a dedicated Raspberry Pi, connected to every VLAN through a
-trunk port, tests real reachability against a desired state kept in a YAML file in Git and reports the results to
+trunk port, tests real reachability against a desired state kept in a YAML file and reports the results to
 Home Assistant via MQTT. Exporting the UniFi firewall configuration regularly shows unintended rule changes.
 
-fwcheck is a single Go binary without third-party dependencies.
+fwcheck is a single Go binary. Its only dependency is [go.yaml.in/yaml/v3](https://github.com/yaml/go-yaml) to read
+the desired state.
 
 ## Status
 
@@ -15,7 +16,7 @@ fwcheck is a single Go binary without third-party dependencies.
 |--------------------|-----------------|---------------------------------------------------------------------------|
 | `fwcheck export`   | **implemented** | UniFi Network API → dated JSON snapshot                                   |
 | `fwcheck draft`    | **implemented** | JSON snapshot → YAML draft of the desired state, names instead of IDs     |
-| `fwcheck validate` | planned         | Does the YAML match its schema? Can every name be resolved?               |
+| `fwcheck validate` | **implemented** | Does the YAML match its schema? Can every name be resolved?               |
 | `fwcheck plan`     | planned         | Dry run: which tests result from the YAML?                                |
 | `fwcheck drift`    | planned         | New export against the YAML: have rules changed? Static, no root needed   |
 | `fwcheck run`      | planned         | Run the tests from one network namespace per VLAN, publish results to MQTT |
@@ -149,9 +150,13 @@ export/2026-12-20T140405Z/
 └── fwcheck.draft.yaml
 ```
 
-You review it and save it as `fwcheck.yaml` in your project, the file later commands test against.
-Keep `fwcheck.yaml` in Git. Running `draft` again replaces the draft of that snapshot (it follows
-from the snapshot alone); fwcheck never writes `fwcheck.yaml`, so your reviewed file is safe.
+You review it and save it as `fwcheck.yaml`, the file later commands test against (`make spec`
+does that in one step, see [below](#fwcheck-validate)). Running `draft` again replaces the draft of
+that snapshot (it follows from the snapshot alone); fwcheck never writes `fwcheck.yaml`.
+
+`fwcheck.yaml` describes your network (names, addresses, VLANs). Keep it out of this repository:
+`/fwcheck.yaml` is git-ignored here. If you want its history, keep it in a private repository of
+your own.
 
 ### What you need
 
@@ -245,6 +250,39 @@ A complete draft of an example network is in
 Whether a line is tested is decided by fwcheck from the line itself, not by a setting in the file,
 so a failing test cannot be switched off by marking it untestable.
 
+## `fwcheck validate`
+
+Checks a desired state file and reports every problem with its line, like a compiler:
+
+```sh
+fwcheck validate                     # checks ./fwcheck.yaml
+fwcheck validate path/to/file.yaml   # checks any file, e.g. a draft in export/<snapshot>/
+make spec                            # draft from the newest snapshot, move it to ./fwcheck.yaml, validate
+```
+
+```
+fwcheck.yaml:42: from: "Intrn" is no network or device
+fwcheck.yaml:57: unknown key "alow" (allowed: from, to, ports, allow, why)
+fwcheck.yaml:57: missing "allow"
+```
+
+It works offline and needs no configuration. It checks:
+
+* **Shape**: valid YAML, `version: 1`, no unknown or duplicate keys, `allow` is `true` or `false`.
+* **References**: every name in `from` and `to` is a network, a device, `zone:<name>` of a zone that
+  has networks, `gateway` or `internet` (the last two only as `to`). A name that differs only in case
+  gets a suggestion.
+* **Values**: ports like `tcp/443`, `udp/53` or `tcp/random`, VLANs 1–4094, IP or MAC addresses,
+  unique network and device names, no device named like a network.
+* **Contradictions**: two lines about the same traffic must agree.
+
+Exit code `0` if the file is valid, `1` otherwise. Whether the content is what you want is not
+checked: that is the review.
+
+`make spec` is meant for trying things out: it replaces `./fwcheck.yaml` with the newest draft. The
+previous `fwcheck.yaml` is kept as `fwcheck.yaml.bak` (one generation only), so do not run it on a file
+you are reviewing.
+
 ## Local development
 
 Requirements: [Go](https://go.dev/doc/install) (version from [go.mod](go.mod)) and
@@ -258,6 +296,8 @@ make lint         # run golangci-lint
 make go-build-dist # build the release binaries and checksums.txt into ./dist
 make export       # run `fwcheck export` with the FWCHECK_* variables from .env or your shell
 make draft        # run `fwcheck draft` on the newest snapshot
+make validate     # run `fwcheck validate` on ./fwcheck.yaml
+make spec         # draft, move the draft to ./fwcheck.yaml (old one kept as .bak), validate
 ```
 
 Code layout:
@@ -266,7 +306,7 @@ Code layout:
 * `internal/unifi`: read-only client for the UniFi Network Integration API (pagination, API key, no redirects)
 * `internal/export`: writes the snapshot; `internal/snapshot`: its file format, reads it back
 * `internal/spec`: the desired state (core, no I/O); `internal/draft`: snapshot → desired state;
-  `internal/specfile`: writes it as YAML
+  `internal/specfile`: writes and reads it as YAML; `spec.Validate`: the checks of `fwcheck validate`
 
 ## Guardrails for humans and AI agents
 
