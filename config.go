@@ -91,18 +91,13 @@ func envOr(getenv func(string) string, key, fallback string) string {
 
 type draftConfig struct {
 	ExportDir string
-	DraftFile string
 }
 
 // loadDraftConfig reads the configuration of `fwcheck draft` from environment variables:
 //
 //	FWCHECK_EXPORT_DIR  directory with the snapshots; the newest is used (default "export")
-//	FWCHECK_DRAFT_FILE  file the draft is written to; never overwritten (default "fwcheck.draft.yaml")
 //
 // Keep README.md in sync with this list.
 func loadDraftConfig(getenv func(string) string) draftConfig {
-	return draftConfig{
-		ExportDir: envOr(getenv, "FWCHECK_EXPORT_DIR", "export"),
-		DraftFile: envOr(getenv, "FWCHECK_DRAFT_FILE", "fwcheck.draft.yaml"),
-	}
+	return draftConfig{ExportDir: envOr(getenv, "FWCHECK_EXPORT_DIR", "export")}
 }

@@ -46,5 +46,5 @@ vuln: ## Checks for known vulnerabilities
 export: ## Runs fwcheck export locally with the FWCHECK_* variables from .env (if present) or your shell
 	set -a; if [ -f .env ]; then . ./.env; fi; set +a; go run -ldflags "$(LDFLAGS)" . export
 
-draft: ## Runs fwcheck draft on the newest snapshot (writes fwcheck.draft.yaml, never overwrites it)
+draft: ## Runs fwcheck draft on the newest snapshot (writes fwcheck.draft.yaml into the snapshot directory)
 	set -a; if [ -f .env ]; then . ./.env; fi; set +a; go run -ldflags "$(LDFLAGS)" . draft

@@ -140,9 +140,18 @@ The networks endpoint returns no subnets, so rules that match a subnet (for exam
 
 ## `fwcheck draft`
 
-Derives a first draft of the desired state from the newest snapshot and writes it to
-`fwcheck.draft.yaml`. You review it, give a reason for every deviation from the zone defaults and save
-it as `fwcheck.yaml`, the file later commands test against. Keep `fwcheck.yaml` in Git.
+Derives a first draft of the desired state from the newest snapshot and writes it as
+`fwcheck.draft.yaml` into that snapshot's directory, next to the files it is derived from:
+
+```
+export/2026-12-20T140405Z/
+├── snapshot.json, zones.json, policies.json, …
+└── fwcheck.draft.yaml
+```
+
+You review it and save it as `fwcheck.yaml` in your project, the file later commands test against.
+Keep `fwcheck.yaml` in Git. Running `draft` again replaces the draft of that snapshot (it follows
+from the snapshot alone); fwcheck never writes `fwcheck.yaml`, so your reviewed file is safe.
 
 ### What you need
 
@@ -156,10 +165,9 @@ fwcheck draft    # or: make draft
 
 ### Configuration
 
-| Variable             | Default              | Description                                                        |
-|----------------------|----------------------|--------------------------------------------------------------------|
-| `FWCHECK_EXPORT_DIR` | `export`             | Directory with the snapshots; the newest one is used               |
-| `FWCHECK_DRAFT_FILE` | `fwcheck.draft.yaml` | File the draft is written to. It is never overwritten: if it exists, `draft` stops |
+| Variable             | Default  | Description                                          |
+|----------------------|----------|------------------------------------------------------|
+| `FWCHECK_EXPORT_DIR` | `export` | Directory with the snapshots; the newest one is used |
 
 ### The file
 

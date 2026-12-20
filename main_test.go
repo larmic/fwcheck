@@ -320,11 +320,12 @@ func TestDraft(t *testing.T) {
 		name      string
 		args      []string
 		exportDir func(t *testing.T) string
-		existing  bool // the draft file exists already
+		existing  bool // a draft exists already
 		wantErr   string
 		wantUsage bool
 	}{
-		{name: "writes the draft", exportDir: exampleExport},
+		{name: "writes the draft into the snapshot", exportDir: exampleExport},
+		{name: "replaces an existing draft", exportDir: exampleExport, existing: true},
 		{name: "no snapshot", exportDir: func(t *testing.T) string { return t.TempDir() }, wantErr: "run fwcheck export first"},
 		{
 			name: "broken snapshot",
@@ -337,37 +338,29 @@ func TestDraft(t *testing.T) {
 			},
 			wantErr: "draft: read snapshot",
 		},
-		{name: "never overwrites", exportDir: exampleExport, existing: true, wantErr: "already exists; fwcheck never overwrites it"},
 		{name: "arguments", args: []string{"x"}, exportDir: exampleExport, wantErr: "draft takes no arguments", wantUsage: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			draftFile := filepath.Join(t.TempDir(), "fwcheck.draft.yaml")
+			exportDir := tt.exportDir(t)
+			snapDir := filepath.Join(exportDir, "2026-12-20T140405Z")
+			draftFile := filepath.Join(snapDir, "fwcheck.draft.yaml")
 			if tt.existing {
-				if err := os.WriteFile(draftFile, []byte("reviewed"), 0o600); err != nil {
+				if err := os.WriteFile(draftFile, []byte("old draft"), 0o600); err != nil {
 					t.Fatal(err)
 				}
 			}
 			var stdout, stderr bytes.Buffer
 			con := console{In: strings.NewReader(""), Out: &stdout, Err: &stderr}
-			err := run(context.Background(), append([]string{"draft"}, tt.args...), env(map[string]string{
-				"FWCHECK_EXPORT_DIR": tt.exportDir(t),
-				"FWCHECK_DRAFT_FILE": draftFile,
-			}), con, time.Now)
+			err := run(context.Background(), append([]string{"draft"}, tt.args...),
+				env(map[string]string{"FWCHECK_EXPORT_DIR": exportDir}), con, time.Now)
 
 			if errors.Is(err, errUsage) != tt.wantUsage {
 				t.Errorf("usage error = %v, want %v", errors.Is(err, errUsage), tt.wantUsage)
 			}
-			content, readErr := fs.ReadFile(os.DirFS(filepath.Dir(draftFile)), filepath.Base(draftFile))
 			if tt.wantErr != "" {
 				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
 					t.Fatalf("err = %v, want %q", err, tt.wantErr)
-				}
-				switch {
-				case tt.existing && string(content) != "reviewed":
-					t.Error("existing file was changed")
-				case !tt.existing && readErr == nil:
-					t.Error("draft file written although the draft failed")
 				}
 				return
 			}
@@ -375,21 +368,58 @@ func TestDraft(t *testing.T) {
 				t.Fatalf("unexpected error: %v", err)
 			}
 			if strings.TrimSpace(stdout.String()) != draftFile {
-				t.Errorf("stdout = %q, want the draft file", stdout.String())
+				t.Errorf("stdout = %q, want %q", stdout.String(), draftFile)
 			}
 			if !strings.Contains(stderr.String(), "expectations") {
 				t.Errorf("stderr = %q, want a summary", stderr.String())
 			}
+			content, err := fs.ReadFile(os.DirFS(snapDir), "fwcheck.draft.yaml")
+			if err != nil {
+				t.Fatal(err)
+			}
 			if !strings.Contains(strings.Join(strings.Fields(string(content)), " "), "- { from: Media, to: nas,") {
 				t.Errorf("unexpected draft:\n%s", content)
+			}
+			entries, err := os.ReadDir(snapDir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, e := range entries {
+				if strings.HasPrefix(e.Name(), ".tmp-") {
+					t.Errorf("temporary file left behind: %s", e.Name())
+				}
 			}
 		})
 	}
 }
 
+func TestDraftWriteError(t *testing.T) {
+	exportDir := exampleExport(t)
+	snapDir := filepath.Join(exportDir, "2026-12-20T140405Z")
+	// a non-empty directory where the draft belongs: the final rename fails
+	if err := os.MkdirAll(filepath.Join(snapDir, "fwcheck.draft.yaml", "x"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+
+	err := run(context.Background(), []string{"draft"}, env(map[string]string{"FWCHECK_EXPORT_DIR": exportDir}),
+		console{In: strings.NewReader(""), Out: &bytes.Buffer{}, Err: &bytes.Buffer{}}, time.Now)
+	if err == nil || !strings.Contains(err.Error(), "draft:") {
+		t.Fatalf("err = %v, want a write error", err)
+	}
+	entries, err := os.ReadDir(snapDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), ".tmp-") {
+			t.Errorf("temporary file left behind: %s", e.Name())
+		}
+	}
+}
+
 func TestLoadDraftConfig(t *testing.T) {
 	cfg := loadDraftConfig(env(nil))
-	if cfg.ExportDir != "export" || cfg.DraftFile != "fwcheck.draft.yaml" {
+	if cfg.ExportDir != "export" {
 		t.Errorf("defaults = %+v", cfg)
 	}
 }

@@ -20,6 +20,9 @@ const (
 	NetworksFile             = "networks.json"
 	ClientsFile              = "clients.json"
 	ManifestFile             = "snapshot.json"
+
+	// DraftFile is written by `fwcheck draft` next to the files it is derived from.
+	DraftFile = "fwcheck.draft.yaml"
 )
 
 // DirLayout names snapshot directories; it sorts chronologically and contains no colons.
