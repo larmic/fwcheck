@@ -228,6 +228,16 @@ func TestPolicies(t *testing.T) {
 			policy: func(p *snapshot.Policy) { p.IPProtocolScope.IPVersion = "IPV6"; p.Description = "IPv6 printer" },
 			want:   []string{`policy "rule" (IPv6 only), why: IPv6 printer`},
 		},
+		{
+			name: "system rules that deviate get no comment",
+			policy: func(p *snapshot.Policy) {
+				p.Metadata.Origin = snapshot.OriginSystem
+				p.Name = "Allow DNS"
+				p.Destination.TrafficFilter = filter(`{"portFilter":{"items":[{"type":"PORT_NUMBER","value":53}]}}`)
+			},
+			want:   []string{"to: zone:Internal, ports: [tcp/53, udp/53], allow: true }"},
+			absent: []string{`system rule "Allow DNS"`},
+		},
 		{name: "IPv6 only", policy: func(p *snapshot.Policy) { p.IPProtocolScope.IPVersion = "IPV6" }, want: []string{"(IPv6 only)"}},
 		{name: "ICMP", policy: func(p *snapshot.Policy) {
 			p.IPProtocolScope.ProtocolFilter = &snapshot.ProtocolFilter{Protocol: &snapshot.Name{Name: "ICMP"}}

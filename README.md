@@ -207,7 +207,10 @@ expect:
   Description). A line has a `why` if and only if that policy has a description; lines from policies
   without one, and lines from UniFi defaults, have none. So the reason is maintained where the rule
   is: add descriptions in UniFi and run `fwcheck export` and `fwcheck draft` again. Everything the
-  draft derives itself (which policy a line comes from, why a line exists) is a comment. The `why`
+  draft derives itself (which policy a line comes from, why a line exists) is a comment.
+* **Comments** name the policy a line comes from, and only for your own policies. Lines from what
+  UniFi brings along (zone defaults like *Allow All Traffic*, system rules like *Allow DNS* for
+  guests) have no comment. The `why`
   goes on a line of its own inside the entry, so long reasons keep the columns aligned. Policies
   listed under **Not tested** show their description too.
 

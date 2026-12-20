@@ -324,7 +324,10 @@ func (b *builder) policy(p snapshot.Policy, src, dst snapshot.Zone, defaultAllow
 		}
 	}
 
-	line := spec.Expectation{Group: group, From: from, To: to, Ports: ports, Allow: allow, Why: why(p), Comment: ref(p)}
+	line := spec.Expectation{Group: group, From: from, To: to, Ports: ports, Allow: allow, Why: why(p)}
+	if p.Metadata.Origin != snapshot.OriginSystem {
+		line.Comment = ref(p) // only own policies are named; UniFi's own rules are defaults like the zone lines
+	}
 	if sourceDevices == nil {
 		b.spec.Expect = append(b.spec.Expect, line)
 		return

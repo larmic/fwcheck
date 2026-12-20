@@ -69,7 +69,7 @@ expect:
   - { from: zone:Hotspot, to: zone:Internal,   allow: false }
   - { from: zone:Hotspot, to: zone:IoT,        allow: false }
   - { from: zone:Hotspot, to: gateway,         allow: false }
-  - { from: zone:Hotspot, to: gateway,         ports: [tcp/53, udp/53], allow: true }  # system rule "Allow DNS"
+  - { from: zone:Hotspot, to: gateway,         ports: [tcp/53, udp/53], allow: true }
   - { from: zone:Hotspot, to: internet,        allow: true }
 
 # Not tested:
