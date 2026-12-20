@@ -1854,7 +1854,8 @@
     "reportFlowEnabled": false,
     "metadata": {
       "origin": "USER_DEFINED"
-    }
+    },
+    "description": "the TV streams from the NAS media server"
   },
   {
     "id": "p73",
@@ -1916,7 +1917,8 @@
     "reportFlowEnabled": false,
     "metadata": {
       "origin": "USER_DEFINED"
-    }
+    },
+    "description": "Home Assistant writes its backups to the NAS"
   },
   {
     "id": "p74",

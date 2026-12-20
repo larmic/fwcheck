@@ -183,7 +183,7 @@ expect:
   - { from: zone:IoT,       to: zone:Internal, allow: false }
   - { from: Media,          to: nas,           ports: [tcp/32400], allow: true, why: the TV streams from the NAS }
   - { from: home-assistant, to: nas,           ports: [tcp/445], allow: true, why: backups }   # not testable
-  - { from: zone:IoT,       to: nas,           ports: [tcp/445], allow: false, why: only home-assistant is allowed }
+  - { from: zone:IoT,       to: nas,           ports: [tcp/445], allow: false, why: backups }  # only home-assistant is allowed
   - { from: zone:IoT,       to: gateway,       ports: [tcp/53, udp/53], allow: true, why: DNS only }
 ```
 
@@ -197,11 +197,12 @@ expect:
   `internet`. When lines overlap, the most specific one wins: device before network before zone,
   with ports before without. A zone line that is overridden for some of its networks says in a
   comment which networks it still applies to, e.g. `# applies to Guest Lab`.
-* **`why`**: the reason for a line, also shown when a test fails. The draft takes it from the
-  **description of the UniFi policy** (Settings → Policy Engine → the policy → Description), so the
-  reason lives where the rule is maintained. Without a description it writes `TODO`: only you know
-  why. Where the reason follows from a policy itself (the rest of a zone around a single device, see
-  below), it is filled in. A comment next to a line names the policy it comes from.
+* **`why`**: the reason for a line, shown when a test fails. It has exactly one source: the
+  **description of the UniFi policy** the line comes from (Settings → Policy Engine → the policy →
+  Description). A line has a `why` if and only if that policy has a description; lines from policies
+  without one, and lines from UniFi defaults, have none. So the reason is maintained where the rule
+  is: add descriptions in UniFi and run `fwcheck export` and `fwcheck draft` again. Everything the
+  draft derives itself (which policy a line comes from, why a line exists) is a comment.
 
 A complete draft of an example network is in
 [internal/draft/testdata/example.draft.yaml](internal/draft/testdata/example.draft.yaml).
@@ -217,7 +218,8 @@ A complete draft of an example network is in
 * A policy for a single source device (by MAC or IP) becomes a line `from: <device>`. It belongs to
   the desired state, but the checker cannot send as that device, so the line is marked
   `# not testable` and only `drift` compares it. Next to it the draft adds the line the checker
-  can test: the rest of the zone cannot reach the target.
+  can test: the rest of the zone cannot reach the target. Both lines come from the same policy and
+  share its `why`.
 * Everything else (ICMP, IPv6 only, subnets, source ports, traffic from the internet, …) is listed as
   a comment under **Not tested**, so nothing disappears silently. **Notes** lists port and address
   lists no policy uses.

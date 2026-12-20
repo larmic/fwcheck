@@ -7,7 +7,6 @@ const (
 	ZonePrefix = "zone:"    // ZonePrefix + zone name refers to all networks of a zone
 	Gateway    = "gateway"  // the UniFi gateway itself
 	Internet   = "internet" // anything outside the site
-	TODO       = "TODO"     // placeholder for a reason the reviewer has to give
 )
 
 // DefaultPorts are tested where an expectation names no ports.
@@ -46,7 +45,7 @@ type Expectation struct {
 	To      []string
 	Ports   []string
 	Allow   bool
-	Why     string
+	Why     string // the description of the UniFi policy the line comes from; empty if it has none
 	Comment string
 }
 

@@ -142,7 +142,8 @@ func TestPolicies(t *testing.T) {
 			policy: func(p *snapshot.Policy) {
 				*p = user("ALLOW", filter(`{"networkFilter":{"networkIds":["n-iot"]}}`), filter(`{"ipAddressFilter":{"items":[{"type":"IP_ADDRESS","value":"192.168.10.20/32"}]},"portFilter":{"items":[{"type":"PORT_NUMBER","value":445},{"type":"PORT_NUMBER","value":139},{"type":"PORT_NUMBER","value":445}]}}`), tcp())
 			},
-			want: []string{"from: Smart Home, to: nas, ports: [tcp/139, tcp/445], allow: true, why: TODO", ` nas: 192.168.10.20`, `# policy "rule"`},
+			want:   []string{"from: Smart Home, to: nas, ports: [tcp/139, tcp/445], allow: true", ` nas: 192.168.10.20`, `# policy "rule"`},
+			absent: []string{"why:"}, // no description, no why
 		},
 		{
 			name: "ports without protocol are tested on tcp and udp",
@@ -164,8 +165,8 @@ func TestPolicies(t *testing.T) {
 				*p = user("ALLOW", filter(`{"macAddressFilter":{"macAddresses":["AA:AA:AA:AA:AA:02"]}}`), filter(nasIP), tcp())
 			},
 			want: []string{
-				"from: home-assistant, to: nas, allow: true, why: TODO", `# policy "rule", not testable: the checker cannot send as home-assistant`,
-				`from: zone:IoT, to: nas, allow: false, why: 'only home-assistant is allowed, policy "rule"' }`,
+				"from: home-assistant, to: nas, allow: true", `# policy "rule", not testable: the checker cannot send as home-assistant`,
+				"from: zone:IoT, to: nas, allow: false } # only home-assistant is allowed, policy \"rule\"",
 				" home-assistant: aa:aa:aa:aa:aa:02",
 			},
 			absent: []string{"Not tested"},
@@ -175,7 +176,7 @@ func TestPolicies(t *testing.T) {
 			policy: func(p *snapshot.Policy) {
 				*p = user("ALLOW", filter(`{"ipAddressFilter":{"items":[{"type":"IP_ADDRESS","value":"192.168.30.99"}]}}`), nil, nil)
 			},
-			want:   []string{"from: host-192-168-30-99, to: zone:Internal, allow: true, why: TODO", "not testable"},
+			want:   []string{"from: host-192-168-30-99, to: zone:Internal, allow: true", "not testable"},
 			absent: []string{"is allowed"},
 		},
 		{
@@ -206,6 +207,14 @@ func TestPolicies(t *testing.T) {
 				p.Destination.TrafficFilter = filter(nasIP)
 			},
 			want: []string{"to: nas, allow: true, why: backups to the NAS }"},
+		},
+		{
+			name: "device rule and its counterpart share the description",
+			policy: func(p *snapshot.Policy) {
+				*p = user("ALLOW", filter(`{"macAddressFilter":{"macAddresses":["aa:aa:aa:aa:aa:02"]}}`), filter(nasIP), nil)
+				p.Description = "backups"
+			},
+			want: []string{"from: home-assistant, to: nas, allow: true, why: backups }", "from: zone:IoT, to: nas, allow: false, why: backups }"},
 		},
 		{
 			name: "one client by MAC and by IP is one device",
@@ -281,7 +290,7 @@ func TestPolicies(t *testing.T) {
 			p.Action.Type = "BLOCK"
 			p.Destination.TrafficFilter = filter(nasIP)
 		}, absent: []string{"nas"}},
-		{name: "user catch-all overrides the zone default", policy: func(_ *snapshot.Policy) {}, want: []string{"from: zone:IoT, to: zone:Internal, allow: true, why: TODO", `# policy "rule", zone default: block`}},
+		{name: "user catch-all overrides the zone default", policy: func(_ *snapshot.Policy) {}, want: []string{"from: zone:IoT, to: zone:Internal, allow: true", `# policy "rule", zone default: block`}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
