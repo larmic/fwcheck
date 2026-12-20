@@ -1,0 +1,32 @@
+[
+  {
+    "type": "WIRED",
+    "id": "c1",
+    "name": "NAS",
+    "connectedAt": "2026-12-01T00:00:00Z",
+    "ipAddress": "192.168.10.20",
+    "macAddress": "aa:bb:cc:00:00:01",
+    "uplinkDeviceId": "x",
+    "access": {}
+  },
+  {
+    "type": "WIRED",
+    "id": "c2",
+    "name": "Home Assistant",
+    "connectedAt": "2026-12-01T00:00:00Z",
+    "ipAddress": "192.168.30.5",
+    "macAddress": "aa:bb:cc:00:00:02",
+    "uplinkDeviceId": "x",
+    "access": {}
+  },
+  {
+    "type": "WIRELESS",
+    "id": "c3",
+    "name": "Living Room TV",
+    "connectedAt": "2026-12-01T00:00:00Z",
+    "ipAddress": "192.168.31.10",
+    "macAddress": "aa:bb:cc:00:00:03",
+    "uplinkDeviceId": "x",
+    "access": {}
+  }
+]

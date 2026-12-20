@@ -26,3 +26,6 @@ go.work.sum
 
 # fwcheck export snapshots (contain client IPs and MACs)
 /export/
+
+# fwcheck draft output; review it and save it as fwcheck.yaml
+/fwcheck.draft.yaml

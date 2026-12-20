@@ -1,0 +1,335 @@
+package draft
+
+import (
+	"bytes"
+	"encoding/json"
+	"flag"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/larmic/fwcheck/internal/snapshot"
+	"github.com/larmic/fwcheck/internal/specfile"
+)
+
+var update = flag.Bool("update", false, "rewrite the golden files in testdata")
+
+func render(t *testing.T, s *snapshot.Snapshot) string {
+	t.Helper()
+	var buf bytes.Buffer
+	if err := specfile.Write(&buf, Build(s)); err != nil {
+		t.Fatal(err)
+	}
+	return buf.String()
+}
+
+// TestGolden derives the draft of the example network (the one on the design board) and
+// compares it with testdata/example.draft.yaml. Run with -update after an intended change
+// and review the diff.
+func TestGolden(t *testing.T) {
+	s, err := snapshot.Read(filepath.Join("testdata", "example"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := render(t, s)
+
+	golden := filepath.Join("testdata", "example.draft.yaml")
+	if *update {
+		if err := os.WriteFile(golden, []byte(got), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want, err := fs.ReadFile(os.DirFS("testdata"), "example.draft.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != string(want) {
+		t.Errorf("draft differs from %s (run go test ./internal/draft -update and review the diff):\n%s", golden, got)
+	}
+}
+
+// base is a site with two zones of one network each plus gateway and internet, where every
+// zone pair has its catch-all system rule: Internal may go anywhere, IoT only to the internet.
+func base() *snapshot.Snapshot {
+	s := &snapshot.Snapshot{
+		Dir: "test",
+		Zones: []snapshot.Zone{
+			{ID: "z-int", Name: "Internal"},
+			{ID: "z-iot", Name: "IoT"},
+			{ID: "z-gw", Name: "Gateway"},
+			{ID: "z-ext", Name: "External"},
+		},
+		Networks: []snapshot.Network{
+			{ID: "n-home", Name: "Home", Enabled: true, VLANID: 10, ZoneID: "z-int"},
+			{ID: "n-iot", Name: "Smart Home", Enabled: true, VLANID: 30, ZoneID: "z-iot"},
+		},
+		Clients: []snapshot.Client{
+			{Name: "NAS", IPAddress: "192.168.10.20", MACAddress: "aa:aa:aa:aa:aa:01"},
+			{Name: "Home Assistant", IPAddress: "192.168.30.5", MACAddress: "aa:aa:aa:aa:aa:02"},
+			{Name: "nas", IPAddress: "192.168.10.21"},
+			{Name: "", IPAddress: "192.168.10.22"},
+		},
+		Lists: []snapshot.TrafficMatchingList{
+			{ID: "l-ports", Name: "Ports", Items: items(`{"type":"PORT_NUMBER_RANGE","start":1,"stop":9}`)},
+			{ID: "l-empty", Name: "Empty"},
+		},
+	}
+	for _, p := range [][3]string{
+		{"z-int", "z-iot", "ALLOW"},
+		{"z-int", "z-gw", "ALLOW"},
+		{"z-int", "z-ext", "ALLOW"},
+		{"z-iot", "z-int", "BLOCK"},
+		{"z-iot", "z-gw", "BLOCK"},
+		{"z-iot", "z-ext", "ALLOW"},
+	} {
+		s.Policies = append(s.Policies, snapshot.Policy{
+			Name: "All Traffic", Enabled: true, Index: 2147483647, Action: snapshot.Action{Type: p[2]},
+			Source: snapshot.Endpoint{ZoneID: p[0]}, Destination: snapshot.Endpoint{ZoneID: p[1]},
+			IPProtocolScope: snapshot.Scope{IPVersion: "IPV4_AND_IPV6"},
+			Metadata:        snapshot.Metadata{Origin: snapshot.OriginSystem},
+		})
+	}
+	return s
+}
+
+func items(raw ...string) []snapshot.Item {
+	out := make([]snapshot.Item, len(raw))
+	for i, r := range raw {
+		if err := json.Unmarshal([]byte(r), &out[i]); err != nil {
+			panic(err)
+		}
+	}
+	return out
+}
+
+func filter(raw string) *snapshot.TrafficFilter {
+	var f snapshot.TrafficFilter
+	if err := json.Unmarshal([]byte(raw), &f); err != nil {
+		panic(err)
+	}
+	return &f
+}
+
+func tcp() *snapshot.ProtocolFilter {
+	return &snapshot.ProtocolFilter{Protocol: &snapshot.Name{Name: "TCP"}}
+}
+
+// user returns an enabled user policy from IoT to Internal, which blocks by default.
+func user(action string, src, dst *snapshot.TrafficFilter, proto *snapshot.ProtocolFilter) snapshot.Policy {
+	return snapshot.Policy{
+		Name: "rule", Enabled: true, Index: 10000, Action: snapshot.Action{Type: action},
+		Source:          snapshot.Endpoint{ZoneID: "z-iot", TrafficFilter: src},
+		Destination:     snapshot.Endpoint{ZoneID: "z-int", TrafficFilter: dst},
+		IPProtocolScope: snapshot.Scope{IPVersion: "IPV4_AND_IPV6", ProtocolFilter: proto},
+		Metadata:        snapshot.Metadata{Origin: snapshot.OriginUser},
+	}
+}
+
+const nasIP = `{"ipAddressFilter":{"items":[{"type":"IP_ADDRESS","value":"192.168.10.20"}]}}`
+
+func TestPolicies(t *testing.T) {
+	tests := []struct {
+		name   string
+		policy func(*snapshot.Policy)
+		want   []string // in the rendered draft
+		absent []string
+	}{
+		{
+			name: "network to device on ports",
+			policy: func(p *snapshot.Policy) {
+				*p = user("ALLOW", filter(`{"networkFilter":{"networkIds":["n-iot"]}}`), filter(`{"ipAddressFilter":{"items":[{"type":"IP_ADDRESS","value":"192.168.10.20/32"}]},"portFilter":{"items":[{"type":"PORT_NUMBER","value":445},{"type":"PORT_NUMBER","value":139},{"type":"PORT_NUMBER","value":445}]}}`), tcp())
+			},
+			want: []string{"from: Smart Home, to: nas, ports: [tcp/139, tcp/445], allow: true, why: TODO", ` nas: 192.168.10.20`, `# policy "rule"`},
+		},
+		{
+			name: "ports without protocol are tested on tcp and udp",
+			policy: func(p *snapshot.Policy) {
+				*p = user("ALLOW", nil, filter(`{"portFilter":{"items":[{"type":"PORT_NUMBER","value":53}]}}`), nil)
+			},
+			want: []string{"to: zone:Internal, ports: [tcp/53, udp/53], allow: true"},
+		},
+		{
+			name: "destination network",
+			policy: func(p *snapshot.Policy) {
+				*p = user("ALLOW", nil, filter(`{"networkFilter":{"networkIds":["n-home"]}}`), nil)
+			},
+			want: []string{"to: Home, allow: true"},
+		},
+		{
+			name: "source device by MAC: tests the rest of the zone",
+			policy: func(p *snapshot.Policy) {
+				*p = user("ALLOW", filter(`{"macAddressFilter":{"macAddresses":["AA:AA:AA:AA:AA:02"]}}`), filter(nasIP), tcp())
+			},
+			want: []string{"# only Home Assistant is allowed, policy \"rule\"", "to: nas, allow: false", "applies to Home Assistant only; the checker cannot send as it"},
+		},
+		{
+			name: "source device by IP without destination filter: zone line covers the rest",
+			policy: func(p *snapshot.Policy) {
+				*p = user("ALLOW", filter(`{"ipAddressFilter":{"items":[{"type":"IP_ADDRESS","value":"192.168.30.99"}]}}`), nil, nil)
+			},
+			want:   []string{"applies to 192.168.30.99 only"},
+			absent: []string{"only 192.168.30.99 is allowed"},
+		},
+		{
+			name: "unknown MAC is shown as is",
+			policy: func(p *snapshot.Policy) {
+				*p = user("ALLOW", filter(`{"macAddressFilter":{"macAddresses":["bb:bb:bb:bb:bb:bb"]}}`), filter(nasIP), nil)
+			},
+			want: []string{"only bb:bb:bb:bb:bb:bb is allowed"},
+		},
+		{
+			name: "named client of an IP source",
+			policy: func(p *snapshot.Policy) {
+				*p = user("ALLOW", filter(`{"ipAddressFilter":{"items":[{"type":"IP_ADDRESS","value":"192.168.30.5"}]}}`), filter(nasIP), nil)
+			},
+			want: []string{"only Home Assistant is allowed"},
+		},
+		{
+			name: "same slug gets a suffix, unnamed client a host name",
+			policy: func(p *snapshot.Policy) {
+				*p = user("ALLOW", nil, filter(`{"ipAddressFilter":{"items":[{"type":"IP_ADDRESS","value":"192.168.10.20"},{"type":"IP_ADDRESS","value":"192.168.10.21"},{"type":"IP_ADDRESS","value":"192.168.10.22"}]}}`), nil)
+			},
+			want: []string{"to: [nas, nas-2, host-192-168-10-22]", "no UniFi client has this address"},
+		},
+		{name: "IPv6 only", policy: func(p *snapshot.Policy) { p.IPProtocolScope.IPVersion = "IPV6" }, want: []string{"(IPv6 only)"}},
+		{name: "ICMP", policy: func(p *snapshot.Policy) {
+			p.IPProtocolScope.ProtocolFilter = &snapshot.ProtocolFilter{Protocol: &snapshot.Name{Name: "ICMP"}}
+		}, want: []string{"(protocol ICMP)"}},
+		{name: "all protocols except", policy: func(p *snapshot.Policy) {
+			p.IPProtocolScope.ProtocolFilter = &snapshot.ProtocolFilter{MatchOpposite: true}
+		}, want: []string{"(all protocols except some)"}},
+		{name: "empty protocol filter", policy: func(p *snapshot.Policy) { p.IPProtocolScope.ProtocolFilter = &snapshot.ProtocolFilter{} }, want: []string{"(protocol unknown)"}},
+		{name: "udp", policy: func(p *snapshot.Policy) {
+			p.IPProtocolScope.ProtocolFilter = &snapshot.ProtocolFilter{Protocol: &snapshot.Name{Name: "UDP"}}
+			p.Destination.TrafficFilter = filter(`{"portFilter":{"items":[{"type":"PORT_NUMBER","value":5353}]}}`)
+		}, want: []string{"ports: [udp/5353]"}},
+		{name: "unknown source filter", policy: func(p *snapshot.Policy) { p.Source.TrafficFilter = filter(`{"regionFilter":{}}`) }, want: []string{"(source filter regionFilter)"}},
+		{name: "source port", policy: func(p *snapshot.Policy) { p.Source.TrafficFilter = filter(`{"portFilter":{"items":[]}}`) }, want: []string{"(source port)"}},
+		{name: "combined source filters", policy: func(p *snapshot.Policy) {
+			p.Source.TrafficFilter = filter(`{"networkFilter":{},"macAddressFilter":{}}`)
+		}, want: []string{"(combined source filters)"}},
+		{name: "all networks except", policy: func(p *snapshot.Policy) { p.Source.TrafficFilter = filter(`{"networkFilter":{"matchOpposite":true}}`) }, want: []string{"(source all networks except some)"}},
+		{name: "unknown network", policy: func(p *snapshot.Policy) {
+			p.Destination.TrafficFilter = filter(`{"networkFilter":{"networkIds":["gone"]}}`)
+		}, want: []string{"(destination unknown network gone)"}},
+		{name: "source subnet", policy: func(p *snapshot.Policy) {
+			p.Source.TrafficFilter = filter(`{"ipAddressFilter":{"items":[{"type":"IP_ADDRESS","value":"198.51.100.0/24"}]}}`)
+		}, want: []string{"(source subnet 198.51.100.0/24)"}},
+		{name: "unknown destination filter", policy: func(p *snapshot.Policy) { p.Destination.TrafficFilter = filter(`{"appFilter":{}}`) }, want: []string{"(destination filter appFilter)"}},
+		{name: "destination MAC", policy: func(p *snapshot.Policy) { p.Destination.TrafficFilter = filter(`{"macAddressFilter":{}}`) }, want: []string{"(destination MAC address)"}},
+		{name: "combined destination filters", policy: func(p *snapshot.Policy) {
+			p.Destination.TrafficFilter = filter(`{"networkFilter":{},"ipAddressFilter":{}}`)
+		}, want: []string{"(combined destination filters)"}},
+		{name: "all addresses except", policy: func(p *snapshot.Policy) {
+			p.Destination.TrafficFilter = filter(`{"ipAddressFilter":{"matchOpposite":true}}`)
+		}, want: []string{"(destination all addresses except some)"}},
+		{name: "address range", policy: func(p *snapshot.Policy) {
+			p.Destination.TrafficFilter = filter(`{"ipAddressFilter":{"items":[{"type":"IP_ADDRESS_RANGE","start":"1","stop":"2"}]}}`)
+		}, want: []string{"(destination address type IP_ADDRESS_RANGE)"}},
+		{name: "empty address list", policy: func(p *snapshot.Policy) {
+			p.Destination.TrafficFilter = filter(`{"ipAddressFilter":{"trafficMatchingListId":"l-empty"}}`)
+		}, want: []string{"(destination empty address list)"}},
+		{name: "unknown list", policy: func(p *snapshot.Policy) {
+			p.Destination.TrafficFilter = filter(`{"ipAddressFilter":{"trafficMatchingListId":"gone"}}`)
+		}, want: []string{"(destination unknown list gone)"}},
+		{name: "port range", policy: func(p *snapshot.Policy) {
+			p.Destination.TrafficFilter = filter(`{"portFilter":{"trafficMatchingListId":"l-ports"}}`)
+		}, want: []string{"(port type PORT_NUMBER_RANGE)"}},
+		{name: "empty port list", policy: func(p *snapshot.Policy) {
+			p.Destination.TrafficFilter = filter(`{"portFilter":{"trafficMatchingListId":"l-empty"}}`)
+		}, want: []string{"(empty port list)"}},
+		{name: "unknown port list", policy: func(p *snapshot.Policy) {
+			p.Destination.TrafficFilter = filter(`{"portFilter":{"trafficMatchingListId":"gone"}}`)
+		}, want: []string{"(unknown list gone)"}},
+		{name: "all ports except", policy: func(p *snapshot.Policy) {
+			p.Destination.TrafficFilter = filter(`{"portFilter":{"matchOpposite":true}}`)
+		}, want: []string{"(all ports except some)"}},
+		{name: "return traffic only is ignored", policy: func(p *snapshot.Policy) { p.ConnectionStateFilter = []string{"ESTABLISHED"} }, absent: []string{`"rule"`}},
+		{name: "new connections are tested", policy: func(p *snapshot.Policy) {
+			p.ConnectionStateFilter = []string{"NEW", "INVALID"}
+			p.Destination.TrafficFilter = filter(nasIP)
+		}, want: []string{"to: nas, allow: true"}},
+		{name: "derived policies are ignored", policy: func(p *snapshot.Policy) {
+			p.Metadata.Origin = snapshot.OriginDerived
+			p.Destination.TrafficFilter = filter(nasIP)
+		}, absent: []string{"nas"}},
+		{name: "system rule without effect is ignored", policy: func(p *snapshot.Policy) {
+			p.Metadata.Origin = snapshot.OriginSystem
+			p.Action.Type = "BLOCK"
+			p.Destination.TrafficFilter = filter(nasIP)
+		}, absent: []string{"nas"}},
+		{name: "user catch-all overrides the zone default", policy: func(_ *snapshot.Policy) {}, want: []string{"from: zone:IoT, to: zone:Internal, allow: true, why: TODO", `# policy "rule", zone default: block`}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := base()
+			p := user("ALLOW", nil, nil, nil)
+			tt.policy(&p)
+			s.Policies = append(s.Policies, p)
+			got := spaces.ReplaceAllString(render(t, s), " ") // layout is checked by TestGolden
+			for _, w := range tt.want {
+				if !strings.Contains(got, w) {
+					t.Errorf("draft does not contain %q:\n%s", w, got)
+				}
+			}
+			for _, a := range tt.absent {
+				if strings.Contains(got, a) {
+					t.Errorf("draft contains %q:\n%s", a, got)
+				}
+			}
+		})
+	}
+}
+
+var spaces = regexp.MustCompile(` +`)
+
+func TestPairWithoutCatchAll(t *testing.T) {
+	s := base()
+	s.Policies = s.Policies[1:] // drop Internal → IoT
+	got := render(t, s)
+	if !strings.Contains(got, "Internal → IoT: no rule for all traffic found, pair not tested") {
+		t.Error(got)
+	}
+}
+
+func TestZonesAndNetworks(t *testing.T) {
+	s := base()
+	s.Networks = append(s.Networks,
+		snapshot.Network{ID: "n-off", Name: "Off", Enabled: false, VLANID: 5, ZoneID: "z-int"},
+		snapshot.Network{ID: "n-lab", Name: "Lab", Enabled: true, VLANID: 2, ZoneID: "z-int"},
+		snapshot.Network{ID: "n-lost", Name: "Lost", Enabled: true, VLANID: 3, ZoneID: "gone"},
+	)
+	got := spaces.ReplaceAllString(render(t, s), " ")
+	for _, w := range []string{" Lab: { vlan: 2, zone: Internal }", "to: zone:Internal, allow: false"} {
+		if !strings.Contains(got, w) {
+			t.Errorf("missing %q:\n%s", w, got)
+		}
+	}
+	for _, a := range []string{"Off", "Lost"} {
+		if strings.Contains(got, a) {
+			t.Errorf("disabled or zoneless network %q in draft:\n%s", a, got)
+		}
+	}
+	// Internal now has two networks, so traffic between them is expected; there is no rule for it.
+	if !strings.Contains(got, "Internal → Internal: no rule for all traffic found") {
+		t.Error(got)
+	}
+}
+
+func TestSlug(t *testing.T) {
+	for in, want := range map[string]string{
+		"Living Room TV":  "living-room-tv",
+		"  NAS (Keller) ": "nas-keller",
+		"Küche/Licht":     "küche-licht",
+		"192.0.2.10":      "192-0-2-10",
+		"---":             "",
+		"Pi 5 Server":     "pi-5-server",
+	} {
+		if got := slug(in); got != want {
+			t.Errorf("slug(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

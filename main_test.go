@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -298,5 +299,97 @@ func TestIsTerminal(t *testing.T) {
 	defer func() { _ = null.Close() }()
 	if isTerminal(null) {
 		t.Error("os.DevNull is not a terminal (stdin under cron and systemd)")
+	}
+}
+
+// exampleExport copies the example snapshot of internal/draft/testdata into a new export
+// directory and returns that directory.
+func exampleExport(t *testing.T) string {
+	t.Helper()
+	exportDir := t.TempDir()
+	src := filepath.Join("internal", "draft", "testdata", "example")
+	dst := filepath.Join(exportDir, "2026-12-20T140405Z")
+	if err := os.CopyFS(dst, os.DirFS(src)); err != nil {
+		t.Fatal(err)
+	}
+	return exportDir
+}
+
+func TestDraft(t *testing.T) {
+	tests := []struct {
+		name      string
+		args      []string
+		exportDir func(t *testing.T) string
+		existing  bool // the draft file exists already
+		wantErr   string
+		wantUsage bool
+	}{
+		{name: "writes the draft", exportDir: exampleExport},
+		{name: "no snapshot", exportDir: func(t *testing.T) string { return t.TempDir() }, wantErr: "run fwcheck export first"},
+		{
+			name: "broken snapshot",
+			exportDir: func(t *testing.T) string {
+				dir := t.TempDir()
+				if err := os.Mkdir(filepath.Join(dir, "2026-12-20T140405Z"), 0o750); err != nil {
+					t.Fatal(err)
+				}
+				return dir
+			},
+			wantErr: "draft: read snapshot",
+		},
+		{name: "never overwrites", exportDir: exampleExport, existing: true, wantErr: "already exists; fwcheck never overwrites it"},
+		{name: "arguments", args: []string{"x"}, exportDir: exampleExport, wantErr: "draft takes no arguments", wantUsage: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			draftFile := filepath.Join(t.TempDir(), "fwcheck.draft.yaml")
+			if tt.existing {
+				if err := os.WriteFile(draftFile, []byte("reviewed"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var stdout, stderr bytes.Buffer
+			con := console{In: strings.NewReader(""), Out: &stdout, Err: &stderr}
+			err := run(context.Background(), append([]string{"draft"}, tt.args...), env(map[string]string{
+				"FWCHECK_EXPORT_DIR": tt.exportDir(t),
+				"FWCHECK_DRAFT_FILE": draftFile,
+			}), con, time.Now)
+
+			if errors.Is(err, errUsage) != tt.wantUsage {
+				t.Errorf("usage error = %v, want %v", errors.Is(err, errUsage), tt.wantUsage)
+			}
+			content, readErr := fs.ReadFile(os.DirFS(filepath.Dir(draftFile)), filepath.Base(draftFile))
+			if tt.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+					t.Fatalf("err = %v, want %q", err, tt.wantErr)
+				}
+				switch {
+				case tt.existing && string(content) != "reviewed":
+					t.Error("existing file was changed")
+				case !tt.existing && readErr == nil:
+					t.Error("draft file written although the draft failed")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if strings.TrimSpace(stdout.String()) != draftFile {
+				t.Errorf("stdout = %q, want the draft file", stdout.String())
+			}
+			if !strings.Contains(stderr.String(), "expectations") {
+				t.Errorf("stderr = %q, want a summary", stderr.String())
+			}
+			if !strings.Contains(string(content), "- { from: Media,    to: nas,") {
+				t.Errorf("unexpected draft:\n%s", content)
+			}
+		})
+	}
+}
+
+func TestLoadDraftConfig(t *testing.T) {
+	cfg := loadDraftConfig(env(nil))
+	if cfg.ExportDir != "export" || cfg.DraftFile != "fwcheck.draft.yaml" {
+		t.Errorf("defaults = %+v", cfg)
 	}
 }

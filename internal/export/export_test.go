@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/larmic/fwcheck/internal/snapshot"
 	"github.com/larmic/fwcheck/internal/unifi"
 )
 
@@ -93,7 +94,7 @@ func TestRun(t *testing.T) {
 		}
 	}
 
-	var m Manifest
+	var m snapshot.Manifest
 	if err := json.Unmarshal([]byte(readCompact(t, dir, ManifestFile)), &m); err != nil {
 		t.Fatal(err)
 	}

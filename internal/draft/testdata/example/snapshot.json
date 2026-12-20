@@ -1,0 +1,12 @@
+{
+  "exportedAt": "2026-12-20T14:04:05Z",
+  "fwcheckVersion": "test",
+  "console": "https://unifi.example",
+  "applicationVersion": "11.1.61",
+  "site": {
+    "id": "site-1",
+    "internalReference": "default",
+    "name": "Default"
+  },
+  "counts": {}
+}

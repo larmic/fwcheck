@@ -1,0 +1,49 @@
+[
+  {
+    "type": "PORTS",
+    "id": "list-media-ports",
+    "name": "Media Server",
+    "items": [
+      {
+        "type": "PORT_NUMBER",
+        "value": 32400
+      },
+      {
+        "type": "PORT_NUMBER",
+        "value": 8096
+      }
+    ]
+  },
+  {
+    "type": "IPV4_ADDRESSES",
+    "id": "list-speakers",
+    "name": "Speakers",
+    "items": [
+      {
+        "type": "IP_ADDRESS",
+        "value": "192.168.31.21"
+      },
+      {
+        "type": "IP_ADDRESS",
+        "value": "192.168.31.22"
+      }
+    ]
+  },
+  {
+    "type": "IPV4_ADDRESSES",
+    "id": "list-blocklist",
+    "name": "Blocklist",
+    "items": []
+  },
+  {
+    "type": "PORTS",
+    "id": "list-unused",
+    "name": "Old Ports",
+    "items": [
+      {
+        "type": "PORT_NUMBER",
+        "value": 21
+      }
+    ]
+  }
+]

@@ -1,0 +1,74 @@
+[
+  {
+    "management": "GATEWAY",
+    "id": "net-mgmt",
+    "name": "Management",
+    "enabled": true,
+    "vlanId": 1,
+    "metadata": {
+      "origin": "USER_DEFINED"
+    },
+    "zoneId": "zone-management",
+    "default": true
+  },
+  {
+    "management": "GATEWAY",
+    "id": "net-home",
+    "name": "Home",
+    "enabled": true,
+    "vlanId": 10,
+    "metadata": {
+      "origin": "USER_DEFINED"
+    },
+    "zoneId": "zone-internal",
+    "default": false
+  },
+  {
+    "management": "GATEWAY",
+    "id": "net-smart",
+    "name": "Smart Home",
+    "enabled": true,
+    "vlanId": 30,
+    "metadata": {
+      "origin": "USER_DEFINED"
+    },
+    "zoneId": "zone-iot",
+    "default": false
+  },
+  {
+    "management": "GATEWAY",
+    "id": "net-media",
+    "name": "Media",
+    "enabled": true,
+    "vlanId": 31,
+    "metadata": {
+      "origin": "USER_DEFINED"
+    },
+    "zoneId": "zone-iot",
+    "default": false
+  },
+  {
+    "management": "GATEWAY",
+    "id": "net-guest",
+    "name": "Guest",
+    "enabled": true,
+    "vlanId": 50,
+    "metadata": {
+      "origin": "USER_DEFINED"
+    },
+    "zoneId": "zone-hotspot",
+    "default": false
+  },
+  {
+    "management": "GATEWAY",
+    "id": "net-old",
+    "name": "Old Lab",
+    "enabled": false,
+    "vlanId": 99,
+    "metadata": {
+      "origin": "USER_DEFINED"
+    },
+    "zoneId": "zone-internal",
+    "default": false
+  }
+]

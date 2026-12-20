@@ -6,12 +6,16 @@ Humans are welcome to follow them too.
 ## Project
 
 fwcheck, a CLI that checks a UniFi firewall against a desired state. Go, no third-party dependencies.
-Only `fwcheck export` is implemented so far; the planned commands are listed in `README.md`.
+`fwcheck export` and `fwcheck draft` are implemented; the planned commands are listed in `README.md`.
 
-- `main.go`: command dispatch (`export`, `version`, `help`)
+- `main.go`: command dispatch (`export`, `draft`, `version`, `help`)
 - `config.go`: configuration from `FWCHECK_*` environment variables
 - `internal/unifi`: read-only client for the UniFi Network Integration API
-- `internal/export`: writes the dated JSON snapshot
+- `internal/export`: writes the dated JSON snapshot; `internal/snapshot`: its file format, reads it back
+- `internal/spec`: the desired state, the core without I/O
+- `internal/draft`: derives the desired state from a snapshot; test data must be made up, never taken
+  from a real network (see `internal/draft/testdata`)
+- `internal/specfile`: writes the desired state as YAML
 
 ## Before every commit
 
@@ -45,5 +49,6 @@ Do not commit if `make check` fails. Fix the cause instead of the symptom.
 make            # list all targets
 make check      # everything CI checks (run before committing)
 make export     # run fwcheck export locally
+make draft      # run fwcheck draft on the newest snapshot
 make vuln       # govulncheck
 ```

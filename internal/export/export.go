@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/larmic/fwcheck/internal/snapshot"
 	"github.com/larmic/fwcheck/internal/unifi"
 )
 
@@ -21,28 +22,15 @@ type Resource struct {
 
 // Resources are the collections every snapshot contains.
 var Resources = []Resource{
-	{File: "zones.json", Path: []string{"firewall", "zones"}},
-	{File: "policies.json", Path: []string{"firewall", "policies"}},
-	{File: "traffic-matching-lists.json", Path: []string{"traffic-matching-lists"}},
-	{File: "networks.json", Path: []string{"networks"}},
-	{File: "clients.json", Path: []string{"clients"}},
+	{File: snapshot.ZonesFile, Path: []string{"firewall", "zones"}},
+	{File: snapshot.PoliciesFile, Path: []string{"firewall", "policies"}},
+	{File: snapshot.TrafficMatchingListsFile, Path: []string{"traffic-matching-lists"}},
+	{File: snapshot.NetworksFile, Path: []string{"networks"}},
+	{File: snapshot.ClientsFile, Path: []string{"clients"}},
 }
 
 // ManifestFile describes the snapshot it is part of.
-const ManifestFile = "snapshot.json"
-
-// timeLayout names snapshot directories; it sorts chronologically and contains no colons.
-const timeLayout = "2006-01-02T150405Z"
-
-// Manifest is written to ManifestFile.
-type Manifest struct {
-	ExportedAt         time.Time      `json:"exportedAt"`
-	FwcheckVersion     string         `json:"fwcheckVersion"`
-	Console            string         `json:"console"`
-	ApplicationVersion string         `json:"applicationVersion"`
-	Site               unifi.Site     `json:"site"`
-	Counts             map[string]int `json:"counts"`
-}
+const ManifestFile = snapshot.ManifestFile
 
 // Options control a single export.
 type Options struct {
@@ -67,12 +55,12 @@ func Run(ctx context.Context, client *unifi.Client, opts Options) (string, error
 	}
 
 	exportedAt := opts.ExportedAt.UTC()
-	manifest := Manifest{
+	manifest := snapshot.Manifest{
 		ExportedAt:         exportedAt,
 		FwcheckVersion:     opts.Version,
 		Console:            opts.Console,
 		ApplicationVersion: info.ApplicationVersion,
-		Site:               site,
+		Site:               snapshot.Site(site),
 		Counts:             make(map[string]int, len(Resources)),
 	}
 	files := make(map[string]any, len(Resources)+1)
@@ -86,7 +74,7 @@ func Run(ctx context.Context, client *unifi.Client, opts Options) (string, error
 	}
 	files[ManifestFile] = manifest
 
-	return write(opts.OutDir, exportedAt.Format(timeLayout), files)
+	return write(opts.OutDir, exportedAt.Format(snapshot.DirLayout), files)
 }
 
 // write creates dir/name atomically: all files go to a temporary directory that is renamed at the end.

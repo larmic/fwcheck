@@ -14,7 +14,7 @@ fwcheck is a single Go binary without third-party dependencies.
 | Command            | Status          | Purpose                                                                   |
 |--------------------|-----------------|---------------------------------------------------------------------------|
 | `fwcheck export`   | **implemented** | UniFi Network API → dated JSON snapshot                                   |
-| `fwcheck draft`    | planned         | JSON snapshot → YAML draft of the desired state, names instead of IDs     |
+| `fwcheck draft`    | **implemented** | JSON snapshot → YAML draft of the desired state, names instead of IDs     |
 | `fwcheck validate` | planned         | Does the YAML match its schema? Can every name be resolved?               |
 | `fwcheck plan`     | planned         | Dry run: which tests result from the YAML?                                |
 | `fwcheck drift`    | planned         | New export against the YAML: have rules changed? Static, no root needed   |
@@ -129,11 +129,85 @@ On Linux a custom CA can be added with `SSL_CERT_FILE` (or `SSL_CERT_DIR`).
 
 ### Caveats
 
-The API paths are taken from the Integration API documentation of Network 10.1:
-`sites`, `info`, `sites/{siteId}/firewall/zones`, `sites/{siteId}/firewall/policies`,
+The API paths are taken from the Integration API documentation of Network 10.1 and work with Network
+11.1.61: `sites`, `info`, `sites/{siteId}/firewall/zones`, `sites/{siteId}/firewall/policies`,
 `sites/{siteId}/traffic-matching-lists`, `sites/{siteId}/networks`, `sites/{siteId}/clients`, paginated with
-`offset` and `limit`. Check them against the API documentation of your Network version (linked on the
-Integrations page). A wrong path shows up as `404 Not Found` with the failing path in the error message.
+`offset` and `limit`. A path that differs in your Network version shows up as `404 Not Found` with the
+failing path in the error message.
+
+The networks endpoint returns no subnets, so rules that match a subnet (for example the system rule
+*Isolated Networks*) cannot be mapped to a network yet.
+
+## `fwcheck draft`
+
+Derives a first draft of the desired state from the newest snapshot and writes it to
+`fwcheck.draft.yaml`. You review it, give a reason for every deviation from the zone defaults and save
+it as `fwcheck.yaml`, the file later commands test against. Keep `fwcheck.yaml` in Git.
+
+### What you need
+
+A snapshot from [`fwcheck export`](#fwcheck-export). `draft` works offline: it needs neither the console nor
+the API key.
+
+```sh
+fwcheck export   # or: make export
+fwcheck draft    # or: make draft
+```
+
+### Configuration
+
+| Variable             | Default              | Description                                                        |
+|----------------------|----------------------|--------------------------------------------------------------------|
+| `FWCHECK_EXPORT_DIR` | `export`             | Directory with the snapshots; the newest one is used               |
+| `FWCHECK_DRAFT_FILE` | `fwcheck.draft.yaml` | File the draft is written to. It is never overwritten: if it exists, `draft` stops |
+
+### The file
+
+```yaml
+version: 1
+ports: [tcp/22, tcp/80, tcp/443, tcp/random]   # tested where a line names no ports
+
+networks:
+  Home:       { vlan: 10, zone: Internal }
+  Smart Home: { vlan: 30, zone: IoT }
+  Media:      { vlan: 31, zone: IoT }
+
+devices:                                        # IP addresses are looked up at run time via the UniFi client list
+  nas: 192.168.10.20
+
+expect:
+  - { from: zone:Internal, to: zone:IoT,      allow: true, why: control lights and TV from phones }
+  - { from: zone:IoT,      to: zone:Internal, allow: false }
+  - { from: Media,         to: nas,           ports: [tcp/32400], allow: true, why: the TV streams from the NAS }
+  - { from: zone:IoT,      to: gateway,       ports: [tcp/53, udp/53], allow: true, why: DNS only }
+```
+
+* **`networks`**: every enabled network (VLAN) with its firewall zone.
+* **`devices`**: single devices that rules refer to, named after the UniFi client. A device without a
+  known client is called `host-<address>` and marked `TODO`; give it a name.
+* **`expect`**: each line is a statement the checker tests. `from` and `to` take a network or device
+  name, `zone:<name>` for all networks of a zone, `gateway` (the UniFi gateway itself) or `internet`.
+  When lines overlap, the most specific one wins: device before network before zone, with ports
+  before without.
+* **`why`**: the reason for a line. The draft writes `TODO` for every line that comes from your own
+  policies or deviates from a zone default.
+
+A complete draft of an example network is in
+[internal/draft/testdata/example.draft.yaml](internal/draft/testdata/example.draft.yaml).
+
+### How the draft is derived
+
+* For every pair of zones that contain networks, plus `gateway` and `internet` as targets, the
+  rule that matches all traffic (usually the zone default *Allow/Block All Traffic*, or a policy of
+  yours without filters) becomes the zone line.
+* Policies applied before it become additional lines when the checker can test them: networks,
+  devices (single IP addresses or address lists) and TCP/UDP ports.
+* Return traffic rules and system rules that change nothing for a new connection are left out.
+* A policy for a single source device (by MAC or IP) cannot be tested as that device. The draft
+  tests the opposite instead: that the rest of the zone cannot reach the target.
+* Everything else (ICMP, IPv6 only, subnets, source ports, traffic from the internet, …) is listed as
+  a comment under **Not tested**, so nothing disappears silently. **Notes** lists port and address
+  lists no policy uses.
 
 ## Local development
 
@@ -147,13 +221,16 @@ make go-test      # run tests with the race detector
 make lint         # run golangci-lint
 make go-build-dist # build the release binaries and checksums.txt into ./dist
 make export       # run `fwcheck export` with the FWCHECK_* variables from .env or your shell
+make draft        # run `fwcheck draft` on the newest snapshot
 ```
 
 Code layout:
 
 * `main.go`: command dispatch; `config.go`: configuration from environment variables
 * `internal/unifi`: read-only client for the UniFi Network Integration API (pagination, API key, no redirects)
-* `internal/export`: writes the snapshot
+* `internal/export`: writes the snapshot; `internal/snapshot`: its file format, reads it back
+* `internal/spec`: the desired state (core, no I/O); `internal/draft`: snapshot → desired state;
+  `internal/specfile`: writes it as YAML
 
 ## Guardrails for humans and AI agents
 
