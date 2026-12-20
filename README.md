@@ -201,8 +201,7 @@ expect:
 * **`expect`**: each line is a statement about the desired state. `from` and `to` take a network or
   device name, `zone:<name>` for all networks of a zone, `gateway` (the UniFi gateway itself) or
   `internet`. When lines overlap, the most specific one wins: device before network before zone,
-  with ports before without. A zone line that is overridden for some of its networks says in a
-  comment which networks it still applies to, e.g. `# applies to Guest Lab`.
+  with ports before without.
 * **`why`**: the reason for a line, shown when a test fails. It has exactly one source: the
   **description of the UniFi policy** the line comes from (Settings → Policy Engine → the policy →
   Description). A line has a `why` if and only if that policy has a description; lines from policies

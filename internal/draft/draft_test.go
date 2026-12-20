@@ -358,32 +358,6 @@ func TestPoliciesOutsideTestedPairs(t *testing.T) {
 	}
 }
 
-func TestZoneLineAppliesTo(t *testing.T) {
-	tests := []struct {
-		name     string
-		networks []string // networks with a line of their own, from IoT to Internal
-		want     string
-	}{
-		{name: "some networks", networks: []string{"n-iot"}, want: "allow: false } # applies to Cameras"},
-		{name: "every network", networks: []string{"n-iot", "n-cam"}, want: "# applies to no network today, only to new networks of the zone"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			s := base()
-			s.Networks = append(s.Networks, snapshot.Network{ID: "n-cam", Name: "Cameras", Enabled: true, VLANID: 31, ZoneID: "z-iot"})
-			ids, err := json.Marshal(tt.networks)
-			if err != nil {
-				t.Fatal(err)
-			}
-			s.Policies = append(s.Policies, user("ALLOW", filter(`{"networkFilter":{"networkIds":`+string(ids)+`}}`), nil, nil))
-			got := spaces.ReplaceAllString(render(t, s), " ")
-			if !strings.Contains(got, tt.want) {
-				t.Errorf("missing %q:\n%s", tt.want, got)
-			}
-		})
-	}
-}
-
 func TestPairWithoutCatchAll(t *testing.T) {
 	s := base()
 	s.Policies = s.Policies[1:] // drop Internal → IoT

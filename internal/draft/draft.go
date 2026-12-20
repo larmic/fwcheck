@@ -224,48 +224,11 @@ func (b *builder) pair(src, dst snapshot.Zone, policies []snapshot.Policy) {
 			line.Comment += ", zone default: " + verb(!defaultAllow)
 		}
 	}
-	zoneLine := len(b.spec.Expect)
 	b.spec.Expect = append(b.spec.Expect, line)
 
 	for _, p := range policies[:catchAll] {
 		b.policy(p, src, dst, defaultAllow, group, label)
 	}
-	b.appliesTo(zoneLine, src)
-}
-
-// appliesTo notes on a zone line for which networks it still holds when lines for single
-// networks of the zone override it, e.g. "applies to Lab" when Home has a line of its own.
-func (b *builder) appliesTo(zoneLine int, src snapshot.Zone) {
-	line := &b.spec.Expect[zoneLine]
-	var covered []string
-	for _, e := range b.spec.Expect[zoneLine+1:] {
-		if len(e.Ports) == 0 && slices.Equal(e.To, line.To) && b.allNetworksOf(e.From, src) {
-			covered = append(covered, e.From...)
-		}
-	}
-	if len(covered) == 0 {
-		return
-	}
-	var rest []string
-	for _, n := range b.spec.Networks {
-		if n.Zone == src.Name && !slices.Contains(covered, n.Name) {
-			rest = append(rest, n.Name)
-		}
-	}
-	note := "applies to " + strings.Join(rest, ", ")
-	if len(rest) == 0 {
-		note = "applies to no network today, only to new networks of the zone"
-	}
-	line.Comment = strings.TrimPrefix(line.Comment+"; "+note, "; ")
-}
-
-func (b *builder) allNetworksOf(names []string, zone snapshot.Zone) bool {
-	for _, name := range names {
-		if !slices.ContainsFunc(b.spec.Networks, func(n spec.Network) bool { return n.Name == name && n.Zone == zone.Name }) {
-			return false
-		}
-	}
-	return true
 }
 
 // policy adds what a policy that is applied before the pair's verdict changes.
@@ -494,7 +457,7 @@ func (b *builder) ports(f *snapshot.ValueFilter, protocols []string) ([]string, 
 // matching list, otherwise one per address.
 func (b *builder) devices(f *snapshot.ValueFilter, addrs []string) []string {
 	if l, ok := b.lists[f.TrafficMatchingListID]; ok {
-		return []string{b.device("list:"+l.ID, slug(l.Name), addrs, fmt.Sprintf("list %q", l.Name))}
+		return []string{b.device("list:"+l.ID, slug(l.Name), addrs, "")}
 	}
 	names := make([]string, 0, len(addrs))
 	for _, a := range addrs {

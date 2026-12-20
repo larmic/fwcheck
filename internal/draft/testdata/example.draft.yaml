@@ -20,7 +20,7 @@ networks:                    # grouped by firewall zone
   Guest:      { vlan: 50, zone: Hotspot }
 
 devices:                     # IP or MAC addresses, resolved at run time via the UniFi client list
-  speakers:           [192.168.31.21, 192.168.31.22]  # list "Speakers"
+  speakers:           [192.168.31.21, 192.168.31.22]
   nas:                192.168.10.20
   home-assistant:     aa:bb:cc:00:00:02
   host-192-168-10-99: 192.168.10.99                   # TODO: name it, no UniFi client has this address
@@ -37,7 +37,6 @@ expect:
 
   # from zone Internal
   - { from: zone:Internal, to: zone:Management, allow: false }
-  # applies to no network today, only to new networks of the zone
   - { from: zone:Internal, to: zone:IoT,        allow: false }
   - { from: Home,          to: zone:IoT,        allow: true }                     # policy "Home → IoT"
   - { from: zone:Internal, to: speakers,        ports: [tcp/1400], allow: true }  # policy "Home → speakers"
