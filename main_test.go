@@ -1,84 +1,146 @@
 package main
 
 import (
+	"bytes"
 	"context"
-	"io"
-	"net/http"
-	"net/http/httptest"
+	"errors"
 	"strings"
 	"testing"
 	"time"
 )
 
-func TestLoadConfig(t *testing.T) {
+func env(vars map[string]string) func(string) string {
+	return func(k string) string { return vars[k] }
+}
+
+func TestLoadExportConfig(t *testing.T) {
+	valid := map[string]string{
+		"FWCHECK_UNIFI_URL":     "https://192.168.1.1",
+		"FWCHECK_UNIFI_API_KEY": "key",
+	}
+	with := func(k, v string) map[string]string {
+		m := map[string]string{}
+		for key, val := range valid {
+			m[key] = val
+		}
+		m[k] = v
+		return m
+	}
+
 	tests := []struct {
 		name    string
 		env     map[string]string
-		wantErr string
+		wantErr []string
+		check   func(t *testing.T, cfg exportConfig)
 	}{
-		{name: "valid", env: map[string]string{"EXTERNAL_URL": "https://example.com/fact"}},
-		{name: "missing url", env: map[string]string{}, wantErr: "EXTERNAL_URL is required"},
-		{name: "relative url", env: map[string]string{"EXTERNAL_URL": "/fact"}, wantErr: "not an absolute"},
-		{name: "bad timeout", env: map[string]string{"EXTERNAL_URL": "http://x", "HTTP_CLIENT_TIMEOUT": "soon"}, wantErr: "HTTP_CLIENT_TIMEOUT"},
-		{name: "bad log level", env: map[string]string{"EXTERNAL_URL": "http://x", "LOG_LEVEL": "loud"}, wantErr: "LOG_LEVEL"},
+		{
+			name: "defaults",
+			env:  valid,
+			check: func(t *testing.T, cfg exportConfig) {
+				if cfg.ConsoleURL.String() != "https://192.168.1.1" || cfg.APIKey != "key" ||
+					cfg.Site != "default" || cfg.Timeout != 30*time.Second || cfg.OutDir != "export" {
+					t.Errorf("unexpected config %+v", cfg)
+				}
+			},
+		},
+		{
+			name: "all set",
+			env: map[string]string{
+				"FWCHECK_UNIFI_URL":     "https://unifi.example:8443",
+				"FWCHECK_UNIFI_API_KEY": "key",
+				"FWCHECK_UNIFI_SITE":    "home",
+				"FWCHECK_UNIFI_TIMEOUT": "5s",
+				"FWCHECK_EXPORT_DIR":    "/var/lib/fwcheck",
+			},
+			check: func(t *testing.T, cfg exportConfig) {
+				if cfg.ConsoleURL.Host != "unifi.example:8443" || cfg.Site != "home" ||
+					cfg.Timeout != 5*time.Second || cfg.OutDir != "/var/lib/fwcheck" {
+					t.Errorf("unexpected config %+v", cfg)
+				}
+			},
+		},
+		{
+			name:    "nothing set reports every missing variable",
+			env:     map[string]string{},
+			wantErr: []string{"FWCHECK_UNIFI_URL is required", "FWCHECK_UNIFI_API_KEY is required"},
+		},
+		{name: "http is refused", env: with("FWCHECK_UNIFI_URL", "http://192.168.1.1"), wantErr: []string{"not an absolute https URL"}},
+		{name: "relative url", env: with("FWCHECK_UNIFI_URL", "192.168.1.1"), wantErr: []string{"not an absolute https URL"}},
+		{name: "url without host", env: with("FWCHECK_UNIFI_URL", "https:///x"), wantErr: []string{"not an absolute https URL"}},
+		{name: "credentials in url", env: with("FWCHECK_UNIFI_URL", "https://user:pw@192.168.1.1"), wantErr: []string{"must not contain credentials"}},
+		{name: "query in url", env: with("FWCHECK_UNIFI_URL", "https://192.168.1.1/?a=b"), wantErr: []string{"must not contain credentials, a query"}},
+		{name: "invalid timeout", env: with("FWCHECK_UNIFI_TIMEOUT", "soon"), wantErr: []string{`FWCHECK_UNIFI_TIMEOUT "soon"`}},
+		{name: "negative timeout", env: with("FWCHECK_UNIFI_TIMEOUT", "-1s"), wantErr: []string{"not a positive duration"}},
 	}
-
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := loadConfig(func(k string) string { return tt.env[k] })
-			if tt.wantErr == "" {
+			cfg, err := loadExportConfig(env(tt.env))
+			if len(tt.wantErr) == 0 {
 				if err != nil {
 					t.Fatalf("unexpected error: %v", err)
 				}
+				tt.check(t, cfg)
 				return
 			}
-			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
-				t.Fatalf("err = %v, want it to contain %q", err, tt.wantErr)
+			if err == nil {
+				t.Fatal("want error, got nil")
+			}
+			for _, want := range tt.wantErr {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("error %q does not contain %q", err, want)
+				}
 			}
 		})
 	}
 }
 
-// TestRun starts the real server against a fake upstream and shuts it down again.
 func TestRun(t *testing.T) {
-	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write([]byte(`{"fact":"x","length":1}`))
-	}))
-	defer upstream.Close()
-
-	env := map[string]string{"ADDR": "127.0.0.1:0", "EXTERNAL_URL": upstream.URL, "LOG_LEVEL": "error"}
-	ctx, cancel := context.WithCancel(t.Context())
-	ready := make(chan string, 1)
-	done := make(chan error, 1)
-	go func() { done <- run(ctx, func(k string) string { return env[k] }, ready) }()
-
-	var addr string
-	select {
-	case addr = <-ready:
-	case err := <-done:
-		t.Fatalf("run returned early: %v", err)
-	case <-time.After(5 * time.Second):
-		t.Fatal("server did not start")
+	tests := []struct {
+		name       string
+		args       []string
+		env        map[string]string
+		wantUsage  bool
+		wantErr    string
+		wantStdout string
+	}{
+		{name: "no command", args: nil, wantUsage: true, wantErr: "no command given"},
+		{name: "unknown command", args: []string{"frobnicate"}, wantUsage: true, wantErr: `unknown command "frobnicate"`},
+		{name: "version", args: []string{"version"}, wantStdout: "dev\n"},
+		{name: "help", args: []string{"help"}, wantStdout: usage},
+		{name: "--help", args: []string{"--help"}, wantStdout: usage},
+		{name: "export with arguments", args: []string{"export", "x"}, wantUsage: true, wantErr: "export takes no arguments"},
+		{name: "export without configuration", args: []string{"export"}, wantErr: "FWCHECK_UNIFI_URL is required"},
+		{
+			name: "export with unreachable console",
+			args: []string{"export"},
+			env: map[string]string{
+				"FWCHECK_UNIFI_URL":     "https://127.0.0.1:1",
+				"FWCHECK_UNIFI_API_KEY": "key",
+				"FWCHECK_UNIFI_TIMEOUT": "2s",
+			},
+			wantErr: "export: read application info",
+		},
 	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var stdout, stderr bytes.Buffer
+			err := run(context.Background(), tt.args, env(tt.env), &stdout, &stderr, time.Now)
 
-	for path, want := range map[string]string{
-		"/api/external": `{"fact":"x","length":1}`,
-		"/api":          "version: dev",
-	} {
-		req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://"+addr+path, nil)
-		resp, err := http.DefaultClient.Do(req)
-		if err != nil {
-			t.Fatalf("GET %s: %v", path, err)
-		}
-		body, _ := io.ReadAll(resp.Body)
-		_ = resp.Body.Close()
-		if resp.StatusCode != http.StatusOK || !strings.Contains(string(body), want) {
-			t.Errorf("GET %s = %d %q, want 200 containing %q", path, resp.StatusCode, body, want)
-		}
-	}
-
-	cancel()
-	if err := <-done; err != nil {
-		t.Fatalf("run: %v", err)
+			if tt.wantErr == "" && err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if tt.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tt.wantErr)) {
+				t.Fatalf("err = %v, want it to contain %q", err, tt.wantErr)
+			}
+			if got := errors.Is(err, errUsage); got != tt.wantUsage {
+				t.Errorf("errors.Is(err, errUsage) = %v, want %v", got, tt.wantUsage)
+			}
+			if tt.wantUsage && !strings.Contains(stderr.String(), "Usage:") {
+				t.Errorf("stderr does not contain the usage: %q", stderr.String())
+			}
+			if stdout.String() != tt.wantStdout {
+				t.Errorf("stdout = %q, want %q", stdout.String(), tt.wantStdout)
+			}
+		})
 	}
 }

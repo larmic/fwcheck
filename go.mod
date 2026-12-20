@@ -1,4 +1,4 @@
-module github.com/larmic/golang-starter
+module github.com/larmic/fwcheck
 
 go 1.27.0
 

@@ -5,12 +5,13 @@ Humans are welcome to follow them too.
 
 ## Project
 
-A small Go HTTP service without third-party dependencies, used as a blueprint for Go tools.
+fwcheck, a CLI that checks a UniFi firewall against a desired state. Go, no third-party dependencies.
+Only `fwcheck export` is implemented so far; the planned commands are listed in `README.md`.
 
-- `main.go`, `config.go`: wiring, configuration from environment variables, graceful shutdown
-- `internal/server`: routes, handlers, request logging (stdlib `net/http`)
-- `internal/upstream`: HTTP client for the configured external service
-- `api/open-api-3.yaml`: the OpenAPI spec, embedded into the binary and served at `/api`
+- `main.go`: command dispatch (`export`, `version`, `help`)
+- `config.go`: configuration from `FWCHECK_*` environment variables
+- `internal/unifi`: read-only client for the UniFi Network Integration API
+- `internal/export`: writes the dated JSON snapshot
 
 ## Before every commit
 
@@ -27,10 +28,10 @@ Do not commit if `make check` fails. Fix the cause instead of the symptom.
 - **Never weaken quality gates to get green.** Do not delete, skip or loosen tests, do not lower `MIN_COVERAGE`,
   do not disable linters, add `//nolint` or change `.golangci.yml`, `.github/`, `Makefile`, `renovate.json` or
   `AGENTS.md` unless the task explicitly asks for it. These paths are protected by CODEOWNERS.
-- **Every behaviour change needs a test.** New endpoints, new error cases and bug fixes come with a table-driven
-  `httptest` test that fails without the change.
-- **Keep the spec in sync.** Every new or changed endpoint is documented in `api/open-api-3.yaml`.
-  `TestSpecOperationsAreRouted` fails if the spec documents an operation that is not routed.
+- **Every behaviour change needs a test.** New commands, new error cases and bug fixes come with a table-driven
+  test that fails without the change. Calls to the UniFi API are tested against an `httptest` server.
+- **Keep the docs in sync.** Every command documents in `README.md` what it needs (configuration, permissions,
+  prerequisites) and what it produces.
 - **Standard library first.** Do not add a dependency for something `net/http`, `log/slog`, `encoding/json` or
   `testing` can do. If a dependency is really needed, say why in the commit message.
 - **Errors are handled, not ignored.** No `_ =` on errors that matter; wrap with `fmt.Errorf("...: %w", err)`.
@@ -43,6 +44,6 @@ Do not commit if `make check` fails. Fix the cause instead of the symptom.
 ```sh
 make            # list all targets
 make check      # everything CI checks (run before committing)
-make go-run     # run locally
+make export     # run fwcheck export locally
 make vuln       # govulncheck
 ```

@@ -1,74 +1,129 @@
 # fwcheck
 
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
-[![CI](https://github.com/larmic/golang-starter/actions/workflows/ci.yml/badge.svg)](https://github.com/larmic/golang-starter/actions/workflows/ci.yml)
-[![Docker Hub image size](https://img.shields.io/docker/image-size/larmic/golang-starter-example?label=dockerhub)](https://hub.docker.com/r/larmic/golang-starter-example)
-[![Docker Hub version](https://img.shields.io/docker/v/larmic/golang-starter-example?sort=semver)](https://hub.docker.com/r/larmic/golang-starter-example/tags)
+[![CI](https://github.com/larmic/fwcheck/actions/workflows/ci.yml/badge.svg)](https://github.com/larmic/fwcheck/actions/workflows/ci.yml)
 
-A small, dependency-free Go HTTP service meant as a blueprint for new Go tools. It shows how
-[Go](https://go.dev/), [Docker](https://www.docker.com/), [GitHub Actions](https://github.com/features/actions)
-and [Renovate](https://docs.renovatebot.com/) work together: every change is linted, tested and scanned, and a
-small multi-arch image is pushed to [Docker Hub](https://hub.docker.com/).
+A firewall checker for a UniFi home network. The goal: a dedicated Raspberry Pi, connected to every VLAN through a
+trunk port, tests real reachability against a desired state kept in a YAML file in Git and reports the results to
+Home Assistant via MQTT. Exporting the UniFi firewall configuration regularly shows unintended rule changes.
 
-## What's inside
+fwcheck is a single Go binary without third-party dependencies.
 
-* Go standard library only: `net/http` routing, `log/slog` JSON logging, graceful shutdown, server and client timeouts
-* Example endpoints with table-driven `httptest` tests
-* Multi-stage [Dockerfile](Dockerfile): cross-compiles natively for `linux/amd64`, `linux/arm64` and `linux/arm/v7`,
-  runs on [distroless](https://github.com/GoogleContainerTools/distroless) `static:nonroot` (~16 MB)
-* One [CI workflow](.github/workflows/ci.yml): golangci-lint, `go test -race`, govulncheck, Docker build on every PR,
-  push with SBOM and provenance on `main` and on version tags
-* [Renovate](renovate.json): grouped updates, non-major updates are merged automatically once CI is green
+## Status
 
-## Endpoints
+| Command            | Status          | Purpose                                                                   |
+|--------------------|-----------------|---------------------------------------------------------------------------|
+| `fwcheck export`   | **implemented** | UniFi Network API → dated JSON snapshot                                   |
+| `fwcheck draft`    | planned         | JSON snapshot → YAML draft of the desired state, names instead of IDs     |
+| `fwcheck validate` | planned         | Does the YAML match its schema? Can every name be resolved?               |
+| `fwcheck plan`     | planned         | Dry run: which tests result from the YAML?                                |
+| `fwcheck drift`    | planned         | New export against the YAML: have rules changed? Static, no root needed   |
+| `fwcheck run`      | planned         | Run the tests from one network namespace per VLAN, publish results to MQTT |
 
-| Method | Path                    | Description                                                         |
-|--------|-------------------------|---------------------------------------------------------------------|
-| GET    | `/api` (also `/`, `/api/`) | The [OpenAPI spec](api/open-api-3.yaml) with the build version   |
-| GET    | `/api/external`         | Calls `EXTERNAL_URL` and returns its JSON (`502` if it fails)       |
-| GET    | `/healthz`              | Liveness probe, returns `204`                                       |
+`fwcheck version` prints the version, `fwcheck help` the usage.
 
-## Configuration
+## `fwcheck export`
 
-| Variable              | Default | Description                                   |
-|-----------------------|---------|-----------------------------------------------|
-| `EXTERNAL_URL`        | –       | **Required.** URL called by `/api/external`   |
-| `ADDR`                | `:8080` | Listen address                                |
-| `HTTP_CLIENT_TIMEOUT` | `5s`    | Timeout for calls to `EXTERNAL_URL`           |
-| `LOG_LEVEL`           | `info`  | `debug`, `info`, `warn` or `error`            |
+Reads the firewall configuration of a UniFi site through the official
+[UniFi Network Integration API](https://developer.ui.com/) and writes it as a dated snapshot. The export only reads,
+it never changes anything on the console.
+
+### What you need
+
+1. **A UniFi console with the Network application and its Integration API** (`/proxy/network/integration/v1`).
+   The firewall endpoints (zones, policies, traffic matching lists) are part of the zone-based firewall.
+2. **A dedicated user with the role *View Only*** for the Network application
+   (UniFi OS → Admins & Users). An API key inherits the permissions of the user who created it, so a key of a
+   view-only user can neither change the firewall nor anything else.
+3. **An API key of that user.** Log in as that user and create it in the Network application under
+   Settings → Control Plane → Integrations (location as of Network 9/10; it may move between versions).
+   The key is shown only once.
+4. **HTTPS access from the machine running fwcheck to the console** (usually port 443 of the gateway, for example
+   `https://192.168.1.1`). The console's certificate must be trusted, see [TLS](#tls).
+
+### Configuration
+
+All configuration comes from environment variables:
+
+| Variable                | Default   | Description                                                                 |
+|-------------------------|-----------|-----------------------------------------------------------------------------|
+| `FWCHECK_UNIFI_URL`     | –         | **Required.** URL of the console, e.g. `https://192.168.1.1`. Only `https`. A path prefix is kept, the API path is appended. |
+| `FWCHECK_UNIFI_API_KEY` | –         | **Required.** API key from step 3, sent as `X-API-KEY` header               |
+| `FWCHECK_UNIFI_SITE`    | `default` | Site ID, internal reference (the short name in UI URLs) or site name        |
+| `FWCHECK_UNIFI_TIMEOUT` | `30s`     | Timeout per API request (Go duration)                                       |
+| `FWCHECK_EXPORT_DIR`    | `export`  | Directory the snapshots are written to; created if missing                  |
+
+Keep the API key out of your shell history, for example in a file only you can read (`.env` is git-ignored):
+
+```sh
+cat > .env <<'EOF'
+FWCHECK_UNIFI_URL=https://192.168.1.1
+FWCHECK_UNIFI_API_KEY=<your key>
+EOF
+chmod 600 .env
+
+set -a; . ./.env; set +a
+fwcheck export
+```
+
+### Output
+
+Every run creates a new directory named after the export time in UTC and prints its path. Existing snapshots are
+never overwritten, and the directory only appears once every file has been written.
+
+```
+export/2026-12-20T140405Z/
+├── snapshot.json                # export time, console, Network version, site, fwcheck version, item counts
+├── zones.json                   # firewall zones
+├── policies.json                # firewall policies
+├── traffic-matching-lists.json  # port and IP lists referenced by policies
+├── networks.json                # networks / VLANs
+└── clients.json                 # clients, used later to resolve names to IP addresses
+```
+
+Each file contains the items exactly as the API returns them (all pages), as an indented JSON array.
+
+The snapshot contains IP and MAC addresses and device names of your network. Files are created with mode `0600`.
+`/export/` is git-ignored; do not push snapshots to a public repository.
+
+Exit codes: `0` success, `1` error (configuration, API, file system), `2` wrong command line.
+
+### TLS
+
+fwcheck verifies the console's certificate against the system trust store and never disables verification. On
+Linux a custom CA can be added with `SSL_CERT_FILE=/path/to/ca.pem` (or `SSL_CERT_DIR`). The certificate must also
+be valid for the host name or IP address in `FWCHECK_UNIFI_URL`.
+
+A console with its factory self-signed certificate is therefore not accepted yet. Supporting it safely
+(pinning the certificate's SHA-256 fingerprint) is an open decision.
+
+### Caveats
+
+The API paths are taken from the Integration API documentation of Network 10.1:
+`sites`, `info`, `sites/{siteId}/firewall/zones`, `sites/{siteId}/firewall/policies`,
+`sites/{siteId}/traffic-matching-lists`, `sites/{siteId}/networks`, `sites/{siteId}/clients`, paginated with
+`offset` and `limit`. Check them against the API documentation of your Network version (linked on the
+Integrations page). A wrong path shows up as `404 Not Found` with the failing path in the error message.
 
 ## Local development
 
-Requirements: [Go](https://go.dev/doc/install) (version from [go.mod](go.mod)), optionally
-[Docker](https://docs.docker.com/engine/install/) and [golangci-lint](https://golangci-lint.run/welcome/install/).
+Requirements: [Go](https://go.dev/doc/install) (version from [go.mod](go.mod)) and
+[golangci-lint](https://golangci-lint.run/welcome/install/). The race detector needs cgo and a C compiler.
 
 ```sh
 make              # list all targets
+make check        # everything CI checks (run before every commit)
 make go-test      # run tests with the race detector
 make lint         # run golangci-lint
-make go-run       # run locally against https://catfact.ninja/fact
-make docker-build docker-run
-
-curl localhost:8080/api/external
-curl localhost:8080/api
-curl -i localhost:8080/healthz
+make go-build-pi  # build ./bin/fwcheck-linux-arm64 for a 64-bit Raspberry Pi
+make export       # run `fwcheck export` with the FWCHECK_* variables of your shell
 ```
 
-## Use as a template
+Code layout:
 
-1. Create your repository with **Use this template** on GitHub, or with
-   [gonew](https://go.dev/blog/gonew):
-   `go run golang.org/x/tools/cmd/gonew@latest github.com/larmic/golang-starter github.com/<you>/<app>`
-2. Change the module path in [go.mod](go.mod) and the imports (gonew does this for you).
-3. Change `IMAGE_NAME` in [ci.yml](.github/workflows/ci.yml) and the [Makefile](Makefile), the title and
-   contact in the [OpenAPI spec](api/open-api-3.yaml), `assignees` in [renovate.json](renovate.json) and the badges above.
-4. Add the repository secrets `DOCKER_USERNAME` and `DOCKER_PASSWORD` (Settings → Secrets and variables → Actions).
-   Use a [Docker Hub access token](https://docs.docker.com/security/for-developers/access-tokens/) as password.
-5. Install the [Renovate GitHub App](https://github.com/apps/renovate) for the repository.
-6. Protect `main` with a ruleset and enable Settings → General → **Allow auto-merge**
-   (see [Guardrails](#guardrails-for-humans-and-ai-agents)).
-7. Replace `@larmic` in [CODEOWNERS](.github/CODEOWNERS) with your GitHub user.
-8. Replace the example endpoints with your own code.
+* `main.go`: command dispatch; `config.go`: configuration from environment variables
+* `internal/unifi`: read-only client for the UniFi Network Integration API (pagination, API key, no redirects)
+* `internal/export`: writes the snapshot
 
 ## Guardrails for humans and AI agents
 
@@ -79,10 +134,8 @@ The repository is set up so that neither a person nor an AI agent can break `mai
 | `go mod tidy -diff`           | CI `test`, `make check`                   | Untidy or manually edited `go.mod`                   |
 | golangci-lint v2              | CI `test`, `make check`                   | Bugs, unhandled errors, insecure code, formatting    |
 | Race tests + coverage ≥ 80 %  | CI `test`, `make check`                   | Regressions, data races, untested code               |
-| Spec contract test            | `spec_test.go`                            | Spec documents an operation that is not routed       |
 | govulncheck                   | CI `test`                                 | Known vulnerabilities in reachable code              |
-| Container smoke test          | CI `docker`                               | Image does not start, wrong version, crash on errors |
-| Multi-arch build on every PR  | CI `docker`                               | Broken Dockerfile or cross-compile                   |
+| Cross-compile + smoke test    | CI `build` (amd64, arm64, arm/v7)         | Binary does not build for the Pi or crashes on start |
 | CODEOWNERS                    | [.github/CODEOWNERS](.github/CODEOWNERS)  | Weakening tests, lint rules, CI or agent rules       |
 | [AGENTS.md](AGENTS.md)        | read by AI agents (`CLAUDE.md` imports it) | Tells agents how to verify and what not to touch     |
 
@@ -90,38 +143,19 @@ CI alone does not stop anything from reaching `main`. Configure a ruleset for `m
 (Settings → Rules → Rulesets → New branch ruleset):
 
 - **Require a pull request before merging**, with **Require review from Code Owners**
-- **Require status checks to pass**: `test` and `docker`, with **Require branches to be up to date**
+- **Require status checks to pass**: `test` and `build`, with **Require branches to be up to date**
 - **Block force pushes** and **Restrict deletions**
-- Bypass list: *Repository admin*, mode *For pull requests only*. As a single maintainer you cannot approve your
-  own PRs, so this lets you merge your own changes to protected paths through a PR while an agent working with its
-  own account (for example a GitHub App) still needs your review.
-
-Renovate PRs that only touch `go.mod`, `Dockerfile` or digests are merged automatically when green. GitHub Actions
-updates touch `.github/` and therefore wait for your review.
+- Bypass list: *Repository admin*, mode *For pull requests only*.
 
 No guard proves that a change is *correct*. Review what an agent built, especially new tests.
 
-## Releases and image tags
+## Versioning
 
-The version comes from git, there is no version file:
-
-| Event               | Image tags                       | Version in `/api` |
-|---------------------|----------------------------------|-------------------|
-| Pull request        | built, not pushed                | –                 |
-| Push to `main`      | `latest`, `sha-<short>`          | `latest`          |
-| Tag `v1.2.3`        | `1.2.3`, `1.2`, `sha-<short>`    | `1.2.3`           |
-
-Create a release with `git tag v1.2.3 && git push origin v1.2.3`.
+The version comes from git (`git describe`), there is no version file. `fwcheck version` prints it.
+Release binaries are not published yet.
 
 ## Dependency updates
 
-Renovate opens grouped PRs (Go modules, Go toolchain + `golang` image, GitHub Actions + golangci-lint), waits 3 days after a release
-(`minimumReleaseAge`) and merges `minor`, `patch` and digest updates automatically once CI is green. Major updates
-and GitHub Actions updates wait for review. Open updates are listed in the Dependency Dashboard issue.
-
-## Upgrade paths
-
-Deliberately not included to keep the starter lean: OpenTelemetry, OpenAPI code generation
-([oapi-codegen](https://github.com/oapi-codegen/oapi-codegen)), Testcontainers, devcontainer,
-[GoReleaser](https://goreleaser.com/) for CLI binaries. See [Organizing a Go module](https://go.dev/doc/modules/layout)
-for layout guidance.
+[Renovate](renovate.json) opens grouped PRs (Go toolchain, GitHub Actions + golangci-lint), waits 3 days after a
+release (`minimumReleaseAge`) and merges `minor`, `patch` and digest updates automatically once CI is green. Major
+updates and GitHub Actions updates wait for review.

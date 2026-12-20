@@ -1,56 +1,58 @@
 package main
 
 import (
-	"context"
 	"errors"
 	"fmt"
-	"log/slog"
-	"net"
 	"net/url"
 	"time"
 )
 
-type config struct {
-	Addr          string
-	ExternalURL   *url.URL
-	ClientTimeout time.Duration
-	LogLevel      slog.Level
+type exportConfig struct {
+	ConsoleURL *url.URL
+	APIKey     string
+	Site       string
+	Timeout    time.Duration
+	OutDir     string
 }
 
-// loadConfig reads the configuration from environment variables:
+// loadExportConfig reads the configuration of `fwcheck export` from environment variables:
 //
-//	ADDR                 listen address (default ":8080")
-//	EXTERNAL_URL         URL called by /api/external (required, http or https)
-//	HTTP_CLIENT_TIMEOUT  timeout for calls to EXTERNAL_URL (default "5s")
-//	LOG_LEVEL            debug, info, warn or error (default "info")
-func loadConfig(getenv func(string) string) (config, error) {
-	cfg := config{
-		Addr:          envOr(getenv, "ADDR", ":8080"),
-		ClientTimeout: 5 * time.Second,
-		LogLevel:      slog.LevelInfo,
+//	FWCHECK_UNIFI_URL      URL of the UniFi console, e.g. https://192.168.1.1 (required, https)
+//	FWCHECK_UNIFI_API_KEY  API key of the UniFi Network Integration API (required)
+//	FWCHECK_UNIFI_SITE     site ID, internal reference or name (default "default")
+//	FWCHECK_UNIFI_TIMEOUT  timeout per API request (default "30s")
+//	FWCHECK_EXPORT_DIR     directory the snapshots are written to (default "export")
+//
+// Keep README.md in sync with this list.
+func loadExportConfig(getenv func(string) string) (exportConfig, error) {
+	cfg := exportConfig{
+		APIKey:  getenv("FWCHECK_UNIFI_API_KEY"),
+		Site:    envOr(getenv, "FWCHECK_UNIFI_SITE", "default"),
+		Timeout: 30 * time.Second,
+		OutDir:  envOr(getenv, "FWCHECK_EXPORT_DIR", "export"),
 	}
 	var errs []error
 
-	if raw := getenv("EXTERNAL_URL"); raw == "" {
-		errs = append(errs, errors.New("EXTERNAL_URL is required"))
-	} else if u, err := url.ParseRequestURI(raw); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-		errs = append(errs, fmt.Errorf("EXTERNAL_URL %q is not an absolute http(s) URL", raw))
+	if raw := getenv("FWCHECK_UNIFI_URL"); raw == "" {
+		errs = append(errs, errors.New("FWCHECK_UNIFI_URL is required"))
+	} else if u, err := url.ParseRequestURI(raw); err != nil || u.Scheme != "https" || u.Host == "" {
+		errs = append(errs, fmt.Errorf("FWCHECK_UNIFI_URL %q is not an absolute https URL", raw))
+	} else if u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+		errs = append(errs, errors.New("FWCHECK_UNIFI_URL must not contain credentials, a query or a fragment"))
 	} else {
-		cfg.ExternalURL = u
+		cfg.ConsoleURL = u
 	}
 
-	if raw := getenv("HTTP_CLIENT_TIMEOUT"); raw != "" {
+	if cfg.APIKey == "" {
+		errs = append(errs, errors.New("FWCHECK_UNIFI_API_KEY is required"))
+	}
+
+	if raw := getenv("FWCHECK_UNIFI_TIMEOUT"); raw != "" {
 		d, err := time.ParseDuration(raw)
 		if err != nil || d <= 0 {
-			errs = append(errs, fmt.Errorf("HTTP_CLIENT_TIMEOUT %q is not a positive duration", raw))
+			errs = append(errs, fmt.Errorf("FWCHECK_UNIFI_TIMEOUT %q is not a positive duration", raw))
 		} else {
-			cfg.ClientTimeout = d
-		}
-	}
-
-	if raw := getenv("LOG_LEVEL"); raw != "" {
-		if err := cfg.LogLevel.UnmarshalText([]byte(raw)); err != nil {
-			errs = append(errs, fmt.Errorf("LOG_LEVEL: %w", err))
+			cfg.Timeout = d
 		}
 	}
 
@@ -62,13 +64,4 @@ func envOr(getenv func(string) string, key, fallback string) string {
 		return v
 	}
 	return fallback
-}
-
-func listen(ctx context.Context, addr string) (net.Listener, error) {
-	var lc net.ListenConfig
-	ln, err := lc.Listen(ctx, "tcp", addr)
-	if err != nil {
-		return nil, fmt.Errorf("listen on %s: %w", addr, err)
-	}
-	return ln, nil
 }
