@@ -277,9 +277,10 @@ func (b *builder) policy(p snapshot.Policy, src, dst snapshot.Zone, defaultAllow
 		if allow == defaultAllow || (wholeTarget && ports == nil) {
 			return // the rest of the zone is already covered by the zone line
 		}
+		// The reason follows from the policy itself, so it is given right away.
 		line.Allow = defaultAllow
-		line.Why = ""
-		line.Comment = fmt.Sprintf("only %s is %s, %s", sourceDevice, verb(allow)+"ed", ref(p))
+		line.Why = fmt.Sprintf("only %s is %s, %s", sourceDevice, verb(allow)+"ed", ref(p))
+		line.Comment = ""
 	}
 	b.spec.Expect = append(b.spec.Expect, line)
 }

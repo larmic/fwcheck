@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/larmic/fwcheck/internal/spec"
@@ -151,13 +152,15 @@ func (p *printer) group(expect []spec.Expectation) {
 		b.WriteString(" }")
 		lines[i] = b.String()
 		comments[i] = e.Comment
-		lineW = max(lineW, width(lines[i]))
+		if e.Comment != "" && width(lines[i])+4+width(oneLine(e.Comment)) <= maxTrailing {
+			lineW = max(lineW, width(lines[i])) // only lines whose comment can trail set the column
+		}
 	}
 	for i, l := range lines {
 		c := oneLine(comments[i])
 		switch {
 		case c == "":
-		case lineW+4+width(c) <= maxTrailing:
+		case max(lineW, width(l))+4+width(c) <= maxTrailing:
 			l = pad(l, lineW) + "  # " + c
 		default:
 			p.line("  # " + c) // too long to trail the line
@@ -224,6 +227,10 @@ func scalar(s string) string {
 	if plain.MatchString(s) && !strings.HasSuffix(s, " ") && !strings.HasSuffix(s, ":") &&
 		!strings.Contains(s, ": ") && !reserved[strings.ToLower(s)] && !numeric(s) {
 		return s
+	}
+	if !strings.ContainsFunc(s, unicode.IsControl) {
+		// single quotes keep double quotes readable: 'policy "Home → IoT"'
+		return "'" + strings.ReplaceAll(s, "'", "''") + "'"
 	}
 	var b bytes.Buffer
 	enc := json.NewEncoder(&b)

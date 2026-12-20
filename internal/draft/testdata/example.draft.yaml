@@ -42,8 +42,7 @@ expect:
   - { from: zone:IoT, to: zone:Management,    allow: false }
   - { from: zone:IoT, to: zone:Internal,      allow: false }
   - { from: Media,    to: nas,                ports: [tcp/8096, tcp/32400], allow: true, why: TODO }  # policy "TV → NAS media"
-  # only Home Assistant is allowed, policy "Home Assistant → NAS"
-  - { from: zone:IoT, to: nas,                ports: [tcp/445], allow: false }
+  - { from: zone:IoT, to: nas,                ports: [tcp/445], allow: false, why: 'only Home Assistant is allowed, policy "Home Assistant → NAS"' }
   - { from: zone:IoT, to: host-192-168-10-99, allow: true, why: TODO }                                # policy "Printer"
   - { from: zone:IoT, to: zone:IoT,           allow: false, why: TODO }                               # policy "IoT → IoT"
   - { from: zone:IoT, to: zone:Hotspot,       allow: false }

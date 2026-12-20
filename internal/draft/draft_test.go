@@ -163,7 +163,7 @@ func TestPolicies(t *testing.T) {
 			policy: func(p *snapshot.Policy) {
 				*p = user("ALLOW", filter(`{"macAddressFilter":{"macAddresses":["AA:AA:AA:AA:AA:02"]}}`), filter(nasIP), tcp())
 			},
-			want: []string{"# only Home Assistant is allowed, policy \"rule\"", "to: nas, allow: false", "applies to Home Assistant only; the checker cannot send as it"},
+			want: []string{`to: nas, allow: false, why: 'only Home Assistant is allowed, policy "rule"' }`, "applies to Home Assistant only; the checker cannot send as it"},
 		},
 		{
 			name: "source device by IP without destination filter: zone line covers the rest",

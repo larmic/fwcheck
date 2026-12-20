@@ -189,8 +189,10 @@ expect:
   name, `zone:<name>` for all networks of a zone, `gateway` (the UniFi gateway itself) or `internet`.
   When lines overlap, the most specific one wins: device before network before zone, with ports
   before without.
-* **`why`**: the reason for a line. The draft writes `TODO` for every line that comes from your own
-  policies or deviates from a zone default.
+* **`why`**: the reason for a line, also shown when a test fails. The draft writes `TODO` for every
+  line that comes from your own policies or deviates from a zone default; only you know why. Where the
+  reason follows from a policy itself (a rule for a single device, see below), it is filled in. A
+  comment next to a line names the policy it comes from.
 
 A complete draft of an example network is in
 [internal/draft/testdata/example.draft.yaml](internal/draft/testdata/example.draft.yaml).
