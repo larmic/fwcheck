@@ -53,18 +53,19 @@ All configuration comes from environment variables:
 | `FWCHECK_UNIFI_TIMEOUT` | `30s`     | Timeout per API request (Go duration)                                       |
 | `FWCHECK_EXPORT_DIR`    | `export`  | Directory the snapshots are written to; created if missing                  |
 
-Keep the API key out of your shell history, for example in a file only you can read (`.env` is git-ignored):
+Keep the API key out of your shell history, for example in a `.env` file only you can read. `.env` is
+git-ignored; [.env.example](.env.example) lists all variables:
 
 ```sh
-cat > .env <<'EOF'
-FWCHECK_UNIFI_URL=https://192.168.1.1
-FWCHECK_UNIFI_API_KEY=<your key>
-EOF
-chmod 600 .env
+cp .env.example .env && chmod 600 .env   # then fill in FWCHECK_UNIFI_API_KEY
 
+make export                              # loads .env, then runs fwcheck export
+# or, with an installed binary:
 set -a; . ./.env; set +a
 fwcheck export
 ```
+
+Values in `.env` take precedence over variables of the same name in your shell.
 
 ### Output
 
@@ -116,7 +117,7 @@ make check        # everything CI checks (run before every commit)
 make go-test      # run tests with the race detector
 make lint         # run golangci-lint
 make go-build-dist # build the release binaries and checksums.txt into ./dist
-make export       # run `fwcheck export` with the FWCHECK_* variables of your shell
+make export       # run `fwcheck export` with the FWCHECK_* variables from .env or your shell
 ```
 
 Code layout:

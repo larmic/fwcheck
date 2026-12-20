@@ -43,5 +43,5 @@ vuln: ## Checks for known vulnerabilities
 	go run golang.org/x/vuln/cmd/govulncheck@latest ./...
 
 ## —— Run application 🏃🏽————————————————————————————————————————————————————————————————————————————————————————
-export: ## Runs fwcheck export locally (needs the FWCHECK_* variables, see README.md)
-	go run -ldflags "$(LDFLAGS)" . export
+export: ## Runs fwcheck export locally with the FWCHECK_* variables from .env (if present) or your shell
+	set -a; if [ -f .env ]; then . ./.env; fi; set +a; go run -ldflags "$(LDFLAGS)" . export
