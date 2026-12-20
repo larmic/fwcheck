@@ -127,12 +127,62 @@ func (b *builder) expectations(sources []snapshot.Zone) {
 		}
 	}
 
+	tested := make(map[[2]string]bool)
 	for _, src := range sources {
 		for _, dst := range targets {
 			if src.ID == dst.ID && b.enabledNetworks(src) < 2 {
 				continue // traffic within one network does not pass the firewall
 			}
-			b.pair(src, dst, byPair[[2]string{src.ID, dst.ID}])
+			key := [2]string{src.ID, dst.ID}
+			tested[key] = true
+			b.pair(src, dst, byPair[key])
+		}
+	}
+	b.outsidePairs(byPair, tested, sources, targets)
+}
+
+// outsidePairs lists the own policies of zone pairs the checker cannot test at all, for example
+// a blocklist for traffic from the internet, so that they do not disappear from the review.
+func (b *builder) outsidePairs(byPair map[[2]string][]snapshot.Policy, tested map[[2]string]bool, sources, targets []snapshot.Zone) {
+	var keys [][2]string
+	for key := range byPair {
+		if !tested[key] {
+			keys = append(keys, key)
+		}
+	}
+	name := func(id string) string {
+		if z, ok := b.zones[id]; ok {
+			return strings.TrimPrefix(target(z), spec.ZonePrefix)
+		}
+		return id
+	}
+	slices.SortFunc(keys, func(a, c [2]string) int {
+		return cmp.Or(cmp.Compare(name(a[0]), name(c[0])), cmp.Compare(name(a[1]), name(c[1])))
+	})
+	isIn := func(zones []snapshot.Zone, id string) bool {
+		return slices.ContainsFunc(zones, func(z snapshot.Zone) bool { return z.ID == id })
+	}
+
+	for _, key := range keys {
+		src, dst := b.zones[key[0]], b.zones[key[1]]
+		var reason string
+		switch {
+		case src.Name == externalZone:
+			reason = "source is the internet"
+		case src.Name == gatewayZone:
+			reason = "source is the gateway itself"
+		case !isIn(sources, src.ID):
+			reason = fmt.Sprintf("zone %s has no network the checker joins", name(key[0]))
+		case !isIn(targets, dst.ID):
+			reason = fmt.Sprintf("zone %s has no network the checker joins", name(key[1]))
+		default:
+			reason = "traffic within one network does not pass the firewall"
+		}
+		for _, p := range byPair[key] {
+			if p.Metadata.Origin == snapshot.OriginUser {
+				b.spec.NotTested = append(b.spec.NotTested,
+					fmt.Sprintf("%s → %s: %s (%s)", name(key[0]), name(key[1]), ref(p), reason))
+			}
 		}
 	}
 }

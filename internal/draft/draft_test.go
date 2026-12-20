@@ -286,6 +286,43 @@ func TestPolicies(t *testing.T) {
 
 var spaces = regexp.MustCompile(` +`)
 
+func TestPoliciesOutsideTestedPairs(t *testing.T) {
+	s := base()
+	s.Zones = append(s.Zones, snapshot.Zone{ID: "z-vpn", Name: "Vpn"})
+	s.Networks = append(s.Networks, snapshot.Network{ID: "n-off", Name: "Off", VLANID: 9, ZoneID: "z-vpn"})
+	add := func(src, dst, name, origin string) {
+		s.Policies = append(s.Policies, snapshot.Policy{
+			Name: name, Enabled: true, Action: snapshot.Action{Type: "BLOCK"},
+			Source: snapshot.Endpoint{ZoneID: src}, Destination: snapshot.Endpoint{ZoneID: dst},
+			Metadata: snapshot.Metadata{Origin: origin},
+		})
+	}
+	add("z-ext", "z-int", "Blocklist", snapshot.OriginUser)
+	add("z-ext", "z-int", "Block Invalid Traffic", snapshot.OriginSystem)
+	add("z-gw", "z-iot", "From gateway", snapshot.OriginUser)
+	add("z-vpn", "z-int", "From VPN", snapshot.OriginUser)
+	add("z-int", "z-vpn", "To VPN", snapshot.OriginUser)
+	add("z-iot", "z-iot", "Within IoT", snapshot.OriginUser)
+	add("gone", "z-int", "Unknown zone", snapshot.OriginUser)
+
+	got := render(t, s)
+	for _, w := range []string{
+		`internet → Internal: policy "Blocklist" (source is the internet)`,
+		`gateway → IoT: policy "From gateway" (source is the gateway itself)`,
+		`Vpn → Internal: policy "From VPN" (zone Vpn has no network the checker joins)`,
+		`Internal → Vpn: policy "To VPN" (zone Vpn has no network the checker joins)`,
+		`IoT → IoT: policy "Within IoT" (traffic within one network does not pass the firewall)`,
+		`gone → Internal: policy "Unknown zone" (zone gone has no network the checker joins)`,
+	} {
+		if !strings.Contains(got, w) {
+			t.Errorf("missing %q:\n%s", w, got)
+		}
+	}
+	if strings.Contains(got, "Block Invalid Traffic") {
+		t.Errorf("system rules of untestable pairs are listed:\n%s", got)
+	}
+}
+
 func TestPairWithoutCatchAll(t *testing.T) {
 	s := base()
 	s.Policies = s.Policies[1:] // drop Internal → IoT
