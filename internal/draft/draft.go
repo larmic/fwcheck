@@ -187,8 +187,7 @@ func (b *builder) outsidePairs(byPair map[[2]string][]snapshot.Policy, tested ma
 		}
 		for _, p := range byPair[key] {
 			if p.Metadata.Origin == snapshot.OriginUser {
-				b.spec.NotTested = append(b.spec.NotTested,
-					fmt.Sprintf("%s → %s: %s (%s)", name(key[0]), name(key[1]), ref(p), reason))
+				b.notTested(name(key[0])+" → "+name(key[1]), p, reason)
 			}
 		}
 	}
@@ -281,9 +280,7 @@ func (b *builder) policy(p snapshot.Policy, src, dst snapshot.Zone, defaultAllow
 	if p.Metadata.Origin == snapshot.OriginSystem && allow == defaultAllow {
 		return // a system rule that changes nothing for the checker
 	}
-	notTested := func(reason string) {
-		b.spec.NotTested = append(b.spec.NotTested, fmt.Sprintf("%s: %s (%s)", label, ref(p), reason))
-	}
+	notTested := func(reason string) { b.notTested(label, p, reason) }
 
 	if p.IPProtocolScope.IPVersion == "IPV6" {
 		notTested("IPv6 only")
@@ -384,6 +381,16 @@ func (b *builder) policy(p snapshot.Policy, src, dst snapshot.Zone, defaultAllow
 	rest.Allow = defaultAllow
 	rest.Comment = fmt.Sprintf("only %s is %s, %s", names, verb(allow)+"ed", ref(p))
 	b.spec.Expect = append(b.spec.Expect, rest)
+}
+
+// notTested lists a policy the checker cannot test, with its description so the reason
+// stays visible in the review.
+func (b *builder) notTested(label string, p snapshot.Policy, reason string) {
+	entry := fmt.Sprintf("%s: %s (%s)", label, ref(p), reason)
+	if w := why(p); w != "" {
+		entry += ", why: " + w
+	}
+	b.spec.NotTested = append(b.spec.NotTested, entry)
 }
 
 // why is the reason of a line: the description of the UniFi policy it comes from, if any.

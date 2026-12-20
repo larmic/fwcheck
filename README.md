@@ -179,12 +179,18 @@ devices:                                        # IP or MAC addresses, resolved 
   home-assistant: aa:bb:cc:00:00:02
 
 expect:
-  - { from: zone:Internal,  to: zone:IoT,      allow: true, why: control lights and TV from phones }
+  - { from: zone:Internal,  to: zone:IoT,      allow: true,
+      why: control lights and TV from phones }
   - { from: zone:IoT,       to: zone:Internal, allow: false }
-  - { from: Media,          to: nas,           ports: [tcp/32400], allow: true, why: the TV streams from the NAS }
-  - { from: home-assistant, to: nas,           ports: [tcp/445], allow: true, why: backups }   # not testable
-  - { from: zone:IoT,       to: nas,           ports: [tcp/445], allow: false, why: backups }  # only home-assistant is allowed
-  - { from: zone:IoT,       to: gateway,       ports: [tcp/53, udp/53], allow: true, why: DNS only }
+  - { from: Media,          to: nas,           ports: [tcp/32400], allow: true,
+      why: the TV streams from the NAS }
+  # not testable: the checker cannot send as home-assistant
+  - { from: home-assistant, to: nas,           ports: [tcp/445], allow: true,
+      why: backups }
+  # only home-assistant is allowed
+  - { from: zone:IoT,       to: nas,           ports: [tcp/445], allow: false,
+      why: backups }
+  - { from: zone:IoT,       to: gateway,       ports: [tcp/53, udp/53], allow: true }
 ```
 
 * **`networks`**: every enabled network (VLAN) with its firewall zone, grouped by zone. This is
@@ -202,7 +208,9 @@ expect:
   Description). A line has a `why` if and only if that policy has a description; lines from policies
   without one, and lines from UniFi defaults, have none. So the reason is maintained where the rule
   is: add descriptions in UniFi and run `fwcheck export` and `fwcheck draft` again. Everything the
-  draft derives itself (which policy a line comes from, why a line exists) is a comment.
+  draft derives itself (which policy a line comes from, why a line exists) is a comment. The `why`
+  goes on a line of its own inside the entry, so long reasons keep the columns aligned. Policies
+  listed under **Not tested** show their description too.
 
 A complete draft of an example network is in
 [internal/draft/testdata/example.draft.yaml](internal/draft/testdata/example.draft.yaml).

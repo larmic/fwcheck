@@ -76,7 +76,8 @@ func TestWriteComments(t *testing.T) {
 	out := b.String()
 	for _, want := range []string{
 		"  nas: 192.0.2.5  # the NAS\n",
-		"allow: true, why: backups }  # short\n",
+		"allow: true,\n      why: backups }\n",
+		"  # short\n  - { from: zone:Internal, to: nas,",
 		"  # long long", // too long to trail: on its own line
 		"#   a b\n",     // comments stay on one line
 	} {

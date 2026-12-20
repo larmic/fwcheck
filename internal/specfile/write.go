@@ -141,6 +141,7 @@ func (p *printer) group(expect []spec.Expectation) {
 		}
 	}
 	lines := make([]string, len(expect))
+	whys := make([]string, len(expect))
 	comments := make([]string, len(expect))
 	lineW := 0
 	for i, e := range expect {
@@ -152,12 +153,16 @@ func (p *printer) group(expect []spec.Expectation) {
 		}
 		fmt.Fprintf(&b, "allow: %t", e.Allow)
 		if e.Why != "" {
-			fmt.Fprintf(&b, ", why: %s", scalar(e.Why))
+			// The reason goes on a line of its own inside the same entry, so it can be as long
+			// as it needs without pushing the other columns apart.
+			whys[i] = "      why: " + scalar(e.Why) + " }"
+			b.WriteString(",")
+		} else {
+			b.WriteString(" }")
 		}
-		b.WriteString(" }")
 		lines[i] = b.String()
 		comments[i] = e.Comment
-		if e.Comment != "" && width(lines[i])+4+width(oneLine(e.Comment)) <= maxTrailing {
+		if e.Comment != "" && whys[i] == "" && width(lines[i])+4+width(oneLine(e.Comment)) <= maxTrailing {
 			lineW = max(lineW, width(lines[i])) // only lines whose comment can trail set the column
 		}
 	}
@@ -165,12 +170,15 @@ func (p *printer) group(expect []spec.Expectation) {
 		c := oneLine(comments[i])
 		switch {
 		case c == "":
-		case max(lineW, width(l))+4+width(c) <= maxTrailing:
+		case whys[i] == "" && max(lineW, width(l))+4+width(c) <= maxTrailing:
 			l = pad(l, lineW) + "  # " + c
 		default:
-			p.line("  # " + c) // too long to trail the line
+			p.line("  # " + c) // above the entry: too long to trail, or the entry spans two lines
 		}
 		p.line(l)
+		if whys[i] != "" {
+			p.line(whys[i])
+		}
 	}
 }
 

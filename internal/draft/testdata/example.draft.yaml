@@ -49,11 +49,14 @@ expect:
   - { from: zone:IoT,       to: zone:Management,    allow: false }
   - { from: zone:IoT,       to: zone:Internal,      allow: false }
   # policy "TV → NAS media"
-  - { from: Media,          to: nas,                ports: [tcp/8096, tcp/32400], allow: true, why: the TV streams from the NAS media server }
+  - { from: Media,          to: nas,                ports: [tcp/8096, tcp/32400], allow: true,
+      why: the TV streams from the NAS media server }
   # policy "Home Assistant → NAS", not testable: the checker cannot send as home-assistant
-  - { from: home-assistant, to: nas,                ports: [tcp/445], allow: true, why: Home Assistant writes its backups to the NAS }
+  - { from: home-assistant, to: nas,                ports: [tcp/445], allow: true,
+      why: Home Assistant writes its backups to the NAS }
   # only home-assistant is allowed, policy "Home Assistant → NAS"
-  - { from: zone:IoT,       to: nas,                ports: [tcp/445], allow: false, why: Home Assistant writes its backups to the NAS }
+  - { from: zone:IoT,       to: nas,                ports: [tcp/445], allow: false,
+      why: Home Assistant writes its backups to the NAS }
   - { from: zone:IoT,       to: host-192-168-10-99, allow: true }                           # policy "Printer"
   - { from: zone:IoT,       to: zone:IoT,           allow: false }                          # policy "IoT → IoT"
   - { from: zone:IoT,       to: zone:Hotspot,       allow: false }

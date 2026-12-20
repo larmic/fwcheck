@@ -223,6 +223,11 @@ func TestPolicies(t *testing.T) {
 			},
 			want: []string{" nas: [aa:aa:aa:aa:aa:01, 192.168.10.20]", "from: nas, to: nas"},
 		},
+		{
+			name:   "not tested with description",
+			policy: func(p *snapshot.Policy) { p.IPProtocolScope.IPVersion = "IPV6"; p.Description = "IPv6 printer" },
+			want:   []string{`policy "rule" (IPv6 only), why: IPv6 printer`},
+		},
 		{name: "IPv6 only", policy: func(p *snapshot.Policy) { p.IPProtocolScope.IPVersion = "IPV6" }, want: []string{"(IPv6 only)"}},
 		{name: "ICMP", policy: func(p *snapshot.Policy) {
 			p.IPProtocolScope.ProtocolFilter = &snapshot.ProtocolFilter{Protocol: &snapshot.Name{Name: "ICMP"}}
@@ -313,7 +318,7 @@ func TestPolicies(t *testing.T) {
 	}
 }
 
-var spaces = regexp.MustCompile(` +`)
+var spaces = regexp.MustCompile(`\s+`) // also joins the why line of an entry
 
 func TestPoliciesOutsideTestedPairs(t *testing.T) {
 	s := base()
@@ -327,6 +332,7 @@ func TestPoliciesOutsideTestedPairs(t *testing.T) {
 		})
 	}
 	add("z-ext", "z-int", "Blocklist", snapshot.OriginUser)
+	s.Policies[len(s.Policies)-1].Description = "known bad addresses"
 	add("z-ext", "z-int", "Block Invalid Traffic", snapshot.OriginSystem)
 	add("z-gw", "z-iot", "From gateway", snapshot.OriginUser)
 	add("z-vpn", "z-int", "From VPN", snapshot.OriginUser)
@@ -336,7 +342,7 @@ func TestPoliciesOutsideTestedPairs(t *testing.T) {
 
 	got := render(t, s)
 	for _, w := range []string{
-		`internet → Internal: policy "Blocklist" (source is the internet)`,
+		`internet → Internal: policy "Blocklist" (source is the internet), why: known bad addresses`,
 		`gateway → IoT: policy "From gateway" (source is the gateway itself)`,
 		`Vpn → Internal: policy "From VPN" (zone Vpn has no network the checker joins)`,
 		`Internal → Vpn: policy "To VPN" (zone Vpn has no network the checker joins)`,
