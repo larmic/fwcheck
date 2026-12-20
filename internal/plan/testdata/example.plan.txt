@@ -1,0 +1,56 @@
+139 tests from 5 networks
+
+from Management (VLAN 1, zone Management)
+  → Home                block  line 32   tcp/22, tcp/80, tcp/443, tcp/random
+  → Smart Home          block  line 33   tcp/22, tcp/80, tcp/443, tcp/random
+  → Media               block  line 33   tcp/22, tcp/80, tcp/443, tcp/random
+  → Guest               block  line 34   tcp/22, tcp/80, tcp/443, tcp/random
+  → gateway             allow  line 35   tcp/22, tcp/80, tcp/443, tcp/random
+  → internet            allow  line 36   tcp/22, tcp/80, tcp/443, tcp/random
+
+from Home (VLAN 10, zone Internal)
+  → Management          block  line 39   tcp/22, tcp/80, tcp/443, tcp/random
+  → Smart Home          allow  line 41   tcp/22, tcp/80, tcp/443, tcp/random
+  → Media               allow  line 41   tcp/22, tcp/80, tcp/443, tcp/random
+  → Guest               allow  line 43   tcp/22, tcp/80, tcp/443, tcp/random
+  → speakers            allow  line 42   tcp/1400
+  → gateway             allow  line 44   tcp/22, tcp/80, tcp/443, tcp/random
+  → internet            allow  line 45   tcp/22, tcp/80, tcp/443, tcp/random
+
+from Smart Home (VLAN 30, zone IoT)
+  → Management          block  line 48   tcp/22, tcp/80, tcp/443, tcp/random
+  → Home                block  line 49   tcp/22, tcp/80, tcp/443, tcp/random
+  → Media               block  line 60   tcp/22, tcp/80, tcp/443, tcp/random
+  → Guest               block  line 61   tcp/22, tcp/80, tcp/443, tcp/random
+  → nas                 block  line 57   tcp/445
+  → host-192-168-10-99  allow  line 59   tcp/22, tcp/80, tcp/443, tcp/random
+  → gateway             block  line 63   tcp/22, tcp/80, tcp/443, tcp/random
+  → gateway             allow  line 64   tcp/53, udp/53
+  → internet            allow  line 65   tcp/22, tcp/80, tcp/443, tcp/random
+
+from Media (VLAN 31, zone IoT)
+  → Management          block  line 48   tcp/22, tcp/80, tcp/443, tcp/random
+  → Home                block  line 49   tcp/22, tcp/80, tcp/443, tcp/random
+  → Smart Home          block  line 60   tcp/22, tcp/80, tcp/443, tcp/random
+  → Guest               block  line 61   tcp/22, tcp/80, tcp/443, tcp/random
+  → nas                 block  line 57   tcp/445
+  → nas                 allow  line 51   tcp/8096, tcp/32400
+  → host-192-168-10-99  allow  line 59   tcp/22, tcp/80, tcp/443, tcp/random
+  → gateway             block  line 63   tcp/22, tcp/80, tcp/443, tcp/random
+  → gateway             allow  line 64   tcp/53, udp/53
+  → internet            allow  line 65   tcp/22, tcp/80, tcp/443, tcp/random
+
+from Guest (VLAN 50, zone Hotspot)
+  → Management          block  line 68   tcp/22, tcp/80, tcp/443, tcp/random
+  → Home                block  line 69   tcp/22, tcp/80, tcp/443, tcp/random
+  → Smart Home          block  line 70   tcp/22, tcp/80, tcp/443, tcp/random
+  → Media               block  line 70   tcp/22, tcp/80, tcp/443, tcp/random
+  → gateway             block  line 71   tcp/22, tcp/80, tcp/443, tcp/random
+  → gateway             allow  line 72   tcp/53, udp/53
+  → internet            allow  line 73   tcp/22, tcp/80, tcp/443, tcp/random
+
+Not testable, the checker cannot send as a device:
+  line 54: home-assistant → nas (tcp/445): allow
+
+Never decides a test, more specific lines cover everything it applies to:
+  line 40: zone:Internal → zone:IoT: block

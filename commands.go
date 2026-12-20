@@ -66,6 +66,23 @@ Reports problems as file:line: message. Exit code 0 if the file is valid, 1 othe
 			},
 		},
 		{
+			name:    "plan",
+			args:    "[file]",
+			maxArgs: 1,
+			summary: "Show the tests a desired state file (default fwcheck.yaml) results in",
+			help: `A dry run: lists per network the checker sends from every target, the expected result
+(allow or block), the line that decides it and the ports. The most specific line wins: the
+target counts first (device, gateway or internet before network before zone), then the source
+(network before zone), then ports (with before without).
+
+Also lists lines with a device as source (not testable), network pairs no line applies to and
+lines that never decide a test. Equally specific lines that disagree are conflicts and make it
+fail (exit code 1).`,
+			run: func(_ context.Context, args []string, _ func(string) string, con console, _ func() time.Time) error {
+				return runPlan(args, con)
+			},
+		},
+		{
 			name:    "version",
 			summary: "Print the version",
 			run: func(_ context.Context, _ []string, _ func(string) string, con console, _ func() time.Time) error {

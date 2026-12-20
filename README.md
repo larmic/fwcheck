@@ -17,7 +17,7 @@ the desired state.
 | `fwcheck export`   | **implemented** | UniFi Network API → dated JSON snapshot                                   |
 | `fwcheck draft`    | **implemented** | JSON snapshot → YAML draft of the desired state, names instead of IDs     |
 | `fwcheck validate` | **implemented** | Does the YAML match its schema? Can every name be resolved?               |
-| `fwcheck plan`     | planned         | Dry run: which tests result from the YAML?                                |
+| `fwcheck plan`     | **implemented** | Dry run: which tests result from the YAML?                                |
 | `fwcheck drift`    | planned         | New export against the YAML: have rules changed? Static, no root needed   |
 | `fwcheck run`      | planned         | Run the tests from one network namespace per VLAN, publish results to MQTT |
 
@@ -281,6 +281,50 @@ It works offline and needs no configuration. It checks:
 Exit code `0` if the file is valid, `1` otherwise. Whether the content is what you want is not
 checked: that is the review.
 
+## `fwcheck plan`
+
+A dry run: shows the tests a desired state results in, before anything is sent.
+
+```sh
+fwcheck plan                     # plans ./fwcheck.yaml
+fwcheck plan path/to/file.yaml   # plans any file
+make plan-draft                  # drafts from the newest snapshot and plans that draft
+```
+
+```
+fwcheck.yaml: 139 tests from 5 networks
+
+from Smart Home (VLAN 30, zone IoT)
+  → Home      block  line 49   tcp/22, tcp/80, tcp/443, tcp/random
+  → nas       block  line 57   tcp/445
+  → gateway   block  line 63   tcp/22, tcp/80, tcp/443, tcp/random
+  → gateway   allow  line 64   tcp/53, udp/53
+  → internet  allow  line 65   tcp/22, tcp/80, tcp/443, tcp/random
+…
+Not testable, the checker cannot send as a device:
+  line 54: home-assistant → nas (tcp/445): allow
+
+Never decides a test, more specific lines cover everything it applies to:
+  line 40: zone:Internal → zone:IoT: block
+```
+
+How the tests come about:
+
+* **Sources** are the networks: the checker sends from each VLAN it joins. `zone:<name>` stands for
+  all networks of the zone. Lines with a device as source are listed as not testable.
+* **Targets** are all other networks, and the devices, `gateway` and `internet` where a line names
+  them. A device is only tested on the ports its lines name.
+* **Ports**: the default `ports` where an applicable line names none, plus every port an applicable
+  line names.
+* **The most specific line decides**: the target counts first (device, `gateway` or `internet`
+  before network before zone), then the source (network before zone), then ports (with before
+  without). Each row names the deciding line.
+
+It also lists network pairs no line applies to (**Not covered**) and lines that never decide a test.
+Two equally specific lines that disagree are a **conflict**; `plan` then fails with exit code 1.
+The full plan of the example network is in
+[internal/plan/testdata/example.plan.txt](internal/plan/testdata/example.plan.txt).
+
 ## Local development
 
 Requirements: [Go](https://go.dev/doc/install) (version from [go.mod](go.mod)) and
@@ -296,6 +340,8 @@ make export       # run `fwcheck export` with the FWCHECK_* variables from .env 
 make draft        # run `fwcheck draft` on the newest snapshot
 make validate     # run `fwcheck validate` on ./fwcheck.yaml
 make validate-draft # draft from the newest snapshot and validate that draft
+make plan         # run `fwcheck plan` on ./fwcheck.yaml
+make plan-draft   # draft from the newest snapshot and plan that draft
 ```
 
 Code layout:
@@ -304,7 +350,8 @@ Code layout:
 * `internal/unifi`: read-only client for the UniFi Network Integration API (pagination, API key, no redirects)
 * `internal/export`: writes the snapshot; `internal/snapshot`: its file format, reads it back
 * `internal/spec`: the desired state (core, no I/O); `internal/draft`: snapshot → desired state;
-  `internal/specfile`: writes and reads it as YAML; `spec.Validate`: the checks of `fwcheck validate`
+  `internal/specfile`: writes and reads it as YAML; `spec.Validate`: the checks of `fwcheck validate`;
+  `internal/plan`: the tests of `fwcheck plan`
 
 ## Guardrails for humans and AI agents
 

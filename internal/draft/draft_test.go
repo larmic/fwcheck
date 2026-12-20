@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/larmic/fwcheck/internal/plan"
 	"github.com/larmic/fwcheck/internal/snapshot"
 	"github.com/larmic/fwcheck/internal/spec"
 	"github.com/larmic/fwcheck/internal/specfile"
@@ -18,8 +19,8 @@ import (
 
 var update = flag.Bool("update", false, "rewrite the golden files in testdata")
 
-// render writes the draft of s and checks that fwcheck validate accepts it: a draft must
-// always be a valid desired state.
+// render writes the draft of s and checks that fwcheck validate accepts it and fwcheck plan
+// finds no conflict in it: a draft must always be a usable desired state.
 func render(t *testing.T, s *snapshot.Snapshot) string {
 	t.Helper()
 	var buf bytes.Buffer
@@ -32,6 +33,11 @@ func render(t *testing.T, s *snapshot.Snapshot) string {
 	}
 	for _, p := range problems {
 		t.Errorf("draft does not validate: %s\n%s", p, buf.String())
+	}
+	if problems == nil {
+		for _, c := range plan.Build(read).Conflicts {
+			t.Errorf("draft has a conflict: %+v\n%s", c, buf.String())
+		}
 	}
 	return buf.String()
 }

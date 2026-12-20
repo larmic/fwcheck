@@ -520,3 +520,54 @@ func TestEveryCommandHasHelp(t *testing.T) {
 		}
 	}
 }
+
+func TestPlanCommand(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, content string) string {
+		t.Helper()
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	networks := "version: 1\nports: [tcp/22]\nnetworks:\n  Home: { vlan: 10, zone: Internal }\n  IoT:  { vlan: 30, zone: IoT }\n"
+	good := write("good.yaml", networks+"expect:\n  - { from: zone:Internal, to: zone:IoT, allow: true }\n  - { from: zone:IoT, to: zone:Internal, allow: false }\n")
+	// equally specific lines with overlapping ports: validate cannot see it, plan does
+	conflict := write("conflict.yaml", networks+"expect:\n  - { from: Home, to: IoT, ports: [tcp/22], allow: true }\n  - { from: Home, to: IoT, ports: [tcp/22, tcp/80], allow: false }\n")
+	invalid := write("invalid.yaml", networks+"expect:\n  - { from: Hoem, to: IoT, allow: true }\n")
+
+	tests := []struct {
+		name       string
+		args       []string
+		wantErr    string
+		wantStdout []string
+		wantStderr string
+	}{
+		{name: "plan", args: []string{good}, wantStdout: []string{good + ": 2 tests from 2 networks", "from Home (VLAN 10, zone Internal)", "→ IoT   allow  line 7    tcp/22"}},
+		{name: "conflict fails", args: []string{conflict}, wantErr: "has 1 conflict(s)", wantStdout: []string{"Home → IoT tcp/22: lines 7, 8"}},
+		{name: "invalid file is not planned", args: []string{invalid}, wantErr: "plan: " + invalid + " has 1 problem(s)", wantStderr: invalid + `:7: from: "Hoem" is no network or device`},
+		{name: "missing default file", wantErr: "plan: fwcheck.yaml not found; save a reviewed draft there or name a file: fwcheck plan <file>"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var stdout, stderr bytes.Buffer
+			err := run(context.Background(), append([]string{"plan"}, tt.args...), env(nil),
+				console{In: strings.NewReader(""), Out: &stdout, Err: &stderr}, time.Now)
+			if tt.wantErr == "" && err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if tt.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tt.wantErr)) {
+				t.Fatalf("err = %v, want %q", err, tt.wantErr)
+			}
+			for _, w := range tt.wantStdout {
+				if !strings.Contains(stdout.String(), w) {
+					t.Errorf("stdout does not contain %q:\n%s", w, stdout.String())
+				}
+			}
+			if !strings.Contains(stderr.String(), tt.wantStderr) {
+				t.Errorf("stderr = %q, want %q", stderr.String(), tt.wantStderr)
+			}
+		})
+	}
+}
