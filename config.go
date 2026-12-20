@@ -1,15 +1,19 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net/url"
+	"strings"
 	"time"
 )
 
 type exportConfig struct {
 	ConsoleURL *url.URL
 	APIKey     string
+	CertPin    []byte // SHA-256 fingerprint of the console certificate, nil if not pinned
 	Site       string
 	Timeout    time.Duration
 	OutDir     string
@@ -19,6 +23,7 @@ type exportConfig struct {
 //
 //	FWCHECK_UNIFI_URL      URL of the UniFi console, e.g. https://192.168.1.1 (required, https)
 //	FWCHECK_UNIFI_API_KEY  API key of the UniFi Network Integration API (required)
+//	FWCHECK_UNIFI_CERT_FINGERPRINT  SHA-256 fingerprint of the console certificate to trust (optional)
 //	FWCHECK_UNIFI_SITE     site ID, internal reference or name (default "default")
 //	FWCHECK_UNIFI_TIMEOUT  timeout per API request (default "30s")
 //	FWCHECK_EXPORT_DIR     directory the snapshots are written to (default "export")
@@ -47,6 +52,15 @@ func loadExportConfig(getenv func(string) string) (exportConfig, error) {
 		errs = append(errs, errors.New("FWCHECK_UNIFI_API_KEY is required"))
 	}
 
+	if raw := getenv("FWCHECK_UNIFI_CERT_FINGERPRINT"); raw != "" {
+		pin, err := parseFingerprint(raw)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("FWCHECK_UNIFI_CERT_FINGERPRINT: %w", err))
+		} else {
+			cfg.CertPin = pin
+		}
+	}
+
 	if raw := getenv("FWCHECK_UNIFI_TIMEOUT"); raw != "" {
 		d, err := time.ParseDuration(raw)
 		if err != nil || d <= 0 {
@@ -57,6 +71,15 @@ func loadExportConfig(getenv func(string) string) (exportConfig, error) {
 	}
 
 	return cfg, errors.Join(errs...)
+}
+
+// parseFingerprint accepts a SHA-256 fingerprint as hex, with or without colons, in any case.
+func parseFingerprint(raw string) ([]byte, error) {
+	b, err := hex.DecodeString(strings.ReplaceAll(strings.TrimSpace(raw), ":", ""))
+	if err != nil || len(b) != sha256.Size {
+		return nil, fmt.Errorf("%q is not a SHA-256 fingerprint (64 hex digits)", raw)
+	}
+	return b, nil
 }
 
 func envOr(getenv func(string) string, key, fallback string) string {

@@ -45,12 +45,15 @@ func New(httpClient *http.Client, consoleURL *url.URL, apiKey string) *Client {
 	return &Client{http: httpClient, base: &base, apiKey: apiKey}
 }
 
-// NewHTTPClient returns an HTTP client for the Integration API. The server certificate is
-// verified against the system trust store (on Linux SSL_CERT_FILE and SSL_CERT_DIR are honoured).
+// NewHTTPClient returns an HTTP client for the Integration API that verifies the server
+// certificate with tlsConfig (see TLSConfig); nil means the system trust store.
 // Redirects are never followed, so the API key cannot leak to another host.
-func NewHTTPClient(timeout time.Duration) *http.Client {
+func NewHTTPClient(timeout time.Duration, tlsConfig *tls.Config) *http.Client {
+	if tlsConfig == nil {
+		tlsConfig = &tls.Config{MinVersion: tls.VersionTLS12}
+	}
 	tr := http.DefaultTransport.(*http.Transport).Clone()
-	tr.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12}
+	tr.TLSClientConfig = tlsConfig
 	return &http.Client{
 		Timeout:   timeout,
 		Transport: tr,

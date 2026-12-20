@@ -3,7 +3,14 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -69,6 +76,13 @@ func TestLoadExportConfig(t *testing.T) {
 		{name: "url without host", env: with("FWCHECK_UNIFI_URL", "https:///x"), wantErr: []string{"not an absolute https URL"}},
 		{name: "credentials in url", env: with("FWCHECK_UNIFI_URL", "https://user:pw@192.168.1.1"), wantErr: []string{"must not contain credentials"}},
 		{name: "query in url", env: with("FWCHECK_UNIFI_URL", "https://192.168.1.1/?a=b"), wantErr: []string{"must not contain credentials, a query"}},
+		{name: "fingerprint with colons", env: with("FWCHECK_UNIFI_CERT_FINGERPRINT", "01:23:45:67:89:ab:cd:ef:01:23:45:67:89:ab:cd:ef:01:23:45:67:89:ab:cd:ef:01:23:45:67:89:ab:cd:ef"), check: func(t *testing.T, cfg exportConfig) {
+			if len(cfg.CertPin) != 32 || cfg.CertPin[0] != 0x01 {
+				t.Errorf("CertPin = %x", cfg.CertPin)
+			}
+		}},
+		{name: "fingerprint too short", env: with("FWCHECK_UNIFI_CERT_FINGERPRINT", "ABCDEF"), wantErr: []string{"is not a SHA-256 fingerprint"}},
+		{name: "fingerprint not hex", env: with("FWCHECK_UNIFI_CERT_FINGERPRINT", strings.Repeat("ZZ", 32)), wantErr: []string{"is not a SHA-256 fingerprint"}},
 		{name: "invalid timeout", env: with("FWCHECK_UNIFI_TIMEOUT", "soon"), wantErr: []string{`FWCHECK_UNIFI_TIMEOUT "soon"`}},
 		{name: "negative timeout", env: with("FWCHECK_UNIFI_TIMEOUT", "-1s"), wantErr: []string{"not a positive duration"}},
 	}
@@ -118,7 +132,7 @@ func TestRun(t *testing.T) {
 				"FWCHECK_UNIFI_API_KEY": "key",
 				"FWCHECK_UNIFI_TIMEOUT": "2s",
 			},
-			wantErr: "export: read application info",
+			wantErr: "export: connect to 127.0.0.1:1",
 		},
 	}
 	for _, tt := range tests {
@@ -140,6 +154,94 @@ func TestRun(t *testing.T) {
 			}
 			if stdout.String() != tt.wantStdout {
 				t.Errorf("stdout = %q, want %q", stdout.String(), tt.wantStdout)
+			}
+		})
+	}
+}
+
+// newConsole starts a fake UniFi console with httptest's self-signed certificate and returns
+// its URL and the certificate fingerprint as hex.
+func newConsole(t *testing.T) (string, string) {
+	t.Helper()
+	ts := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch strings.TrimPrefix(r.URL.Path, "/proxy/network/integration/v1/") {
+		case "info":
+			_, _ = fmt.Fprint(w, `{"applicationVersion":"10.1.85"}`)
+		case "sites":
+			_, _ = fmt.Fprint(w, `{"offset":0,"limit":200,"count":1,"totalCount":1,"data":[{"id":"s1","internalReference":"default","name":"Default"}]}`)
+		default:
+			_, _ = fmt.Fprint(w, `{"offset":0,"limit":200,"count":0,"totalCount":0,"data":[]}`)
+		}
+	}))
+	t.Cleanup(ts.Close)
+	fp := sha256.Sum256(ts.Certificate().Raw)
+	return ts.URL, strings.ToUpper(hex.EncodeToString(fp[:]))
+}
+
+func TestExportCertificateTrust(t *testing.T) {
+	url, fingerprint := newConsole(t)
+	wrong := strings.Repeat("00", 32)
+
+	tests := []struct {
+		name        string
+		fingerprint string
+		wantErr     []string
+	}{
+		{
+			name: "unknown certificate: hint with the line to add",
+			wantErr: []string{
+				"is self-signed and issued for example.com",
+				"To trust this certificate, add this line",
+				"FWCHECK_UNIFI_CERT_FINGERPRINT=" + fingerprint,
+			},
+		},
+		{
+			name:        "changed certificate: hint with old and new fingerprint",
+			fingerprint: wrong,
+			wantErr: []string{
+				"has changed",
+				"pinned:    00:00:",
+				"Otherwise someone may be intercepting the connection",
+				"FWCHECK_UNIFI_CERT_FINGERPRINT=" + fingerprint,
+			},
+		},
+		{name: "pinned certificate: export runs", fingerprint: fingerprint},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			out := filepath.Join(t.TempDir(), "export")
+			var stdout bytes.Buffer
+			now := func() time.Time { return time.Date(2026, 12, 20, 15, 0, 0, 0, time.UTC) }
+			err := run(context.Background(), []string{"export"}, env(map[string]string{
+				"FWCHECK_UNIFI_URL":              url,
+				"FWCHECK_UNIFI_API_KEY":          "key",
+				"FWCHECK_UNIFI_CERT_FINGERPRINT": tt.fingerprint,
+				"FWCHECK_EXPORT_DIR":             out,
+			}), &stdout, &bytes.Buffer{}, now)
+
+			if len(tt.wantErr) == 0 {
+				if err != nil {
+					t.Fatalf("unexpected error: %v", err)
+				}
+				want := filepath.Join(out, "2026-12-20T150000Z")
+				if strings.TrimSpace(stdout.String()) != want {
+					t.Errorf("stdout = %q, want %q", stdout.String(), want)
+				}
+				if _, err := os.Stat(filepath.Join(want, "snapshot.json")); err != nil {
+					t.Error(err)
+				}
+				return
+			}
+			if err == nil {
+				t.Fatal("want error")
+			}
+			for _, w := range tt.wantErr {
+				if !strings.Contains(err.Error(), w) {
+					t.Errorf("error does not contain %q:\n%s", w, err)
+				}
+			}
+			if _, statErr := os.Stat(out); !errors.Is(statErr, os.ErrNotExist) {
+				t.Error("export directory created although the certificate was not trusted")
 			}
 		})
 	}

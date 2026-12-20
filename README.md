@@ -39,7 +39,8 @@ it never changes anything on the console.
    Settings → Control Plane → Integrations (location as of Network 9/10; it may move between versions).
    The key is shown only once.
 4. **HTTPS access from the machine running fwcheck to the console** (usually port 443 of the gateway, for example
-   `https://192.168.1.1`). The console's certificate must be trusted, see [TLS](#tls).
+   `https://192.168.1.1`). For the console's factory certificate, the first run tells you the line
+   to add, see [TLS](#tls).
 
 ### Configuration
 
@@ -49,6 +50,7 @@ All configuration comes from environment variables:
 |-------------------------|-----------|-----------------------------------------------------------------------------|
 | `FWCHECK_UNIFI_URL`     | –         | **Required.** URL of the console, e.g. `https://192.168.1.1`. Only `https`. A path prefix is kept, the API path is appended. |
 | `FWCHECK_UNIFI_API_KEY` | –         | **Required.** API key from step 3, sent as `X-API-KEY` header               |
+| `FWCHECK_UNIFI_CERT_FINGERPRINT` | – | SHA-256 fingerprint of the console certificate to trust, see [TLS](#tls). Needed for the factory certificate |
 | `FWCHECK_UNIFI_SITE`    | `default` | Site ID, internal reference (the short name in UI URLs) or site name        |
 | `FWCHECK_UNIFI_TIMEOUT` | `30s`     | Timeout per API request (Go duration)                                       |
 | `FWCHECK_EXPORT_DIR`    | `export`  | Directory the snapshots are written to; created if missing                  |
@@ -91,12 +93,35 @@ Exit codes: `0` success, `1` error (configuration, API, file system), `2` wrong 
 
 ### TLS
 
-fwcheck verifies the console's certificate against the system trust store and never disables verification. On
-Linux a custom CA can be added with `SSL_CERT_FILE=/path/to/ca.pem` (or `SSL_CERT_DIR`). The certificate must also
-be valid for the host name or IP address in `FWCHECK_UNIFI_URL`.
+The API key is sent with every request, so fwcheck only talks to a console whose certificate it
+trusts. Verification is never switched off.
 
-A console with its factory self-signed certificate is therefore not accepted yet. Supporting it safely
-(pinning the certificate's SHA-256 fingerprint) is an open decision.
+* **Certificate from a public CA** (e.g. Let's Encrypt) for the host in `FWCHECK_UNIFI_URL`: works as is.
+* **Factory certificate of the console** (self-signed, issued for `unifi.local`): the first
+  `fwcheck export` stops before sending anything and prints the certificate's fingerprint and the
+  line that trusts it:
+
+  ```
+  fwcheck: the certificate of udm.example.com is self-signed and issued for unifi.local, ….
+  This is normal for a UniFi console without its own certificate.
+
+    fingerprint: 3F:A1:5C:0E:…:E2:90:4B:7D
+
+  To be sure, compare it with the fingerprint your browser shows for https://udm.example.com.
+  To trust this certificate, add this line to your configuration (.env) and run again:
+
+    FWCHECK_UNIFI_CERT_FINGERPRINT=3FA15C0E…E2904B7D
+  ```
+
+  Compare the fingerprint with the one your browser shows (certificate details, SHA-256) while you
+  are in your own network, then add the line. From then on fwcheck accepts exactly this certificate,
+  for whatever name it is issued, and nothing else.
+* **Certificate changed** (new certificate installed, console reset): fwcheck stops and shows the
+  pinned and the presented fingerprint. Update the line only if you changed the certificate yourself.
+
+The fingerprint can also be read with
+`openssl s_client -connect <host>:443 </dev/null 2>/dev/null | openssl x509 -noout -fingerprint -sha256`.
+On Linux a custom CA can be added with `SSL_CERT_FILE` (or `SSL_CERT_DIR`).
 
 ### Caveats
 

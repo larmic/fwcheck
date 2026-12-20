@@ -64,7 +64,7 @@ func newTestClient(t *testing.T, h http.Handler, key string) *Client {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return New(NewHTTPClient(5*time.Second), u, key)
+	return New(NewHTTPClient(5*time.Second, nil), u, key)
 }
 
 func items(n int) []any {
@@ -201,7 +201,7 @@ func TestNewKeepsConsolePathPrefix(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := New(NewHTTPClient(5*time.Second), u, testKey)
+	c := New(NewHTTPClient(5*time.Second, nil), u, testKey)
 
 	_, _ = c.Info(context.Background())
 	if want := "/unifi" + integrationPath + "/info"; api.paths[0] != want {

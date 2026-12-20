@@ -6,11 +6,13 @@ package main
 
 import (
 	"context"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -86,7 +88,17 @@ func runExport(ctx context.Context, getenv func(string) string, stdout io.Writer
 		return err
 	}
 
-	client := unifi.New(unifi.NewHTTPClient(cfg.Timeout), cfg.ConsoleURL, cfg.APIKey)
+	tlsCtx, cancel := context.WithTimeout(ctx, cfg.Timeout)
+	tlsConfig, err := unifi.TLSConfig(tlsCtx, cfg.ConsoleURL, cfg.CertPin)
+	cancel()
+	if err != nil {
+		if certErr, ok := errors.AsType[*unifi.CertificateError](err); ok {
+			return errors.New(certificateHint(certErr))
+		}
+		return fmt.Errorf("export: %w", err)
+	}
+
+	client := unifi.New(unifi.NewHTTPClient(cfg.Timeout, tlsConfig), cfg.ConsoleURL, cfg.APIKey)
 	dir, err := export.Run(ctx, client, export.Options{
 		Site:       cfg.Site,
 		OutDir:     cfg.OutDir,
@@ -99,4 +111,30 @@ func runExport(ctx context.Context, getenv func(string) string, stdout io.Writer
 	}
 	_, err = fmt.Fprintln(stdout, dir)
 	return err
+}
+
+// certificateHint explains a certificate that is not trusted yet and gives the configuration
+// line that trusts it. fwcheck never trusts a certificate without that line.
+func certificateHint(e *unifi.CertificateError) string {
+	var b strings.Builder
+	issued := strings.Join(e.Names, ", ")
+	if e.Pinned != nil {
+		fmt.Fprintf(&b, "the certificate of %s has changed.\n\n", e.Host)
+		fmt.Fprintf(&b, "  pinned:    %s\n", unifi.FormatFingerprint(e.Pinned))
+		fmt.Fprintf(&b, "  presented: %s (issued for %s)\n\n", unifi.FormatFingerprint(e.Fingerprint[:]), issued)
+		b.WriteString("If you replaced the certificate of your console on purpose, update this line in your\n" +
+			"configuration (.env). Otherwise someone may be intercepting the connection.\n\n")
+	} else {
+		kind := "not trusted by this system"
+		if e.SelfSigned {
+			kind = "self-signed"
+		}
+		fmt.Fprintf(&b, "the certificate of %s is %s and issued for %s.\n", e.Host, kind, issued)
+		b.WriteString("This is normal for a UniFi console without its own certificate.\n\n")
+		fmt.Fprintf(&b, "  fingerprint: %s\n\n", unifi.FormatFingerprint(e.Fingerprint[:]))
+		fmt.Fprintf(&b, "To be sure, compare it with the fingerprint your browser shows for https://%s.\n", e.Host)
+		b.WriteString("To trust this certificate, add this line to your configuration (.env) and run again:\n\n")
+	}
+	fmt.Fprintf(&b, "  FWCHECK_UNIFI_CERT_FINGERPRINT=%s", strings.ToUpper(hex.EncodeToString(e.Fingerprint[:])))
+	return b.String()
 }
