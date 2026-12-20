@@ -16,7 +16,7 @@ concurrency:
 
 env:
   # Docker Hub repository; change this after forking
-  IMAGE_NAME: larmic/golang-starter-example
+  IMAGE_NAME: larmic/fwcheck
   # renovate: datasource=github-releases depName=golangci/golangci-lint
   GOLANGCI_LINT_VERSION: v2.16.0
 

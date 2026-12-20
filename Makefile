@@ -1,5 +1,5 @@
-CONTAINER_NAME ?= golang-starter
-IMAGE_NAME     ?= larmic/golang-starter-example
+CONTAINER_NAME ?= fwcheck
+IMAGE_NAME     ?= larmic/fwcheck
 IMAGE_TAG      ?= local
 PLATFORMS      ?= linux/amd64,linux/arm64,linux/arm/v7
 
