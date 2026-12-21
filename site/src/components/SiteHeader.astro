@@ -1,32 +1,50 @@
 ---
-// Header of every page: brand, the jumps into the guide and the repository.
-// The guide is one page: the section links are plain anchors, so no item is marked as current.
-import { REPO } from '../data/site';
+// Header of every page, built like the header of larmic.de (its SiteHeader.astro): the quiet line above it that says
+// whose site this belongs to, the brand with its voxel cube, the navigation and the dashed door (here to GitHub).
+// The note line is plain text apart from the link back to larmic.de: no gold, no accent colour.
+// The guide is one page, so the navigation jumps to sections. Like on larmic.de the current item gets the gold
+// underline: a small script marks the link of the section being read with aria-current="location". Without
+// JavaScript no item is marked, as on a page of larmic.de that is in no section.
+// The door, as on larmic.de: a normal link in the same tab, no target/rel/aria-label, ↗ aria-hidden, domain sr-only.
+import { LEGAL, REPO, SIDE_NOTE } from '../data/site';
+import VoxelCube from './VoxelCube.astro';
 
 const items = [
   { label: 'Set up', href: '/#setup' },
   { label: 'Check', href: '/#check' },
   { label: 'Reference', href: '/#reference' },
-  { label: 'GitHub', href: REPO.url },
 ];
 ---
 
 <header class="ws-top">
-  <div class="ws-wrap">
-    <a class="ws-brand" href="/">
-      <svg class="mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
-        <path d="M16 3 5 7v8c0 7 4.6 12 11 14 6.4-2 11-7 11-14V7Z" fill="currentColor"></path>
+  <div class="ws-privat">
+    <div class="ws-wrap">
+      <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
         <path
-          d="m10.5 16 4 4 7.5-8"
+          d="M2.5 7.5 8 3l5.5 4.5M4 6.5V13h3V9.5h2V13h3V6.5"
           fill="none"
-          stroke="#f0a531"
-          stroke-width="3.2"
-          stroke-linecap="round"
+          stroke="currentColor"
+          stroke-width="1.6"
           stroke-linejoin="round"
+          stroke-linecap="round"
         ></path>
       </svg>
+      <p>
+        <strong>
+          {SIDE_NOTE.lead} <a href={LEGAL.home}>{SIDE_NOTE.home}</a>
+        </strong>
+        <span class="sep" aria-hidden="true">
+          ·
+        </span>
+        <span class="more">{SIDE_NOTE.more}</span>
+      </p>
+    </div>
+  </div>
+  <div class="ws-wrap">
+    <a class="ws-brand" href="/">
+      <VoxelCube class="ws-cube" />
       <span>
-        fwcheck
+        fwcheck<span class="ws-tld">.larmic.de</span>
         <small>UniFi firewall checker</small>
       </span>
     </a>
@@ -34,19 +52,177 @@ const items = [
       <ul>
         {items.map((item) => (
           <li>
-            <a href={item.href}>{item.label}</a>
+            <a href={item.href} data-spy={item.href.slice(2)}>
+              {item.label}
+            </a>
           </li>
         ))}
       </ul>
     </nav>
+    <a class="ws-door" href={REPO.url}>
+      <svg class="ws-door__icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+        <path
+          fill="currentColor"
+          d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8Z"
+        ></path>
+      </svg>
+      <span class="ws-door__label">
+        GitHub <span aria-hidden="true">↗</span>
+        <span class="ws-sr">– source code on github.com</span>
+      </span>
+    </a>
   </div>
 </header>
 
 <style>
-  .mark {
-    width: 34px;
-    height: 34px;
+  /* From larmic.de: the note line one shade darker than the header, 14 px grey, the core bold in ink. From 600 px
+     one line, below that two (the separator goes, the house stays as an indent). Scoped, so that it beats the
+     header rule .ws .ws-top .ws-wrap (space-between, wrap) for its inner wrap. */
+  .ws-privat {
+    background: var(--ws-surface-2);
+    border-bottom: 1px solid var(--ws-line);
+    color: var(--ws-muted);
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.4;
+  }
+  .ws-privat .ws-wrap {
+    display: flex;
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    align-items: flex-start;
+    gap: 8px;
+    padding-block: 6px;
+  }
+  .ws-privat svg {
     flex: none;
+    width: 16px;
+    height: 16px;
+    margin-top: 2px;
     color: var(--ws-marker);
   }
+  .ws-privat p {
+    margin: 0;
+  }
+  .ws-privat strong {
+    color: var(--ws-ink);
+    font-weight: 800;
+  }
+  .ws-privat a {
+    color: var(--ws-ink);
+    text-decoration-thickness: 1.5px;
+    text-underline-offset: 2px;
+  }
+  .ws-privat .sep {
+    padding-inline: 0.2em;
+  }
+  @container ws (max-width: 599px) {
+    .ws-privat .ws-wrap {
+      padding-block: 7px;
+    }
+    .ws-privat .sep {
+      display: none;
+    }
+    .ws-privat .more {
+      display: block;
+    }
+  }
+  /* Narrow: brand and door in the first row, navigation below over the full width.
+     Wide: brand, navigation, door in one row. */
+  .ws-door {
+    order: 2;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 4px 12px 4px 10px;
+    color: var(--ws-ink);
+    text-decoration: none;
+    font-size: 15px;
+    font-weight: 800;
+    line-height: 1.1;
+    white-space: nowrap;
+    hyphens: none;
+    border: 2px dashed var(--ws-line);
+    border-radius: 10px;
+    background: var(--ws-surface);
+  }
+  .ws-door:hover {
+    color: var(--ws-ink);
+    border-color: var(--ws-marker);
+  }
+  .ws-door .ws-door__icon {
+    width: 22px;
+    height: 22px;
+    flex: none;
+    display: block;
+  }
+  .ws-top :global(.ws-nav) {
+    order: 3;
+    width: 100%;
+  }
+  /* Very narrow (below 400 px): tighter, so that brand and door stay in one row */
+  @container ws (max-width: 399px) {
+    .ws-top .ws-wrap {
+      column-gap: 8px;
+    }
+    .ws-top :global(.ws-brand) {
+      font-size: 18px;
+      gap: 8px;
+    }
+    .ws-door {
+      gap: 4px;
+      padding: 4px 8px 4px 6px;
+      font-size: 14px;
+    }
+    .ws-door .ws-door__icon {
+      width: 18px;
+      height: 18px;
+    }
+  }
+  @container ws (min-width: 600px) {
+    .ws-top :global(.ws-nav ul) {
+      justify-content: flex-start;
+    }
+  }
+  @container ws (min-width: 860px) {
+    .ws-top :global(.ws-nav) {
+      order: 2;
+      width: auto;
+      margin-left: auto;
+    }
+    .ws-door {
+      order: 3;
+      font-size: 16px;
+    }
+  }
 </style>
+
+<script>
+  // The navigation marks the section being read: the one that holds a line at a third of the window height
+  const links = [...document.querySelectorAll<HTMLAnchorElement>('.ws-nav a[data-spy]')];
+  const targets = links.map((a) => document.getElementById(a.dataset.spy ?? ''));
+  let queued = false;
+  function mark() {
+    queued = false;
+    const line = innerHeight / 3;
+    const current = targets.findIndex((t) => {
+      const r = t?.getBoundingClientRect();
+      return !!r && r.top <= line && r.bottom > line;
+    });
+    links.forEach((a, i) => {
+      if (i === current) a.setAttribute('aria-current', 'location');
+      else a.removeAttribute('aria-current');
+    });
+  }
+  if (targets.some(Boolean)) {
+    const later = () => {
+      if (!queued) requestAnimationFrame(mark);
+      queued = true;
+    };
+    addEventListener('scroll', later, { passive: true });
+    addEventListener('resize', later);
+    document.addEventListener('toggle', later, true);
+    mark();
+  }
+</script>

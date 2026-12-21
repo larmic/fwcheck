@@ -7,23 +7,21 @@
 //   - printing opens every step
 interface Props {
   id: string;
-  kicker: string;
   title: string;
 }
-const { id, kicker, title } = Astro.props;
+const { id, title } = Astro.props;
 ---
 
 <section class="ws-sec journey" id={id} aria-labelledby={`${id}-title`}>
   <div class="ws-wrap">
     <div class="ws-sec-head">
-      <p class="ws-kicker">{kicker}</p>
       <h2 class="ws-scribble" id={`${id}-title`}>
         {title}
       </h2>
       <slot name="intro" />
     </div>
     <div class="tools" data-js-only hidden>
-      <button type="button" class="ws-btn ws-btn--line ws-btn--small" data-toggle-all aria-controls={`${id}-steps`}>
+      <button type="button" class="ws-btn ws-btn--line ws-btn--sm" data-toggle-all aria-controls={`${id}-steps`}>
         Open all steps
       </button>
     </div>

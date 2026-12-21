@@ -1,10 +1,12 @@
-/* fwcheck guide: the "Werkstatt" design of larmic.de (whiteboard with a fine grid, felt-tip blue, one gold action
-   colour, Nunito), ported for an English single-page guide. Everything lives under .ws (the class of <body>),
-   which is also the size container: responsive rules use @container ws, not media queries.
-   Only the layout imports this file; components keep their own CSS scoped. */
+/* fwcheck guide: the "Werkstatt" design of larmic.de, taken from its src/styles/werkstatt.css (whiteboard with a fine
+   grid, sticky notes, felt-tip blue, one gold action colour, Nunito). The rules of larmic.de are copied as they are,
+   in its section order; what only the guide needs is marked "guide" (zone matrix colours, code, tables, callouts).
+   Everything lives under .ws (the class of <body>), which is also the size container: responsive rules use
+   @container ws, not media queries. Only the layout imports this file; components keep their own CSS scoped. */
 
 /* ---------- 1. Tokens (light) ---------- */
 .ws {
+  /* Surface and ink */
   --ws-board: #f7f8f5; /* whiteboard */
   --ws-grid: rgba(29, 40, 56, 0.07); /* fine grid, 24 px */
   --ws-surface: #ffffff; /* cards, header, boards */
@@ -16,21 +18,43 @@
   --ws-marker-red: #a3221b; /* red felt-tip: only risks in sketches */
   --ws-hl: #a9cdef; /* highlighter */
   --ws-tray: #c9ced6; /* pen tray below a board */
-  --ws-gold: #f0a531; /* the only action colour */
+  /* Action */
+  --ws-gold: #f0a531;
   --ws-gold-hover: #ffd47e;
   --ws-gold-edge: #b46a0c; /* edge only, never text */
   --ws-on-gold: #1d2838; /* 8:1 on gold */
-  --ws-note-ink: #1d2838; /* notes: always light paper, always dark ink (also in dark mode) */
+  /* Notes: always light paper, always dark ink (also in dark mode) */
+  --ws-note-ink: #1d2838;
+  --n-event: #f39a3d;
   --n-cmd: #a9cdef;
   --n-actor: #ffe27f;
-  --n-hot: #f0645a;
+  --n-policy: #d9ccf6;
+  --n-hot: #f0645a; /* risk, red; dark note ink on it 4.7:1 */
   --n-paper: #fffdf7;
+  /* Materials = topics. --*-edge: bars and swatches, --*-note: note paper, --*-bg: tinted cards */
+  --m-wood-edge: #a0703f;
+  --m-wood-note: #f3ead6;
+  --m-wood-bg: #f3ead6;
+  --m-wood-ink: #5c4a2a;
+  --m-metal-edge: #7d8ea3;
+  --m-metal-note: #e6eaf0;
+  --m-metal-bg: #e6eaf0;
+  --m-metal-ink: #34506f;
+  --m-crystal-edge: #8a63d2;
+  --m-crystal-note: #e9e1fb;
+  --m-crystal-bg: #efe9fc;
+  --m-crystal-ink: #4a3f70;
+  --m-grass-edge: #3f7f27;
+  --m-grass-note: #e3ecd2;
+  --m-grass-bg: #e3ecd2;
+  --m-grass-ink: #2f5f1d;
+  /* Code */
   --ws-code-bg: #1c2130;
   --ws-code-bar: #2a3142;
   --ws-code-text: #e8ecf2;
   --ws-code-muted: #aab4c3;
-  --ws-code-line: #8b95a8;
-  /* The zone matrix: light fill and a thin border of the same hue, like the UniFi firewall view */
+  --ws-code-line: #8b95a8; /* guide: line numbers */
+  /* guide: the zone matrix, a light fill and a thin border of the same hue, like the UniFi firewall view */
   --fw-allow-bg: #eaf6e6;
   --fw-allow-line: #8cc77a;
   --fw-allow-ink: #2f5f1d;
@@ -42,13 +66,15 @@
   --fw-block-ink: #8f231c;
   --fw-count: #1f5fbf; /* policy count "(2)", 5:1 on every cell fill */
   --fw-pill: #e7eaee;
+  /* Form */
   --ws-font: 'Nunito', 'Trebuchet MS', system-ui, sans-serif;
   --ws-mono: ui-monospace, 'SF Mono', Menlo, Consolas, 'DejaVu Sans Mono', monospace;
   --ws-radius: 6px;
   --ws-max: 1120px;
   --ws-measure: 38em;
   --ws-shadow: 0 1px 2px rgba(29, 40, 56, 0.08), 0 4px 12px rgba(29, 40, 56, 0.06);
-  --ws-shadow-lift: 0 2px 4px rgba(29, 40, 56, 0.1), 0 10px 24px rgba(29, 40, 56, 0.1);
+  --ws-shadow-lift: 0 2px 4px rgba(29, 40, 56, 0.1), 0 10px 24px rgba(29, 40, 56, 0.1); /* guide: an open step */
+  --ws-note-shadow: 0 1px 1px rgba(29, 40, 56, 0.12), 0 6px 10px -4px rgba(29, 40, 56, 0.28);
   --ws-scribble: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 10' preserveAspectRatio='none'%3E%3Cpath d='M2 7 C 28 3, 52 8, 78 5 S 108 3, 118 6' fill='none' stroke='black' stroke-width='3.2' stroke-linecap='round'/%3E%3C/svg%3E");
 }
 
@@ -66,7 +92,18 @@
     --ws-marker-red: #ff8a80;
     --ws-hl: #34506f;
     --ws-tray: #2b3646;
-    --n-paper: #f3efe4;
+    --m-wood-bg: #2e2719;
+    --m-wood-ink: #ecd9b4;
+    --m-wood-edge: #c08a52;
+    --m-metal-bg: #232a35;
+    --m-metal-ink: #cbd6e4;
+    --m-metal-edge: #8fa1b8;
+    --m-crystal-bg: #2a2342;
+    --m-crystal-ink: #e2d6ff;
+    --m-crystal-edge: #b48cf0;
+    --m-grass-bg: #1f2a1b;
+    --m-grass-ink: #cfe5b9;
+    --m-grass-edge: #6cc46f;
     --fw-allow-bg: #1d2a1a;
     --fw-allow-line: #5e9e4f;
     --fw-allow-ink: #cfe5b9;
@@ -80,6 +117,8 @@
     --fw-pill: #2b3646;
     --ws-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 4px 12px rgba(0, 0, 0, 0.25);
     --ws-shadow-lift: 0 2px 4px rgba(0, 0, 0, 0.45), 0 10px 24px rgba(0, 0, 0, 0.35);
+    --ws-note-shadow: 0 1px 1px rgba(0, 0, 0, 0.35), 0 6px 12px -4px rgba(0, 0, 0, 0.6);
+    --n-paper: #f3efe4;
     color-scheme: dark;
   }
 }
@@ -95,7 +134,18 @@
   --ws-marker-red: #ff8a80;
   --ws-hl: #34506f;
   --ws-tray: #2b3646;
-  --n-paper: #f3efe4;
+  --m-wood-bg: #2e2719;
+  --m-wood-ink: #ecd9b4;
+  --m-wood-edge: #c08a52;
+  --m-metal-bg: #232a35;
+  --m-metal-ink: #cbd6e4;
+  --m-metal-edge: #8fa1b8;
+  --m-crystal-bg: #2a2342;
+  --m-crystal-ink: #e2d6ff;
+  --m-crystal-edge: #b48cf0;
+  --m-grass-bg: #1f2a1b;
+  --m-grass-ink: #cfe5b9;
+  --m-grass-edge: #6cc46f;
   --fw-allow-bg: #1d2a1a;
   --fw-allow-line: #5e9e4f;
   --fw-allow-ink: #cfe5b9;
@@ -109,6 +159,8 @@
   --fw-pill: #2b3646;
   --ws-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 4px 12px rgba(0, 0, 0, 0.25);
   --ws-shadow-lift: 0 2px 4px rgba(0, 0, 0, 0.45), 0 10px 24px rgba(0, 0, 0, 0.35);
+  --ws-note-shadow: 0 1px 1px rgba(0, 0, 0, 0.35), 0 6px 12px -4px rgba(0, 0, 0, 0.6);
+  --n-paper: #f3efe4;
   color-scheme: dark;
 }
 
@@ -125,6 +177,8 @@
   line-height: 1.6;
   font-weight: 400;
   overflow-wrap: break-word;
+  /* No automatic hyphenation: it tears words apart in leads, sub lines and cards although there would be room.
+     Exceptions only for narrow places (.ws-prose when narrow) */
   hyphens: manual;
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
@@ -141,6 +195,11 @@
 .ws :where(ul, ol) {
   padding: 0;
   list-style: none;
+}
+.ws :where(img) {
+  max-width: 100%;
+  height: auto;
+  display: block;
 }
 .ws :where(button) {
   font: inherit;
@@ -164,25 +223,28 @@
 .ws b {
   font-weight: 800;
 }
+
 .ws h1 {
   font-size: clamp(32px, 5.6cqi, 52px);
   font-weight: 800;
   line-height: 1.1;
   letter-spacing: -0.015em;
   text-wrap: balance;
+  hyphens: manual;
 }
 .ws h2 {
   font-size: clamp(24px, 3.4cqi, 30px);
   font-weight: 800;
   line-height: 1.2;
   text-wrap: balance;
-  scroll-margin-top: 16px;
+  scroll-margin-top: 16px; /* guide */
 }
 .ws h3 {
   font-size: 20px;
   font-weight: 800;
   line-height: 1.3;
 }
+/* Inline code, as in the articles of larmic.de */
 .ws :where(code, kbd) {
   font-family: var(--ws-mono);
   font-size: 0.88em;
@@ -192,6 +254,7 @@
   padding: 0.05em 0.35em;
   overflow-wrap: anywhere;
 }
+
 .ws .ws-sr {
   position: absolute !important;
   width: 1px;
@@ -231,24 +294,38 @@
   }
 }
 .ws .ws-main {
+  padding-bottom: 56px;
   display: block;
-  padding-bottom: 64px;
-}
-.ws .ws-main:focus {
-  outline: none;
 }
 .ws .ws-sec {
-  padding-top: 64px;
+  padding-top: 48px;
+}
+.ws .ws-sec--tight {
+  padding-top: 28px;
 }
 .ws .ws-sec-head {
-  margin-bottom: 24px;
+  margin-bottom: 22px;
   max-width: 46em;
 }
-.ws .ws-sec-head > p {
+.ws .ws-sec-head p {
   color: var(--ws-muted);
-  margin-top: 10px;
+  margin-top: 6px;
   text-wrap: pretty;
 }
+.ws .ws-split {
+  display: grid;
+  gap: 28px;
+  grid-template-columns: minmax(0, 1fr);
+}
+@container ws (min-width: 860px) {
+  .ws .ws-split {
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+    align-items: start;
+    gap: 48px;
+  }
+}
+
+/* Heading with a felt-tip underline */
 .ws .ws-scribble {
   position: relative;
   display: inline-block;
@@ -265,9 +342,10 @@
   -webkit-mask: var(--ws-scribble) no-repeat 0 0 / 100% 100%;
   mask: var(--ws-scribble) no-repeat 0 0 / 100% 100%;
 }
+
+/* Kicker: small category label with a material square, inside cards only (as on larmic.de) */
 .ws .ws-kicker {
-  display: flex;
-  width: fit-content;
+  display: inline-flex;
   align-items: center;
   gap: 8px;
   font-size: 14px;
@@ -276,6 +354,7 @@
   text-transform: uppercase;
   color: var(--ws-muted);
   margin-bottom: 10px;
+  hyphens: manual;
 }
 .ws .ws-kicker::before {
   content: '';
@@ -296,85 +375,46 @@
   color: var(--ws-muted);
 }
 
-/* Prose: running text inside sections and steps */
-.ws .ws-prose {
-  max-width: var(--ws-measure);
+/* ---------- 5. Materials (set variables only) ---------- */
+/* The guide gives every kind of content one material, the same everywhere (src/data/topics.ts):
+   UniFi metal, the checker wood, the desired state crystal, the tests grass */
+.ws .ws-mat-wood {
+  --mat: var(--m-wood-edge);
+  --mat-bg: var(--m-wood-bg);
+  --mat-ink: var(--m-wood-ink);
+  --mat-note: var(--m-wood-note);
 }
-.ws .ws-prose > * + * {
-  margin-top: 0.9em;
+.ws .ws-mat-metal {
+  --mat: var(--m-metal-edge);
+  --mat-bg: var(--m-metal-bg);
+  --mat-ink: var(--m-metal-ink);
+  --mat-note: var(--m-metal-note);
 }
-.ws .ws-prose :is(ul, ol) {
-  padding-left: 1.3em;
+.ws .ws-mat-crystal {
+  --mat: var(--m-crystal-edge);
+  --mat-bg: var(--m-crystal-bg);
+  --mat-ink: var(--m-crystal-ink);
+  --mat-note: var(--m-crystal-note);
 }
-.ws .ws-prose ul {
-  list-style: disc;
-}
-.ws .ws-prose ol {
-  list-style: decimal;
-}
-.ws .ws-prose li + li {
-  margin-top: 0.35em;
-}
-.ws .ws-prose li::marker {
-  color: var(--ws-marker);
-  font-weight: 800;
-}
-.ws .ws-prose a {
-  font-weight: 700;
-}
-.ws .ws-prose h3 {
-  margin-top: 1.4em;
-}
-@container ws (max-width: 559px) {
-  .ws .ws-prose {
-    hyphens: auto;
-    hyphenate-limit-chars: 10 4 4;
-  }
+.ws .ws-mat-grass {
+  --mat: var(--m-grass-edge);
+  --mat-bg: var(--m-grass-bg);
+  --mat-ink: var(--m-grass-ink);
+  --mat-note: var(--m-grass-note);
 }
 
-/* Tables (reference) */
-.ws .ws-table {
-  max-width: 100%;
-  overflow-x: auto;
-  border: 1px solid var(--ws-line);
-  border-radius: 8px;
-  background: var(--ws-surface);
-  box-shadow: var(--ws-shadow);
-}
-.ws .ws-table table {
-  border-collapse: collapse;
-  width: 100%;
-  font-size: 16px;
-}
-.ws .ws-table :is(th, td) {
-  text-align: left;
-  vertical-align: top;
-  padding: 10px 14px;
-  border-bottom: 1px solid var(--ws-line);
-}
-.ws .ws-table tr:last-child > * {
-  border-bottom: 0;
-}
-.ws .ws-table thead th {
-  background: var(--ws-surface-2);
-  font-size: 14px;
-  font-weight: 800;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--ws-muted);
-}
-
-/* ---------- 5. Header and navigation ---------- */
+/* ---------- 6. Header and navigation ---------- */
 .ws .ws-top {
   background: var(--ws-surface);
   border-bottom: 1px solid var(--ws-line);
+  position: relative;
 }
 .ws .ws-top .ws-wrap {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 4px 24px;
+  gap: 6px 24px;
   padding-block: 10px;
 }
 .ws .ws-brand {
@@ -385,7 +425,7 @@
   color: var(--ws-ink);
   text-decoration: none;
   font-weight: 800;
-  font-size: 22px;
+  font-size: 20px;
   line-height: 1.1;
 }
 .ws .ws-brand:hover {
@@ -397,6 +437,16 @@
   font-weight: 600;
   color: var(--ws-muted);
   letter-spacing: 0.01em;
+}
+.ws .ws-brand .ws-tld {
+  color: var(--ws-muted);
+  font-weight: 700;
+}
+.ws .ws-cube {
+  width: 34px;
+  height: 34px;
+  flex: none;
+  display: block;
 }
 .ws .ws-nav {
   width: 100%;
@@ -417,8 +467,9 @@
   font-weight: 800;
   color: var(--ws-ink);
   text-decoration: none;
-  white-space: nowrap;
   border-radius: var(--ws-radius);
+  white-space: nowrap;
+  hyphens: none;
 }
 .ws .ws-nav a::after {
   content: '';
@@ -433,12 +484,25 @@
 .ws .ws-nav a:hover::after {
   background: var(--ws-line);
 }
+@container ws (max-width: 339px) {
+  .ws .ws-nav a {
+    padding: 0 3px;
+    font-size: 15px;
+  }
+  .ws .ws-nav a::after {
+    left: 3px;
+    right: 3px;
+  }
+}
+.ws .ws-nav a[aria-current] {
+  color: var(--ws-ink);
+}
 .ws .ws-nav a[aria-current]::after {
   background: var(--ws-gold);
   box-shadow: 0 1px 0 var(--ws-gold-edge);
   height: 5px;
 }
-@container ws (min-width: 720px) {
+@container ws (min-width: 600px) {
   .ws .ws-nav {
     width: auto;
   }
@@ -455,7 +519,41 @@
   }
 }
 
-/* ---------- 6. Buttons ---------- */
+/* ---------- 7. Hero ---------- */
+.ws .ws-hero {
+  padding: 28px 0 36px;
+}
+.ws .ws-hero__grid {
+  display: grid;
+  gap: 28px;
+  grid-template-columns: minmax(0, 1fr);
+}
+@container ws (min-width: 860px) {
+  .ws .ws-hero__grid {
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+    align-items: center;
+    gap: 48px;
+  }
+}
+.ws .ws-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 24px;
+}
+/* Line pictogram above the title of a page (as on the workshop and video pages of larmic.de) */
+.ws .ws-hero__icon {
+  width: 56px;
+  height: 56px;
+  color: var(--mat, var(--ws-marker));
+  margin-bottom: 12px;
+  display: block;
+}
+.ws .f-event {
+  fill: var(--n-event);
+}
+
+/* ---------- 8. Buttons ---------- */
 .ws .ws-btn {
   display: inline-flex;
   align-items: center;
@@ -464,12 +562,14 @@
   min-height: 48px;
   padding: 11px 20px;
   border-radius: var(--ws-radius);
-  border: 0;
   font-size: 17px;
   font-weight: 800;
   line-height: 1.2;
   text-decoration: none;
+  text-align: center;
+  border: 0;
   cursor: pointer;
+  hyphens: manual;
 }
 .ws .ws-btn--gold {
   background: var(--ws-gold);
@@ -489,18 +589,25 @@
   color: var(--ws-ink);
   box-shadow: inset 0 0 0 2px var(--ws-marker);
 }
-.ws .ws-btn--small {
+.ws .ws-btn--sm {
   min-height: 44px;
-  padding: 8px 14px;
-  font-size: 15px;
+  padding: 9px 16px;
+  font-size: 16px;
 }
 @media (prefers-reduced-motion: no-preference) {
+  .ws .ws-btn {
+    transition:
+      background-color 0.12s,
+      box-shadow 0.12s,
+      transform 0.08s;
+  }
   .ws .ws-btn--gold:active {
     transform: translateY(2px);
+    box-shadow: inset 0 -1px 0 var(--ws-gold-edge);
   }
 }
 
-/* ---------- 7. Boards, callouts, pills ---------- */
+/* ---------- 9. Board (whiteboard frame with the pen tray below) ---------- */
 .ws .ws-board {
   position: relative;
   background: var(--ws-surface);
@@ -508,7 +615,261 @@
   border-radius: 8px;
   box-shadow: var(--ws-shadow);
   padding: 18px;
+  margin-bottom: 12px;
 }
+.ws .ws-board::after {
+  content: '';
+  position: absolute;
+  left: 14%;
+  right: 14%;
+  bottom: -11px;
+  height: 10px;
+  background: var(--ws-tray);
+  border-radius: 0 0 6px 6px;
+}
+.ws .ws-board figcaption {
+  margin-top: 12px;
+  font-size: 15px;
+  color: var(--ws-muted);
+  line-height: 1.45;
+}
+@container ws (max-width: 519px) {
+  .ws .ws-board {
+    padding: 12px;
+  }
+}
+
+/* ---------- 10. Notes ---------- */
+.ws .ws-note {
+  --r: 0deg;
+  position: relative;
+  display: block;
+  background: var(--nc, var(--n-event));
+  color: var(--ws-note-ink);
+  border-radius: 2px;
+  box-shadow: var(--ws-note-shadow);
+  padding: 14px 14px 18px;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.35;
+  transform: rotate(var(--r));
+  text-decoration: none;
+  max-width: 26em;
+}
+.ws .ws-note .ws-note__kind {
+  display: block;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  margin-bottom: 4px;
+  hyphens: manual;
+}
+.ws .n-hot {
+  --nc: var(--n-hot);
+}
+.ws .r-r3 {
+  --r: 2deg;
+}
+.ws .ws-note--lg {
+  font-size: 20px;
+  padding: 20px 22px 24px;
+}
+
+/* ---------- 14. Card grid ---------- */
+.ws .ws-cards {
+  display: grid;
+  gap: 20px;
+  grid-template-columns: minmax(0, 1fr);
+}
+@container ws (min-width: 640px) {
+  .ws .ws-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container ws (min-width: 640px) and (max-width: 979px) {
+  .ws .ws-cards > :last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+}
+@container ws (min-width: 980px) {
+  .ws .ws-cards {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+.ws .ws-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  background: var(--ws-surface);
+  border: 1px solid var(--ws-line);
+  border-top: 6px solid var(--mat, var(--ws-marker));
+  border-radius: var(--ws-radius);
+  box-shadow: var(--ws-shadow);
+  overflow: hidden;
+}
+/* Tinted variant, like the workshop teasers on the start page of larmic.de */
+.ws .ws-card--tint {
+  background: var(--mat-bg, var(--ws-surface));
+}
+.ws .ws-card__body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 18px 18px 20px;
+  flex: 1;
+}
+.ws .ws-card__body .ws-kicker {
+  margin-bottom: 0;
+}
+.ws .ws-card__body p {
+  font-size: 17px;
+}
+
+/* ---------- 16. Labels: topic, chip ---------- */
+.ws .ws-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.ws .ws-topic {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px 2px 8px;
+  background: var(--ws-surface-2);
+  border-left: 4px solid var(--mat, var(--ws-line));
+  border-radius: 2px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ws-ink);
+}
+.ws .ws-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 14px;
+  background: var(--ws-surface);
+  border: 1px solid var(--ws-line);
+  border-radius: 999px;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--ws-ink);
+}
+.ws .ws-chip::before {
+  content: '';
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  background: var(--mat, var(--m-grass-edge));
+  flex: none;
+}
+/* guide: a zone in the tables, as in the zone matrix */
+.ws .ws-pill {
+  display: inline-block;
+  padding: 1px 9px;
+  border-radius: 999px;
+  background: var(--fw-pill);
+  color: var(--ws-ink);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.6;
+  white-space: nowrap;
+}
+
+/* ---------- 18. Avatar ---------- */
+.ws .ws-avatar {
+  width: 104px;
+  height: 104px;
+  flex: none;
+  display: block;
+}
+@container ws (min-width: 720px) {
+  .ws .ws-avatar {
+    width: 144px;
+    height: 144px;
+  }
+}
+.ws .ws-avatar--sm {
+  width: 44px;
+  height: 44px;
+}
+
+/* ---------- 21. Prose (running text inside sections and steps) ---------- */
+.ws .ws-prose {
+  font-size: 18px;
+  line-height: 1.65;
+  max-width: var(--ws-measure);
+}
+/* Hyphenate only where the line is narrow, and only long words (from 10 characters, at least 4 per part) */
+@container ws (max-width: 559px) {
+  .ws .ws-prose {
+    hyphens: auto;
+    hyphenate-limit-chars: 10 4 4;
+  }
+}
+@container ws (min-width: 720px) {
+  .ws .ws-prose {
+    font-size: 19px;
+  }
+}
+.ws .ws-prose > * + * {
+  margin-top: 1em;
+}
+.ws .ws-prose ul {
+  list-style: disc;
+  padding-left: 1.3em;
+}
+.ws .ws-prose ol {
+  list-style: decimal;
+  padding-left: 1.4em;
+}
+.ws .ws-prose li + li {
+  margin-top: 0.35em;
+}
+.ws .ws-prose li::marker {
+  color: var(--ws-marker);
+  font-weight: 800;
+}
+.ws .ws-prose a {
+  font-weight: 700;
+}
+.ws .ws-prose h3 {
+  margin-top: 1.4em;
+}
+
+/* guide: tables (reference, example networks), like the tables in the articles of larmic.de, on a card */
+.ws .ws-table {
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--ws-line);
+  border-radius: var(--ws-radius);
+  background: var(--ws-surface);
+  box-shadow: var(--ws-shadow);
+}
+.ws .ws-table table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 16px;
+}
+.ws .ws-table :is(th, td) {
+  text-align: left;
+  vertical-align: top;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--ws-line);
+}
+.ws .ws-table tr:last-child > * {
+  border-bottom: 0;
+}
+.ws .ws-table thead th {
+  background: var(--ws-surface-2);
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--ws-muted);
+}
+
+/* guide: callouts. A dashed card like the doors of larmic.de; important and example get a bar like a claim */
 .ws .ws-callout {
   max-width: var(--ws-measure);
   border: 2px dashed var(--ws-line);
@@ -522,8 +883,7 @@
   border-left: 6px solid var(--n-hot);
 }
 .ws .ws-callout--example {
-  border-style: solid;
-  border-width: 1px;
+  border: 1px solid var(--ws-line);
   border-left: 6px solid var(--ws-hl);
 }
 .ws .ws-callout__kind {
@@ -538,19 +898,8 @@
 .ws .ws-callout > * + * {
   margin-top: 0.6em;
 }
-.ws .ws-pill {
-  display: inline-block;
-  padding: 1px 9px;
-  border-radius: 999px;
-  background: var(--fw-pill);
-  color: var(--ws-ink);
-  font-size: 14px;
-  font-weight: 700;
-  line-height: 1.6;
-  white-space: nowrap;
-}
 
-/* ---------- 8. Code ---------- */
+/* ---------- Code (the code blocks of the articles of larmic.de: dark panel in light and dark mode) ---------- */
 .ws .astro-code {
   --astro-code-background: var(--ws-code-bg);
   --astro-code-foreground: var(--ws-code-text);
@@ -566,7 +915,7 @@
 }
 .ws figure.code {
   max-width: 100%;
-  border-radius: 8px;
+  border-radius: var(--ws-radius);
   overflow: hidden;
   box-shadow: var(--ws-shadow);
   background: var(--ws-code-bg);
@@ -626,7 +975,30 @@
   outline-offset: -3px;
 }
 
-/* ---------- 9. Footer ---------- */
+/* ---------- 22. Mail address ---------- */
+.ws .ws-mail {
+  font-weight: 800;
+}
+/* A visible mail address (MailLink) moves to the next line as a whole, never with a hyphen. Only when it does not
+   fit even then (very narrow) may the line end before the "@": .ws-mail-brk gets a zero-width space there.
+   No <wbr>, Chromium breaks there even in nowrap. */
+.ws .ws-mail-addr {
+  white-space: nowrap;
+  hyphens: manual;
+}
+@container ws (max-width: 340px) {
+  .ws .ws-mail-addr {
+    white-space: normal;
+  }
+  .ws .ws-mail-addr > span {
+    white-space: nowrap;
+  }
+  .ws .ws-mail-brk::after {
+    content: '\200B';
+  }
+}
+
+/* ---------- 23. Footer ---------- */
 .ws .ws-foot {
   padding: 28px 0 32px;
   border-top: 1px solid var(--ws-line);
@@ -635,17 +1007,22 @@
 }
 .ws .ws-foot__grid {
   display: grid;
-  gap: 18px;
+  gap: 22px;
   grid-template-columns: minmax(0, 1fr);
   align-items: center;
 }
 @container ws (min-width: 860px) {
   .ws .ws-foot__grid {
-    grid-template-columns: minmax(0, 1.3fr) auto;
+    grid-template-columns: minmax(0, 1.3fr) auto auto;
     gap: 32px;
   }
 }
 .ws .ws-foot__me {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.ws .ws-foot__me p {
   line-height: 1.4;
   color: var(--ws-muted);
   font-size: 15px;
@@ -657,7 +1034,7 @@
 .ws .ws-foot__links {
   display: flex;
   flex-wrap: wrap;
-  gap: 0 18px;
+  gap: 4px 18px;
 }
 .ws .ws-foot__links a,
 .ws .ws-foot__legal a {
@@ -677,28 +1054,71 @@
   font-size: 15px;
   color: var(--ws-muted);
 }
+.ws .ws-exit {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 8px 16px 8px 10px;
+  color: var(--ws-ink);
+  text-decoration: none;
+  font-weight: 800;
+  border: 2px dashed var(--ws-line);
+  border-radius: 10px;
+  background: var(--ws-surface);
+  line-height: 1.2;
+}
+.ws .ws-exit:hover {
+  color: var(--ws-ink);
+  border-color: var(--ws-marker);
+}
+.ws .ws-exit small {
+  display: block;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ws-muted);
+  letter-spacing: 0.04em;
+}
+.ws .ws-exit svg {
+  width: 36px;
+  height: 36px;
+  flex: none;
+}
 
-/* ---------- 10. Print ---------- */
+/* ---------- 24. Simple pages (404) ---------- */
+.ws .ws-404 {
+  display: grid;
+  justify-items: start;
+  gap: 16px;
+}
+
+/* ---------- 25. Print ---------- */
 @media print {
   .ws {
     background: #fff;
     color: #000;
   }
-  .ws .ws-nav,
+  .ws .ws-top .ws-nav,
   .ws .ws-foot,
   .ws .ws-skip,
   .ws [data-js-only] {
     display: none;
   }
+  .ws .ws-note {
+    transform: none;
+    box-shadow: none;
+    border: 1px solid #999;
+  }
 }
 
-/* ---------- 11. Page frame ---------- */
-/* .ws sits on <body>: no white margin and the same surface when overscrolling. html is outside .ws and does not
-   know --ws-board: the values must match it (section 1/2), as must the theme-color in SiteLayout.astro */
+/* ---------- 26. Page frame ---------- */
+/* .ws sits on <body>: no white margin and the same surface when overscrolling */
 html,
 body {
   margin: 0;
 }
+/* html is outside .ws and does not know --ws-board: the values must match it (section 1/2), as must the
+   theme-color in SiteLayout.astro */
 html {
   background: #f7f8f5;
   scroll-behavior: auto;
@@ -720,4 +1140,7 @@ html {
 }
 body.ws {
   min-height: 100vh;
+}
+.ws .ws-main:focus {
+  outline: none;
 }

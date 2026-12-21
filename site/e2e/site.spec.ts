@@ -70,6 +70,33 @@ test('404: own page, not indexed, without errors', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test.describe('header and footer, as on larmic.de', () => {
+  test('the navigation marks the section being read with the gold underline', async ({ page }) => {
+    await page.goto('/');
+    const nav = page.locator('header .ws-nav');
+    await expect(nav.locator('a[aria-current]')).toHaveCount(0);
+    for (const [id, label] of [
+      ['setup', 'Set up'],
+      ['check', 'Check'],
+      ['reference', 'Reference'],
+    ] as const) {
+      await page.locator(`#${id}`).evaluate((el) => el.scrollIntoView({ block: 'start', behavior: 'instant' }));
+      await expect(nav.locator('a[aria-current="location"]')).toHaveText(label);
+    }
+    await page.locator('#status').evaluate((el) => el.scrollIntoView({ block: 'start', behavior: 'instant' }));
+    await expect(nav.locator('a[aria-current]')).toHaveCount(0);
+  });
+
+  test('header and footer lead back to larmic.de', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.locator('header .ws-privat a[href="https://larmic.de/"]')).toHaveText('larmic.de');
+    await expect(page.locator('header .ws-door')).toHaveAttribute('href', 'https://github.com/larmic/fwcheck');
+    await expect(page.locator('footer .ws-exit')).toHaveAttribute('href', 'https://larmic.de/');
+    await expect(page.locator('footer img.ws-avatar')).toBeVisible();
+    await expect(page.locator('footer a.ws-mail')).toHaveAttribute('href', 'mailto:mail@larmic.de');
+  });
+});
+
 test.describe('the journeys', () => {
   test('two journeys with ten steps in order, all closed at first', async ({ page }) => {
     await page.goto('/');

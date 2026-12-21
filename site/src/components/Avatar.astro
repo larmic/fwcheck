@@ -1,0 +1,24 @@
+---
+// Lars as a round photo (src/assets/lars-avatar.webp, the same image as on larmic.de), from larmic.de's Avatar.astro.
+// Always with alt text: html-validate forbids empty alt attributes (wcag/h37).
+import { Image } from 'astro:assets';
+import avatar from '../assets/lars-avatar.webp';
+
+interface Props {
+  size?: 'lg' | 'sm';
+  label?: string;
+}
+const { size = 'lg', label = 'Lars Michaelis' } = Astro.props;
+// Largest display: lg 144 px, with 3× well below the 512 px of the source
+const px = size === 'sm' ? 44 : 144;
+---
+
+<Image
+  class:list={['ws-avatar', size === 'sm' && 'ws-avatar--sm']}
+  src={avatar}
+  alt={label}
+  width={px}
+  height={px}
+  densities={[1, 2, 3]}
+  loading={size === 'sm' ? 'lazy' : 'eager'}
+/>

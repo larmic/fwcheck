@@ -1,24 +1,33 @@
 ---
+// Not found, like the 404 page of larmic.de: a note that fell off the wall, here blocked by the firewall.
 import SiteLayout from '../layouts/SiteLayout.astro';
 ---
 
 <SiteLayout title="Not found" noindex>
-  <section class="ws-sec">
-    <div class="ws-wrap">
-      <p class="ws-kicker">404</p>
-      <h1>This page is blocked by the firewall</h1>
+  <section class="ws-hero ws-sec" aria-labelledby="nf-h">
+    <div class="ws-wrap ws-404">
+      <div class="ws-note n-hot r-r3 ws-note--lg nf-note">
+        <span class="ws-note__kind">404</span>
+        Blocked
+      </div>
+      <h1 id="nf-h">This page is blocked by the firewall</h1>
       <p class="ws-lead">Or it never existed. The guide is all on one page.</p>
-      <p class="actions">
+      <div class="ws-actions">
         <a class="ws-btn ws-btn--gold" href="/">
           Back to the guide
         </a>
-      </p>
+        <a class="ws-btn ws-btn--line" href="/#troubleshooting">
+          Troubleshooting
+        </a>
+      </div>
     </div>
   </section>
 </SiteLayout>
 
 <style>
-  .actions {
-    margin-top: 24px;
+  /* Landed at the bottom of the board: tilted, moved a little */
+  .nf-note {
+    rotate: 8deg;
+    margin: 8px 0 12px 12px;
   }
 </style>

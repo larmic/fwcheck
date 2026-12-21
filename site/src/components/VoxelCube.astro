@@ -1,0 +1,14 @@
+---
+// A voxel cube, rendered at build time with the voxel code of larmic.de: the fwcheck cube (brick wall with flames on
+// top) is the logo in the header, the grass block of larmic.de marks the way back there. Decorative only.
+import { CUBE_VIEWBOX } from '../lib/voxel/cube';
+import { cubeBody, type Cube } from '../lib/voxel/icon';
+
+interface Props {
+  cube?: Cube;
+  class?: string;
+}
+const { cube = 'fire', class: cls } = Astro.props;
+---
+
+<svg class={cls} viewBox={CUBE_VIEWBOX} aria-hidden="true" focusable="false" set:html={cubeBody(cube)} />

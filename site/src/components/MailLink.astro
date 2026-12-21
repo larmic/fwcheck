@@ -1,0 +1,44 @@
+---
+// Mail link, from larmic.de's MailLink.astro: no mailto and no address in one piece in the HTML (against address
+// harvesters). The script sets the link right on load; without JavaScript the link leads to `fallback` (the legal
+// notice of larmic.de, which names the address) and shows it as "mail[at]larmic.de".
+// A visible address never breaks inside a word: it moves to the next line as a whole, only on very narrow screens
+// may the line end before the "@" (.ws-mail-brk, rule in werkstatt.css). No <wbr>: Chromium breaks there even in nowrap.
+import { CONTACT } from '../data/site';
+
+interface Props {
+  address?: string;
+  subject?: string;
+  label?: string;
+  fallback?: string;
+  class?: string;
+}
+const { address = CONTACT.mail, subject, label, fallback = CONTACT.imprint, class: cls } = Astro.props;
+const [user = '', domain = ''] = address.split('@');
+// No white space between the pieces, or there would be a space in the address
+const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+const shown = `<span class="ws-mail-addr"><span>${esc(user)}</span><span class="ws-mail-brk"></span><span data-ws-mail-at>[at]${esc(domain)}</span></span>`;
+---
+
+<a
+  class={cls}
+  href={fallback}
+  hreflang={fallback.startsWith('https://larmic.de/') ? 'de' : undefined}
+  data-ws-mail-user={user}
+  data-ws-mail-domain={domain}
+  data-ws-mail-subject={subject}
+>
+  {label ?? <Fragment set:html={shown} />}
+</a>
+
+<script>
+  // Modules run once the HTML is there
+  for (const a of document.querySelectorAll<HTMLAnchorElement>('a[data-ws-mail-user]')) {
+    const address = `${a.dataset.wsMailUser}@${a.dataset.wsMailDomain}`;
+    const subject = a.dataset.wsMailSubject;
+    a.href = `mailto:${address}${subject ? `?subject=${encodeURIComponent(subject)}` : ''}`;
+    a.removeAttribute('hreflang');
+    const at = a.querySelector('[data-ws-mail-at]');
+    if (at) at.textContent = `@${a.dataset.wsMailDomain}`;
+  }
+</script>

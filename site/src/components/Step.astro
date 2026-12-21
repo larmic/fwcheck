@@ -1,29 +1,33 @@
 ---
 // One step of a journey: a native <details> card, so it opens without JavaScript, by keyboard and for screen readers.
 // Closed it shows the number, the name, one sentence and what goes in and comes out. Open it shows "Before" and
-// "After" side by side (stacked on phones), then the commands and details.
+// "After" side by side (stacked on phones), then the commands and details. The topic gives the card its colour and its
+// category label (src/data/topics.ts), the way cards on larmic.de show their topic.
+import { TOPICS, matClass, type Topic } from '../data/topics';
 interface Props {
   id: string; // anchor, e.g. "step-run"; a link to it opens the step (Journey.astro)
   n: string; // shown in the badge, e.g. "3"
   title: string;
+  topic: Topic;
   summary: string; // one sentence: what the step does
   input: string;
   output: string;
   open?: boolean;
   stack?: boolean; // Before above After at every width, for wide content such as the zone matrix
 }
-const { id, n, title, summary, input, output, open = false, stack = false } = Astro.props;
+const { id, n, title, topic, summary, input, output, open = false, stack = false } = Astro.props;
 const hasBoards = Astro.slots.has('before') || Astro.slots.has('after');
 ---
 
-<li class="step" id={id}>
+<li class:list={['step', matClass(topic)]} id={id}>
   <span class="badge" aria-hidden="true">
     {n}
   </span>
   <details class="card" open={open}>
     <summary>
       <span class="head">
-        <span class="ws-sr">Step {n}: </span>
+        <span class="ws-kicker">{TOPICS[topic].label}</span>
+        <span class="ws-sr">, step {n}: </span>
         <span class="title">{title}</span>
         <span class="sum">{summary}</span>
         <span class="io">
@@ -48,7 +52,7 @@ const hasBoards = Astro.slots.has('before') || Astro.slots.has('after');
       {hasBoards && (
         <div class:list={['ba', { 'is-stack': stack }]}>
           <section class="board" aria-label={`${title}: before`}>
-            <p class="board-kind">Before</p>
+            <p class="ws-kicker board-kind">Before</p>
             <slot name="before" />
           </section>
           <span class="ba-arrow" aria-hidden="true">
@@ -64,7 +68,7 @@ const hasBoards = Astro.slots.has('before') || Astro.slots.has('after');
             </svg>
           </span>
           <section class="board board--after" aria-label={`${title}: after`}>
-            <p class="board-kind">After</p>
+            <p class="ws-kicker board-kind">After</p>
             <slot name="after" />
           </section>
         </div>
@@ -124,15 +128,16 @@ const hasBoards = Astro.slots.has('before') || Astro.slots.has('after');
     font-weight: 800;
     font-size: 18px;
   }
+  /* A card with the bar in the colour of its topic, like the cards of larmic.de (there on top, here on the left,
+     where the guiding line runs) */
   .card {
     background: var(--ws-surface);
     border: 1px solid var(--ws-line);
-    border-left: 6px solid var(--ws-marker);
-    border-radius: 10px;
+    border-left: 6px solid var(--mat, var(--ws-marker));
+    border-radius: var(--ws-radius);
     box-shadow: var(--ws-shadow);
   }
   .card[open] {
-    border-left-color: var(--ws-gold);
     box-shadow: var(--ws-shadow-lift);
   }
   summary {
@@ -143,7 +148,7 @@ const hasBoards = Astro.slots.has('before') || Astro.slots.has('after');
     padding: 14px 16px 14px 18px;
     cursor: pointer;
     list-style: none;
-    border-radius: 9px;
+    border-radius: 5px;
   }
   summary::-webkit-details-marker {
     display: none;
@@ -231,23 +236,29 @@ const hasBoards = Astro.slots.has('before') || Astro.slots.has('after');
     gap: 10px;
     margin-top: 16px;
   }
+  /* Before and After on squared paper, like the picture area of a card on larmic.de (.ws-card__art) */
   .board {
     min-width: 0;
     padding: 14px;
-    border-radius: 8px;
-    background: var(--ws-board);
-    border: 1px solid var(--ws-line);
+    border-radius: var(--ws-radius);
+    background-color: var(--ws-surface);
+    background-image:
+      linear-gradient(var(--ws-grid) 1px, transparent 1px), linear-gradient(90deg, var(--ws-grid) 1px, transparent 1px);
+    background-size: 16px 16px;
+    border: 1px dashed var(--ws-line);
   }
   .board--after {
-    border-color: var(--ws-marker);
+    border: 2px solid var(--mat, var(--ws-marker));
   }
   .board-kind {
-    margin-bottom: 10px !important;
+    margin-bottom: 0;
+  }
+  .board:not(.board--after) .board-kind::before {
+    background: var(--ws-line);
+  }
+  .head .ws-kicker {
+    margin-bottom: 0;
     font-size: 13px;
-    font-weight: 800;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: var(--ws-muted);
   }
   .board > :global(* + *) {
     margin-top: 12px;

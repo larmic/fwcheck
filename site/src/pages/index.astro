@@ -43,6 +43,7 @@ import {
   SCHEDULE,
 } from '../data/setup';
 import { REPO } from '../data/site';
+import { TOPICS, matClass } from '../data/topics';
 import {
   REVIEWED_LINE,
   draftLines,
@@ -73,32 +74,41 @@ const toc = [
 ---
 
 <SiteLayout>
-  <section class="hero" aria-labelledby="top-title">
-    <div class="ws-wrap hero-grid">
+  <section class="ws-hero" aria-labelledby="top-title">
+    <div class="ws-wrap ws-hero__grid">
       <div>
-        <p class="ws-kicker">UniFi zone-based firewall</p>
+        <svg class="ws-hero__icon" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+          <path
+            class="f-event"
+            d="M24 1.5c2 3.2 6 5.6 6 10a6 6 0 0 1-12 0c0-2.3 1.1-3.9 2.4-5.1.3 1.8 1.1 2.9 2.1 3.2-.3-3.1.2-5.6 1.5-8.1Z"
+          ></path>
+          <g fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="5" y="17" width="38" height="27" rx="2"></rect>
+            <path d="M5 26h38M5 35h38M15 17v9M33 17v9M24 26v9M10 35v9M38 35v9M24 35v9"></path>
+          </g>
+        </svg>
         <h1 id="top-title">Test your firewall from inside every VLAN</h1>
         <p class="ws-lead">
           fwcheck reads the zone matrix of your UniFi gateway, turns it into a desired state you review, and then tests
           real connections from a small Linux box that sits in every VLAN. When a rule drifts, a test fails, with the
           line of your file that it breaks.
         </p>
-        <p class="actions">
+        <div class="ws-actions">
           <a class="ws-btn ws-btn--gold" href="#setup">
             Start the guide
           </a>
           <a class="ws-btn ws-btn--line" href={REPO.url}>
             Source on GitHub
           </a>
-        </p>
+        </div>
         <ul class="facts" role="list">
           <li>Only reads from UniFi, with the API key of a view-only user</li>
           <li>One static binary for Linux: arm64, armv7, amd64</li>
           <li>Real TCP connections and DNS queries over IPv4</li>
         </ul>
       </div>
-      <div class="hero-result" role="group" aria-label="What a run reports">
-        <p class="hr-kind">One run of the example</p>
+      <div class="ws-board hero-result" role="group" aria-label="What a run reports">
+        <p class="ws-kicker ws-mat-grass">One run of the example</p>
         <p class="hr-total">{run.tests} tests</p>
         <ul role="list" class="hr-counts">
           <li class="ok">
@@ -126,7 +136,9 @@ const toc = [
       <ul>
         {toc.map((t) => (
           <li>
-            <a href={t.href}>{t.label}</a>
+            <a class="ws-chip" href={t.href}>
+              {t.label}
+            </a>
           </li>
         ))}
       </ul>
@@ -136,32 +148,42 @@ const toc = [
   <section class="ws-sec" id="why" aria-labelledby="why-title">
     <div class="ws-wrap">
       <div class="ws-sec-head">
-        <p class="ws-kicker">Why fwcheck</p>
         <h2 class="ws-scribble" id="why-title">
           A firewall is only as good as its last change
         </h2>
+        <p>Why fwcheck tests from the inside instead of reading the rules.</p>
       </div>
-      <ul class="cards" role="list">
-        <li>
-          <h3>Rules drift quietly</h3>
-          <p>
-            A policy added for a quick test, a network moved to another zone, an update that changes a default. The zone
-            matrix still looks fine at a glance, and nobody notices that the smart TV can now reach the NAS admin page.
-          </p>
+      <ul class="ws-cards" role="list">
+        <li class:list={['ws-card', matClass('unifi')]}>
+          <div class="ws-card__body">
+            <p class="ws-kicker">{TOPICS.unifi.label}</p>
+            <h3>Rules drift quietly</h3>
+            <p>
+              A policy added for a quick test, a network moved to another zone, an update that changes a default. The
+              zone matrix still looks fine at a glance, and nobody notices that the smart TV can now reach the NAS admin
+              page.
+            </p>
+          </div>
         </li>
-        <li>
-          <h3>Reading rules is not testing</h3>
-          <p>
-            fwcheck does not interpret rules. It opens real connections from every VLAN to every other network, the
-            gateway, single devices and the internet, and checks what actually got through the firewall.
-          </p>
+        <li class:list={['ws-card', matClass('test')]}>
+          <div class="ws-card__body">
+            <p class="ws-kicker">{TOPICS.test.label}</p>
+            <h3>Reading rules is not testing</h3>
+            <p>
+              fwcheck does not interpret rules. It opens real connections from every VLAN to every other network, the
+              gateway, single devices and the internet, and checks what actually got through the firewall.
+            </p>
+          </div>
         </li>
-        <li>
-          <h3>What you get</h3>
-          <p>
-            A desired state in plain YAML that you reviewed once, a plan of every test it implies, and a run that
-            reports ok, FAIL or skip per test with the line of your file. The exit code makes it fit any scheduler.
-          </p>
+        <li class:list={['ws-card', matClass('state')]}>
+          <div class="ws-card__body">
+            <p class="ws-kicker">{TOPICS.state.label}</p>
+            <h3>What you get</h3>
+            <p>
+              A desired state in plain YAML that you reviewed once, a plan of every test it implies, and a run that
+              reports ok, FAIL or skip per test with the line of your file. The exit code makes it fit any scheduler.
+            </p>
+          </div>
         </li>
       </ul>
     </div>
@@ -170,7 +192,6 @@ const toc = [
   <section class="ws-sec" id="example" aria-labelledby="example-title">
     <div class="ws-wrap">
       <div class="ws-sec-head">
-        <p class="ws-kicker">The red thread</p>
         <h2 class="ws-scribble" id="example-title">
           One example network, through every step
         </h2>
@@ -225,35 +246,35 @@ const toc = [
   <section class="ws-sec" id="need" aria-labelledby="need-title">
     <div class="ws-wrap">
       <div class="ws-sec-head">
-        <p class="ws-kicker">Before you start</p>
         <h2 class="ws-scribble" id="need-title">
           What you need
         </h2>
+        <p>Before you start: a gateway, a switch port, a read-only user and a small Linux box.</p>
       </div>
       <ul class="need" role="list">
-        <li>
+        <li class:list={['ws-card', 'ws-card--tint', matClass('unifi')]}>
           <h3>A UniFi gateway with the zone-based firewall</h3>
           <p>
             And the Network application with its Integration API. fwcheck uses the API paths of Network 10.1 and is used
             with Network 11.1.
           </p>
         </li>
-        <li>
+        <li class:list={['ws-card', 'ws-card--tint', matClass('unifi')]}>
           <h3>A switch port you can configure</h3>
           <p>One port that carries every VLAN you want to test, for the checker.</p>
         </li>
-        <li>
+        <li class:list={['ws-card', 'ws-card--tint', matClass('unifi')]}>
           <h3>A view-only UniFi user</h3>
           <p>Its API key lets fwcheck read the firewall and nothing else.</p>
         </li>
-        <li>
+        <li class:list={['ws-card', 'ws-card--tint', matClass('checker')]}>
           <h3>The checker: a Linux machine with Ethernet</h3>
           <p>
             A Raspberry Pi is plenty. Wired, not Wi-Fi: the VLANs come in over the cable. You need root on it for the
             setup and for the tests.
           </p>
         </li>
-        <li>
+        <li class:list={['ws-card', 'ws-card--tint', matClass('checker')]}>
           <h3>Optional: a workstation</h3>
           <p>
             export, draft, validate and plan run anywhere that reaches the console, also on macOS when built from
@@ -264,7 +285,7 @@ const toc = [
     </div>
   </section>
 
-  <Journey id="setup" kicker="Journey 1" title="Set up once">
+  <Journey id="setup" title="Set up once">
     <p slot="intro">
       Three steps you do once: prepare UniFi, give the checker one network namespace per VLAN, install fwcheck. Open a
       step to see where you start and what you end up with.
@@ -272,6 +293,7 @@ const toc = [
 
     <Step
       id="step-unifi"
+      topic="unifi"
       n="1"
       title="Prepare UniFi"
       summary="Give the checker a trunk port with every VLAN, a fixed address in every network and a read-only API key."
@@ -356,6 +378,7 @@ const toc = [
 
     <Step
       id="step-checker"
+      topic="checker"
       n="2"
       title="Prepare the checker"
       summary="One network namespace per VLAN, so every test leaves the checker from the right network and crosses the firewall."
@@ -427,6 +450,7 @@ const toc = [
 
     <Step
       id="step-install"
+      topic="checker"
       n="3"
       title="Install fwcheck"
       summary="One static binary: download the release for your checker and verify its checksum."
@@ -502,7 +526,7 @@ const toc = [
     </Step>
   </Journey>
 
-  <Journey id="check" kicker="Journey 2" title="Check your firewall">
+  <Journey id="check" title="Check your firewall">
     <p slot="intro">
       From what UniFi says to what the firewall does. Each step changes the picture of the example network a little: the
       matrix becomes a file, the file becomes tests, the tests become results.
@@ -510,6 +534,7 @@ const toc = [
 
     <Step
       id="step-export"
+      topic="unifi"
       stack
       n="4"
       title="export"
@@ -557,6 +582,7 @@ const toc = [
 
     <Step
       id="step-draft"
+      topic="state"
       stack
       n="5"
       title="draft"
@@ -615,6 +641,7 @@ const toc = [
 
     <Step
       id="step-review"
+      topic="state"
       stack
       n="6"
       title="review"
@@ -692,6 +719,7 @@ const toc = [
 
     <Step
       id="step-validate"
+      topic="state"
       stack
       n="7"
       title="validate"
@@ -746,6 +774,7 @@ const toc = [
 
     <Step
       id="step-plan"
+      topic="state"
       stack
       n="8"
       title="plan"
@@ -792,6 +821,7 @@ const toc = [
 
     <Step
       id="step-run"
+      topic="test"
       stack
       n="9"
       title="run"
@@ -884,6 +914,7 @@ const toc = [
 
     <Step
       id="step-schedule"
+      topic="test"
       n="10"
       title="run regularly"
       summary="Let systemd run the tests every hour and keep every result in the journal."
@@ -952,36 +983,40 @@ const toc = [
   <section class="ws-sec" id="status" aria-labelledby="status-title">
     <div class="ws-wrap">
       <div class="ws-sec-head">
-        <p class="ws-kicker">Status</p>
         <h2 class="ws-scribble" id="status-title">
           What works, what is planned
         </h2>
+        <p>fwcheck is young. This is where it stands.</p>
       </div>
       <div class="status">
-        <div class="ws-board">
-          <h3>Works today</h3>
-          <ul role="list" class="check">
-            <li>
-              <code>export</code>, <code>draft</code>, <code>validate</code>, <code>plan</code> and <code>run</code>
-            </li>
-            <li>Results on the console, exit code 0 or 1 for schedulers</li>
-            <li>TCP tests and DNS over UDP, IPv4</li>
-            <li>Release binaries for Linux arm64, armv7 and amd64</li>
-          </ul>
+        <div class="ws-card ws-mat-grass">
+          <div class="ws-card__body">
+            <h3>Works today</h3>
+            <ul role="list" class="check">
+              <li>
+                <code>export</code>, <code>draft</code>, <code>validate</code>, <code>plan</code> and <code>run</code>
+              </li>
+              <li>Results on the console, exit code 0 or 1 for schedulers</li>
+              <li>TCP tests and DNS over UDP, IPv4</li>
+              <li>Release binaries for Linux arm64, armv7 and amd64</li>
+            </ul>
+          </div>
         </div>
-        <div class="ws-board">
-          <h3>Planned</h3>
-          <ul role="list" class="plan">
-            <li>
-              <code>drift</code>: compare a new export with your file, without the checker
-            </li>
-            <li>Results to Home Assistant over MQTT</li>
-            <li>Devices known only by their MAC address, resolved through UniFi</li>
-          </ul>
-          <p class="ws-muted small">
-            Not part of fwcheck: setting up namespaces and scheduling. Not tested: IPv6 and ICMP. Ideas and bugs:{' '}
-            <a href={REPO.issues}>GitHub issues</a>.
-          </p>
+        <div class="ws-card ws-mat-metal">
+          <div class="ws-card__body">
+            <h3>Planned</h3>
+            <ul role="list" class="plan">
+              <li>
+                <code>drift</code>: compare a new export with your file, without the checker
+              </li>
+              <li>Results to Home Assistant over MQTT</li>
+              <li>Devices known only by their MAC address, resolved through UniFi</li>
+            </ul>
+            <p class="ws-muted small">
+              Not part of fwcheck: setting up namespaces and scheduling. Not tested: IPv6 and ICMP. Ideas and bugs:{' '}
+              <a href={REPO.issues}>GitHub issues</a>.
+            </p>
+          </div>
         </div>
       </div>
     </div>
@@ -989,28 +1024,6 @@ const toc = [
 </SiteLayout>
 
 <style>
-  .hero {
-    padding: 36px 0 8px;
-    background: linear-gradient(to bottom, var(--ws-surface), transparent);
-  }
-  .hero-grid {
-    display: grid;
-    gap: 32px;
-    grid-template-columns: minmax(0, 1fr);
-  }
-  @container ws (min-width: 900px) {
-    .hero-grid {
-      grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
-      align-items: center;
-      gap: 56px;
-    }
-  }
-  .actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 12px;
-    margin-top: 24px;
-  }
   .facts {
     display: grid;
     gap: 6px;
@@ -1032,23 +1045,14 @@ const toc = [
     background: var(--ws-marker);
     transform: translateY(-2px);
   }
+  /* The result of a run on a board with its pen tray, like the board in the hero of larmic.de */
   .hero-result {
-    background: var(--ws-surface);
-    border: 1px solid var(--ws-line);
-    border-top: 6px solid var(--ws-marker);
-    border-radius: 10px;
-    padding: 18px 20px;
-    box-shadow: var(--ws-shadow-lift);
     font-size: 16px;
     display: grid;
     gap: 10px;
   }
-  .hr-kind {
-    font-size: 13px;
-    font-weight: 800;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: var(--ws-muted);
+  .hero-result .ws-kicker {
+    margin-bottom: 0;
   }
   .hr-total {
     font-size: 34px;
@@ -1086,63 +1090,40 @@ const toc = [
     color: var(--ws-muted);
     font-size: 15px;
   }
+  /* The jumps into the page as chips of larmic.de, with a felt-tip square: links, not topics */
   .toc {
-    margin-top: 36px;
+    margin-top: 32px;
   }
   .toc ul {
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
-    padding-block: 14px;
-    border-block: 1px dashed var(--ws-line);
   }
-  .toc a {
-    display: inline-flex;
-    align-items: center;
+  .toc .ws-chip {
+    --mat: var(--ws-marker);
     min-height: 44px;
-    padding: 0 14px;
-    border-radius: 999px;
-    background: var(--ws-surface);
-    border: 1px solid var(--ws-line);
-    color: var(--ws-ink);
-    font-weight: 700;
-    font-size: 15.5px;
+    padding-inline: 12px;
+    font-size: 15px;
     text-decoration: none;
   }
-  .toc a:hover {
+  .toc .ws-chip:hover {
     border-color: var(--ws-marker);
   }
-  .cards,
   .need {
     display: grid;
-    gap: 16px;
+    gap: 20px;
     grid-template-columns: minmax(0, 1fr);
   }
   @container ws (min-width: 860px) {
-    .cards {
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-    }
     .need {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
   }
-  .cards li,
   .need li {
-    background: var(--ws-surface);
-    border: 1px solid var(--ws-line);
-    border-radius: 10px;
-    padding: 18px 20px;
-    box-shadow: var(--ws-shadow);
+    padding: 16px 18px 18px;
   }
-  .cards li {
-    border-top: 6px solid var(--ws-marker);
-  }
-  .need li {
-    border-left: 6px solid var(--fw-allow-line);
-  }
-  .cards p,
   .need p {
-    margin-top: 8px;
+    margin-top: 6px;
     color: var(--ws-muted);
     font-size: 16.5px;
   }
@@ -1224,7 +1205,7 @@ const toc = [
   }
   .status {
     display: grid;
-    gap: 16px;
+    gap: 20px;
     grid-template-columns: minmax(0, 1fr);
   }
   @container ws (min-width: 860px) {
@@ -1235,7 +1216,7 @@ const toc = [
   .status ul {
     display: grid;
     gap: 8px;
-    margin-top: 12px;
+    margin-top: 4px;
   }
   .status li {
     padding-left: 28px;
@@ -1255,6 +1236,6 @@ const toc = [
     color: var(--ws-marker);
   }
   .status p {
-    margin-top: 14px;
+    margin-top: 6px;
   }
 </style>

@@ -1,39 +1,68 @@
 ---
-// Footer of every page: what this is, the project links, and the legal notice and privacy statement of larmic.de
-// (absolute links: the subdomain has no pages of its own for them; both pages are in German).
-import { LEGAL, REPO } from '../data/site';
+// Footer of every page, built like the footer of larmic.de (its SiteFooter.astro): Lars with avatar, the links, the
+// dashed door (here back to larmic.de, with its grass block) and a legal row with contact, legal notice and privacy
+// statement of larmic.de. They cover this subdomain too, are in German and keep their German names, as on larmic.de;
+// the links are absolute because the subdomain has no pages of its own for them.
+import { LEGAL, OWNER, REPO, SOCIALS } from '../data/site';
+import Avatar from './Avatar.astro';
+import MailLink from './MailLink.astro';
+import VoxelCube from './VoxelCube.astro';
 
 const year = new Date().getFullYear();
+const project = [
+  { name: 'Source code', href: REPO.url },
+  { name: 'Issues', href: REPO.issues },
+  { name: 'Releases', href: REPO.releases },
+];
 ---
 
 <footer class="ws-foot">
   <div class="ws-wrap ws-foot__grid">
-    <p class="ws-foot__me">
-      <strong>fwcheck</strong>
-      <br />
-      An open-source side project by Lars Michaelis, <a href={LEGAL.home}>larmic.de</a>
-    </p>
-    <nav aria-label="Project">
-      <ul class="ws-foot__links">
-        <li>
-          <a href={REPO.url}>Source code</a>
-        </li>
-        <li>
-          <a href={REPO.issues}>Issues</a>
-        </li>
-        <li>
-          <a href={REPO.releases}>Releases</a>
-        </li>
-      </ul>
-    </nav>
+    <div class="ws-foot__me">
+      <Avatar size="sm" />
+      <p>
+        <strong>larmic.de</strong>
+        <br />
+        {OWNER.name} · {OWNER.role}
+      </p>
+    </div>
+    <div class="ws-foot__navs">
+      <nav aria-label="Project">
+        <ul class="ws-foot__links">
+          {project.map((l) => (
+            <li>
+              <a href={l.href}>{l.name}</a>
+            </li>
+          ))}
+        </ul>
+      </nav>
+      <nav aria-label="Profiles">
+        <ul class="ws-foot__links">
+          {SOCIALS.map((s) => (
+            <li>
+              <a href={s.href}>{s.name}</a>
+            </li>
+          ))}
+        </ul>
+      </nav>
+    </div>
+    <a class="ws-exit" href={LEGAL.home}>
+      <VoxelCube cube="grass" />
+      <span>
+        <small>Back to the homepage</small>larmic.de <span aria-hidden="true">↗</span>
+      </span>
+    </a>
   </div>
   <div class="ws-wrap">
     <p class="ws-foot__legal">
+      <span>
+        Contact: <MailLink class="ws-mail" />
+      </span>
       <a href={LEGAL.imprint} hreflang="de">
-        Legal notice (Impressum)
+        Impressum
       </a>
       <a href={LEGAL.privacy} hreflang="de">
-        Privacy (Datenschutz)
+        Datenschutz
       </a>
       <span>© {year} larmic.de</span>
     </p>
