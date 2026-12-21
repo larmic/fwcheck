@@ -1,9 +1,10 @@
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -s -w -X main.version=$(VERSION)
 
-# how `make run` gets root; only the variables fwcheck run reads are passed on (never the API key).
-# Set SUDO= when you are root already.
+# how `make run` gets root: go run builds as you and starts the program with $(SUDO). Only the
+# variables fwcheck run reads are passed on (never the API key). Set SUDO= when you are root already.
 SUDO ?= sudo --preserve-env=FWCHECK_NETNS_PREFIX,FWCHECK_INTERNET_HOST,FWCHECK_RUN_TIMEOUT,FWCHECK_RUN_PARALLEL
+RUN_EXEC = $(if $(SUDO),-exec "$(SUDO)")
 
 # minimum total test coverage in percent, enforced by `make coverage` (and CI)
 MIN_COVERAGE ?= 80
@@ -78,10 +79,10 @@ plan-draft: ## Drafts from the newest snapshot and shows the tests that draft re
 	draft=$$(go run -ldflags "$(LDFLAGS)" . draft) && \
 	go run -ldflags "$(LDFLAGS)" . plan "$$draft"
 
-run: go-build-binary ## Builds ./bin/fwcheck and runs every test of ./fwcheck.yaml once as root (Linux, namespaces set up)
-	set -a; if [ -f .env ]; then . ./.env; fi; set +a; $(SUDO) ./bin/fwcheck run
+run: ## Runs every test of ./fwcheck.yaml once as root via sudo (Linux, namespaces set up)
+	set -a; if [ -f .env ]; then . ./.env; fi; set +a; go run $(RUN_EXEC) -ldflags "$(LDFLAGS)" . run
 
-run-draft: go-build-binary ## Drafts from the newest snapshot and runs every test of that draft once as root
+run-draft: ## Drafts from the newest snapshot and runs every test of that draft once as root via sudo
 	@set -a; if [ -f .env ]; then . ./.env; fi; set +a; \
-	draft=$$(./bin/fwcheck draft) && \
-	$(SUDO) ./bin/fwcheck run "$$draft"
+	draft=$$(go run -ldflags "$(LDFLAGS)" . draft) && \
+	go run $(RUN_EXEC) -ldflags "$(LDFLAGS)" . run "$$draft"
