@@ -1,0 +1,36 @@
+---
+// One of the small line drawings (src/data/illustrations.ts), inline so it takes the colours of its card: the ink of
+// the page for the lines and --ill-accent (default: the material colour of the card) for its one accent.
+// Decorative unless it gets a label.
+import { ILLUSTRATIONS, type IllustrationName } from '../data/illustrations';
+interface Props {
+  name: IllustrationName;
+  label?: string;
+  class?: string;
+}
+const { name, label, class: className } = Astro.props;
+---
+
+<svg
+  class:list={['ill', className]}
+  viewBox="0 0 64 64"
+  role={label ? 'img' : undefined}
+  aria-label={label}
+  aria-hidden={label ? undefined : 'true'}
+  focusable="false"
+  set:html={ILLUSTRATIONS[name]}
+/>
+
+<style>
+  .ill {
+    display: block;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    overflow: visible;
+    color: var(--ws-marker);
+    --ill-accent: var(--mat, var(--ws-marker));
+  }
+</style>

@@ -104,15 +104,15 @@ test.describe('the journeys', () => {
     await expect(page.locator('#check .step')).toHaveCount(7);
     await expect(page.locator('.step .title')).toHaveText([
       'Prepare UniFi',
-      'Prepare the checker',
+      'One namespace per VLAN',
       'Install fwcheck',
-      'export',
-      'draft',
-      'review',
-      'validate',
-      'plan',
-      'run',
-      'run regularly',
+      'Read the firewall',
+      'Draft what you want',
+      'Review it, add a why',
+      'Check the file',
+      'See the tests',
+      'Send real packets',
+      'Run it every hour',
     ]);
     await expect(page.locator('.step details.card[open]')).toHaveCount(0);
   });
@@ -130,7 +130,7 @@ test.describe('the journeys', () => {
 
   test('a link to a step opens it', async ({ page }) => {
     await page.goto('/');
-    await page.locator('.hero-result a[href="#step-run"]').click();
+    await page.locator('.hero-board a[href="#step-run"]').click();
     await expect(page.locator('#step-run details.card')).toHaveAttribute('open', '');
     await expect(page.locator('#step-run .zm-cell.run-fail')).toBeVisible();
     await page.goto('/#step-draft');
@@ -164,6 +164,38 @@ test.describe('the journeys', () => {
     await expect(page.locator('#step-run .zm-cell.run-fail')).toHaveCount(1);
     await expect(page.locator('#step-run .zm-cell.run-fail')).toContainText('FAIL');
     await expect(page.locator('#step-run .m-fail').first()).toContainText('expected block, got connected');
+  });
+});
+
+test.describe('the picture at the top', () => {
+  test('shows the wide picture on a desktop: three VLANs, one FAIL, described for screen readers', async ({ page }) => {
+    await page.goto('/');
+    const wide = page.locator('.hero-wide');
+    await expect(wide).toBeVisible();
+    await expect(page.locator('.hero-compact')).toBeHidden();
+    await expect(wide.locator('.tag text')).toHaveText(['VLAN 10', 'VLAN 30', 'VLAN 50']);
+    await expect(wide.locator('.rf')).toHaveText(['FAIL']);
+    await expect(wide.locator('title')).toContainText(
+      'Smart Home (VLAN 30) to Home should be blocked but gets through',
+    );
+  });
+
+  test.describe('on a phone', () => {
+    test.use({ viewport: { width: 390, height: 844 } });
+    test('shows the compact picture, with text of at least 12 px', async ({ page }) => {
+      await page.goto('/');
+      const compact = page.locator('.hero-compact');
+      await expect(compact).toBeVisible();
+      await expect(page.locator('.hero-wide')).toBeHidden();
+      // the font size in the viewBox times the scale at which the picture is drawn
+      const smallest = await compact.evaluate((svg) => {
+        const scale = svg.getBoundingClientRect().width / (svg as SVGSVGElement).viewBox.baseVal.width;
+        return Math.min(
+          ...[...svg.querySelectorAll('text')].map((t) => parseFloat(getComputedStyle(t).fontSize) * scale),
+        );
+      });
+      expect(smallest).toBeGreaterThanOrEqual(11.5);
+    });
   });
 });
 

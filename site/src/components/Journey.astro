@@ -28,6 +28,7 @@ const { id, title } = Astro.props;
     <ol class="flow" role="list" id={`${id}-steps`}>
       <slot />
     </ol>
+    <slot name="outro" />
   </div>
 </section>
 
@@ -37,10 +38,14 @@ const { id, title } = Astro.props;
     justify-content: flex-end;
     margin-bottom: 14px;
   }
+  .flow > :global(*) {
+    min-width: 0;
+  }
   .flow {
     position: relative;
     display: grid;
-    gap: 34px;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
   }
 </style>
 

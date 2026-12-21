@@ -53,7 +53,7 @@
   --ws-code-bar: #2a3142;
   --ws-code-text: #e8ecf2;
   --ws-code-muted: #aab4c3;
-  --ws-code-line: #8b95a8; /* guide: line numbers */
+  --ws-code-line: #a3adbf; /* guide: line numbers, 4.5:1 also on marked lines */
   /* guide: the zone matrix, a light fill and a thin border of the same hue, like the UniFi firewall view */
   --fw-allow-bg: #eaf6e6;
   --fw-allow-line: #8cc77a;

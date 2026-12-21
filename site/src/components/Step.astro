@@ -1,54 +1,71 @@
 ---
-// One step of a journey: a native <details> card, so it opens without JavaScript, by keyboard and for screen readers.
-// Closed it shows the number, the name, one sentence and what goes in and comes out. Open it shows "Before" and
-// "After" side by side (stacked on phones), then the commands and details. The topic gives the card its colour and its
-// category label (src/data/topics.ts), the way cards on larmic.de show their topic.
+// One step of a journey: a native <details>, so it opens without JavaScript, by keyboard and for screen readers.
+// Closed it is one line: a small drawing, the name, the command or one short sentence, and "Details". Open it shows
+// what goes in and comes out, "Before" and "After" side by side (stacked on phones), then the commands and details.
+// The topic gives the step its colour and its category label (src/data/topics.ts), the way cards on larmic.de show
+// their topic.
 import { TOPICS, matClass, type Topic } from '../data/topics';
+import type { IllustrationName } from '../data/illustrations';
+import Illustration from './Illustration.astro';
 interface Props {
   id: string; // anchor, e.g. "step-run"; a link to it opens the step (Journey.astro)
-  n: string; // shown in the badge, e.g. "3"
+  n: string; // the number of the step, for screen readers
   title: string;
   topic: Topic;
-  summary: string; // one sentence: what the step does
+  icon: IllustrationName;
+  command?: string; // the command of the step, shown in the closed line
+  summary: string; // a few words: what the step does
+  lead: string; // one sentence, the first thing in the opened step
   input: string;
   output: string;
   open?: boolean;
   stack?: boolean; // Before above After at every width, for wide content such as the zone matrix
 }
-const { id, n, title, topic, summary, input, output, open = false, stack = false } = Astro.props;
+const { id, n, title, topic, icon, command, summary, lead, input, output, open = false, stack = false } = Astro.props;
 const hasBoards = Astro.slots.has('before') || Astro.slots.has('after');
 ---
 
 <li class:list={['step', matClass(topic)]} id={id}>
-  <span class="badge" aria-hidden="true">
-    {n}
-  </span>
   <details class="card" open={open}>
     <summary>
+      <span class="ic">
+        <Illustration name={icon} />
+      </span>
       <span class="head">
-        <span class="ws-kicker">{TOPICS[topic].label}</span>
-        <span class="ws-sr">, step {n}: </span>
+        <span class="ws-sr">
+          Step {n}, {TOPICS[topic].label}:{' '}
+        </span>
         <span class="title">{title}</span>
-        <span class="sum">{summary}</span>
-        <span class="io">
-          <span class="chip">{input}</span>
-          <svg viewBox="0 0 24 12" aria-hidden="true" focusable="false">
-            <path
-              d="M2 6h18M15 1.5 20.5 6 15 10.5"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2.2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            ></path>
-          </svg>
-          <span class="ws-sr"> becomes </span>
-          <span class="chip chip--out">{output}</span>
+        <span class="sum">
+          <span class="topic" aria-hidden="true">
+            {TOPICS[topic].label}
+          </span>
+          {command && <code>{command}</code>}
+          <span>{summary}</span>
         </span>
       </span>
-      <span class="chev" aria-hidden="true"></span>
+      <span class="go" aria-hidden="true">
+        <span class="go-t">Details</span>
+        <span class="chev"></span>
+      </span>
     </summary>
     <div class="body">
+      <p class="lead">{lead}</p>
+      <p class="io">
+        <span class="chip">{input}</span>
+        <svg viewBox="0 0 24 12" aria-hidden="true" focusable="false">
+          <path
+            d="M2 6h18M15 1.5 20.5 6 15 10.5"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          ></path>
+        </svg>
+        <span class="ws-sr"> becomes </span>
+        <span class="chip chip--out">{output}</span>
+      </p>
       {hasBoards && (
         <div class:list={['ba', { 'is-stack': stack }]}>
           <section class="board" aria-label={`${title}: before`}>
@@ -82,54 +99,9 @@ const hasBoards = Astro.slots.has('before') || Astro.slots.has('after');
 
 <style>
   .step {
-    position: relative;
-    display: grid;
-    grid-template-columns: 44px minmax(0, 1fr);
-    gap: 12px;
-    align-items: start;
     scroll-margin-top: 16px;
   }
-  /* The guiding line from this badge down to the next step; the last step ends at its badge */
-  .step:not(:last-child)::before {
-    content: '';
-    position: absolute;
-    left: 20.5px;
-    top: 54px;
-    bottom: -34px;
-    width: 3px;
-    border-radius: 2px;
-    background: repeating-linear-gradient(to bottom, var(--ws-marker) 0 10px, transparent 10px 16px);
-  }
-  /* The felt-tip arrow down to the next step, at the end of the guiding line */
-  .step:not(:last-child)::after {
-    content: '';
-    position: absolute;
-    left: 13px;
-    bottom: -22px;
-    width: 18px;
-    height: 14px;
-    background: var(--ws-marker);
-    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 14'%3E%3Cpath d='M2 3 9 11 16 3' fill='none' stroke='black' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
-      no-repeat center / contain;
-    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 14'%3E%3Cpath d='M2 3 9 11 16 3' fill='none' stroke='black' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
-      no-repeat center / contain;
-  }
-  .badge {
-    position: relative;
-    z-index: 1;
-    display: grid;
-    place-items: center;
-    width: 44px;
-    height: 44px;
-    margin-top: 10px;
-    border-radius: 50%;
-    background: var(--ws-surface);
-    border: 3px solid var(--ws-marker);
-    font-weight: 800;
-    font-size: 18px;
-  }
-  /* A card with the bar in the colour of its topic, like the cards of larmic.de (there on top, here on the left,
-     where the guiding line runs) */
+  /* A card with the bar in the colour of its topic, like the cards of larmic.de */
   .card {
     background: var(--ws-surface);
     border: 1px solid var(--ws-line);
@@ -137,15 +109,17 @@ const hasBoards = Astro.slots.has('before') || Astro.slots.has('after');
     border-radius: var(--ws-radius);
     box-shadow: var(--ws-shadow);
   }
-  .card[open] {
+  .card[open],
+  .card:hover {
     box-shadow: var(--ws-shadow-lift);
   }
   summary {
-    display: flex;
-    align-items: flex-start;
-    gap: 12px;
+    display: grid;
+    grid-template-columns: 48px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 14px;
     min-height: 44px;
-    padding: 14px 16px 14px 18px;
+    padding: 9px 14px 9px 10px;
     cursor: pointer;
     list-style: none;
     border-radius: 5px;
@@ -159,55 +133,63 @@ const hasBoards = Astro.slots.has('before') || Astro.slots.has('after');
     text-decoration-thickness: 3px;
     text-underline-offset: 4px;
   }
+  .ic {
+    display: grid;
+    place-items: center;
+    width: 48px;
+    height: 48px;
+    border-radius: 6px;
+    background: var(--mat-bg, var(--ws-surface-2));
+  }
+  .ic :global(.ill) {
+    width: 38px;
+    height: 38px;
+  }
   .head {
-    flex: 1;
     min-width: 0;
     display: grid;
-    gap: 4px;
+    gap: 1px;
   }
   .title {
-    font-size: 21px;
+    font-size: 18px;
     font-weight: 800;
-    line-height: 1.25;
+    line-height: 1.3;
   }
   .sum {
-    color: var(--ws-muted);
-    font-size: 16.5px;
-    line-height: 1.45;
-    text-wrap: pretty;
-  }
-  .io {
     display: flex;
     flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 0.45em;
+    color: var(--ws-muted);
+    font-size: 14.5px;
+    font-weight: 600;
+    line-height: 1.45;
+  }
+  .sum code {
+    font-size: 13.5px;
+  }
+  .topic {
+    color: var(--mat-ink, var(--ws-ink));
+    font-weight: 800;
+  }
+  .topic::after {
+    content: ' ·';
+    color: var(--ws-muted);
+  }
+  .go {
+    display: inline-flex;
     align-items: center;
     gap: 6px;
-    margin-top: 4px;
-  }
-  .io svg {
-    width: 22px;
-    height: 12px;
+    font-size: 14px;
+    font-weight: 800;
     color: var(--ws-marker);
-    flex: none;
-  }
-  .chip {
-    display: inline-block;
-    padding: 1px 10px;
-    border-radius: 999px;
-    background: var(--ws-surface-2);
-    border: 1px solid var(--ws-line);
-    font-size: 13.5px;
-    font-weight: 700;
-    line-height: 1.6;
-  }
-  .chip--out {
-    border-color: var(--ws-marker);
+    white-space: nowrap;
   }
   .chev {
     position: relative;
     flex: none;
-    width: 32px;
-    height: 32px;
-    margin-top: 2px;
+    width: 28px;
+    height: 28px;
     border-radius: 50%;
     border: 2px solid var(--ws-line);
     background: var(--ws-surface);
@@ -230,11 +212,42 @@ const hasBoards = Astro.slots.has('before') || Astro.slots.has('after');
     padding: 4px 18px 20px;
     border-top: 1px dashed var(--ws-line);
   }
+  .lead {
+    margin-top: 14px;
+    max-width: var(--ws-measure);
+    font-size: 17px;
+  }
+  .io {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-top: 10px;
+  }
+  .io svg {
+    width: 22px;
+    height: 12px;
+    color: var(--ws-marker);
+    flex: none;
+  }
+  .chip {
+    display: inline-block;
+    padding: 1px 10px;
+    border-radius: 999px;
+    background: var(--ws-surface-2);
+    border: 1px solid var(--ws-line);
+    font-size: 13.5px;
+    font-weight: 700;
+    line-height: 1.6;
+  }
+  .chip--out {
+    border-color: var(--ws-marker);
+  }
   .ba {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 10px;
-    margin-top: 16px;
+    margin-top: 14px;
   }
   /* Before and After on squared paper, like the picture area of a card on larmic.de (.ws-card__art) */
   .board {
@@ -255,10 +268,6 @@ const hasBoards = Astro.slots.has('before') || Astro.slots.has('after');
   }
   .board:not(.board--after) .board-kind::before {
     background: var(--ws-line);
-  }
-  .head .ws-kicker {
-    margin-bottom: 0;
-    font-size: 13px;
   }
   .board > :global(* + *) {
     margin-top: 12px;
@@ -281,28 +290,21 @@ const hasBoards = Astro.slots.has('before') || Astro.slots.has('after');
   }
   /* Phones: every pixel goes to the content */
   @container ws (max-width: 599px) {
-    .step {
-      grid-template-columns: 34px minmax(0, 1fr);
-      gap: 8px;
+    summary {
+      grid-template-columns: 42px minmax(0, 1fr) auto;
+      gap: 10px;
+      padding: 8px 10px 8px 8px;
     }
-    .badge {
+    .ic {
+      width: 42px;
+      height: 42px;
+    }
+    .ic :global(.ill) {
       width: 34px;
       height: 34px;
-      font-size: 16px;
     }
-    .step:not(:last-child)::after {
-      left: 8px;
-    }
-    .step:not(:last-child)::before {
-      left: 15.5px;
-      top: 44px;
-    }
-    summary {
-      padding: 12px 10px 12px 12px;
-      gap: 8px;
-    }
-    .title {
-      font-size: 19px;
+    .go-t {
+      display: none;
     }
     .body {
       padding: 4px 10px 16px;
@@ -328,25 +330,6 @@ const hasBoards = Astro.slots.has('before') || Astro.slots.has('after');
     }
   }
   @container ws (min-width: 720px) {
-    .step {
-      grid-template-columns: 52px minmax(0, 1fr);
-      gap: 16px;
-    }
-    .badge {
-      width: 52px;
-      height: 52px;
-      font-size: 20px;
-    }
-    .step:not(:last-child)::after {
-      left: 17px;
-    }
-    .step:not(:last-child)::before {
-      left: 24.5px;
-      top: 62px;
-    }
-    summary {
-      padding: 16px 20px 16px 22px;
-    }
     .body {
       padding: 4px 22px 24px;
     }

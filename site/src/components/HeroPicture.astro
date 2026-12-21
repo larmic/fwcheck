@@ -1,0 +1,471 @@
+---
+// The picture at the top: the checker sends one test connection per VLAN through the firewall of the UniFi gateway.
+// Each lane carries its VLAN and what the desired state expects; the result column says ok or FAIL. Drawn twice from
+// the same lanes (src/data/hero.ts) with the geometry of src/lib/hero.ts: a wide frame, and a compact one for phones
+// in which the text stays readable. Packets run along the lanes only for those who did not ask to reduce motion; at
+// rest the picture is complete.
+import { ILLUSTRATIONS } from '../data/illustrations';
+import { HERO_DESCRIPTION, HERO_LANES } from '../data/hero';
+import { COMPACT, WIDE, bricks, drawLanes, type Frame, type Target } from '../lib/hero';
+
+const LOOP = 4.5; // seconds per round of the packets
+const TRAVEL = 0.7; // share of a round a packet spends travelling (keyframes pk-go)
+const START = [0, 0.6, 1.2]; // when each packet starts, in seconds
+
+const FLAME =
+  'M0 17.4 C-6.2 16.4 -8.2 12 -6 7.6 C-4.8 5 -2.8 3.8 -2.8 0 C0.8 2.2 2.4 5.4 1.8 8.6 C3.2 7.8 4.2 6.4 4.6 4.8 ' +
+  'C7.4 8 7.8 11.4 6.4 14 C5 16.2 2.8 17.4 0 17.4 Z';
+
+const TARGETS: Record<Target, string> = {
+  guest: 'M-6.5 -7 a6.5 6.5 0 1 0 13 0 a6.5 6.5 0 1 0 -13 0 M-13 15 C-13 3 13 3 13 15',
+  house: 'M-18 2 L0 -14 L18 2 M-13 -2 V16 H13 V-2 M-4 16 V7 H4 V16',
+  globe:
+    'M-15 0 a15 15 0 1 0 30 0 a15 15 0 1 0 -30 0 M-6.5 0 a6.5 15 0 1 0 13 0 a6.5 15 0 1 0 -13 0 M-15 0 H15 M-12 -8 H12 M-12 8 H12',
+};
+
+const view = (f: Frame, id: string) => ({
+  f,
+  id,
+  lanes: drawLanes(f, HERO_LANES).map((l, i) => ({
+    ...l,
+    color: `vl${l.lane.vlan}`,
+    start: START[i] ?? 0,
+    crossAt: (START[i] ?? 0) + l.cross * TRAVEL * LOOP,
+  })),
+  bricks: bricks(f),
+  gx: (f.gateway.x0 + f.gateway.x1) / 2,
+  rx: (f.result.x0 + f.result.x1) / 2,
+});
+const views = [view(WIDE, 'hero-wide'), view(COMPACT, 'hero-compact')];
+---
+
+<div class="hp">
+  {views.map(({ f, id, lanes, bricks: joints, gx, rx }) => (
+    <svg class:list={['hp-svg', id]} viewBox={`0 0 ${f.width} ${f.height}`} role="img" aria-labelledby={`${id}-t`}>
+      <title id={`${id}-t`}>{HERO_DESCRIPTION}</title>
+      {/* the checker */}
+      <svg
+        class="ill ws-mat-wood"
+        x={f.board.x}
+        y={f.board.y}
+        width={f.board.size}
+        height={f.board.size}
+        viewBox="0 0 64 64"
+        set:html={ILLUSTRATIONS.board}
+      />
+      <text class="pl" x={f.label.x} y={f.label.y} text-anchor={f.label.anchor}>
+        Linux machine
+      </text>
+      <text class="pl2" x={f.label.x} y={f.label.y2} text-anchor={f.label.anchor}>
+        e.g. a Raspberry Pi
+      </text>
+      {/* the trunk cable, then one lane per VLAN */}
+      <path class="s cable" d={lanes.map((l) => l.fan.split(' C')[0]).join(' ')} />
+      {lanes.map((l) => (
+        <path class:list={['s', l.color]} d={l.fan} />
+      ))}
+      {/* the gateway with its firewall */}
+      <rect
+        class="s gw"
+        x={f.gateway.x0}
+        y={f.gateway.y0}
+        width={f.gateway.x1 - f.gateway.x0}
+        height={f.gateway.y1 - f.gateway.y0}
+        rx="8"
+      />
+      <svg
+        class="ill ws-mat-metal"
+        x={gx - f.gateway.icon / 2}
+        y={f.gateway.y0 - f.gateway.icon * 0.78}
+        width={f.gateway.icon}
+        height={f.gateway.icon}
+        viewBox="0 0 64 64"
+        set:html={ILLUSTRATIONS.gatewayBody}
+      />
+      <path class="s red flame" transform={`translate(${gx} ${f.gateway.y0 - f.gateway.icon * 0.78 - 3})`} d={FLAME} />
+      <rect class="s surf" x={f.wall.x} y={f.wall.y0} width={f.wall.w} height={f.wall.y1 - f.wall.y0} />
+      <path class="s joints" d={joints} />
+      {lanes
+        .filter((l) => l.verdict === 'FAIL')
+        .map((l) => (
+          <rect
+            class="flash"
+            x={f.wall.x}
+            y={l.y - 9}
+            width={f.wall.w}
+            height="18"
+            rx="2"
+            style={`--at: ${l.crossAt.toFixed(2)}s`}
+          />
+        ))}
+      <text class="t" x={gx} y={f.height - 6} text-anchor="middle">
+        UniFi gateway
+      </text>
+      {/* behind the wall: bounced back, or through to the result */}
+      {lanes.map((l) =>
+        l.bounce ? (
+          <g class:list={['s', l.color]}>
+            <path d={l.head} />
+            <path class="bounce" d={l.bounce} />
+            <path d={l.bounceHead} />
+          </g>
+        ) : (
+          <g class:list={['s', l.verdict === 'FAIL' ? 'red thick' : l.color]}>
+            <path d={l.after} />
+            <path d={l.head} />
+          </g>
+        ),
+      )}
+      {/* the packets: hidden at rest, they run behind tag and chip */}
+      {lanes.map((l) => (
+        <circle
+          class:list={['pk', l.color, l.verdict === 'FAIL' ? 'pk-fail' : '', l.bounce ? 'pk-stop' : '']}
+          r="4.5"
+          style={`offset-path: path('${l.packet}'); --start: ${l.start}s; --at: ${l.crossAt.toFixed(2)}s`}
+        />
+      ))}
+      {/* each lane: its name above the line, VLAN tag and expectation on it */}
+      {lanes.map((l) => (
+        <g>
+          <text class="ln" x={f.column} y={l.y - f.name}>
+            {l.lane.from} → {l.lane.to}
+          </text>
+          <g class:list={['tag', l.color]}>
+            <rect x={f.column} y={l.y - f.tag.h / 2} width={f.tag.w} height={f.tag.h} rx="4" />
+            <text x={f.column + f.tag.w / 2} y={l.y} dy="0.35em" text-anchor="middle">
+              VLAN {l.lane.vlan}
+            </text>
+          </g>
+          <g class="want">
+            <rect
+              x={f.column + f.tag.w + f.tag.gap}
+              y={l.y - f.tag.h / 2 - 0.5}
+              width={f.tag.chipW}
+              height={f.tag.h + 1}
+              rx={(f.tag.h + 1) / 2}
+            />
+            <text x={f.column + f.tag.w + f.tag.gap + f.tag.chipW / 2} y={l.y} dy="0.35em" text-anchor="middle">
+              should {l.lane.expect}
+            </text>
+          </g>
+        </g>
+      ))}
+      {/* the result column */}
+      <rect
+        class="resbox"
+        x={f.result.x0}
+        y={f.result.y0}
+        width={f.result.x1 - f.result.x0}
+        height={f.result.y1 - f.result.y0}
+        rx="8"
+      />
+      <text class="tm" x={rx} y={f.result.y0 - 8} text-anchor="middle">
+        result
+      </text>
+      {lanes.map((l) => {
+        const fail = l.verdict === 'FAIL';
+        const vx = f.targets ? f.result.x0 + 53 : f.result.x0 + 15;
+        const r = f.targets ? 10 : 11;
+        const d = r * 0.42;
+        return (
+          <g>
+            {f.targets && (
+              <path
+                class:list={['s', { red: fail }]}
+                transform={`translate(${f.result.x0 + 22} ${l.y}) scale(0.8)`}
+                d={TARGETS[l.lane.target]}
+              />
+            )}
+            <circle class:list={['s surf', fail ? 'red thick' : 'ok']} cx={vx} cy={l.y} r={r} />
+            <path
+              class:list={['s', fail ? 'red thick' : 'ok']}
+              d={
+                fail
+                  ? `M${vx - d} ${l.y - d} L${vx + d} ${l.y + d} M${vx + d} ${l.y - d} L${vx - d} ${l.y + d}`
+                  : `M${vx - 0.46 * r} ${l.y + 0.05 * r} L${vx - 0.12 * r} ${l.y + 0.38 * r} L${vx + 0.46 * r} ${l.y - 0.34 * r}`
+              }
+            />
+            <text class:list={[fail ? 'rf' : 'rk']} x={vx + r + 4} y={l.y} dy="0.35em">
+              {fail ? 'FAIL' : 'ok'}
+            </text>
+          </g>
+        );
+      })}
+    </svg>
+  ))}
+</div>
+
+<style>
+  .hp {
+    --vl10: #4f6d8c;
+    --vl30: #1b7570;
+    --vl50: #9a5b0c;
+  }
+  @media (prefers-color-scheme: dark) {
+    :global(:root:not([data-theme='light'])) .hp {
+      --vl10: #9cb4cf;
+      --vl30: #5ec9c0;
+      --vl50: #f0a531;
+    }
+  }
+  :global(:root[data-theme='dark']) .hp {
+    --vl10: #9cb4cf;
+    --vl30: #5ec9c0;
+    --vl50: #f0a531;
+  }
+  .hp-svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    overflow: visible;
+  }
+  /* The wide frame from about 520 px on, the compact one below */
+  .hero-compact {
+    display: none;
+  }
+  @container ws (max-width: 559px) {
+    .hero-wide {
+      display: none;
+    }
+    .hero-compact {
+      display: block;
+    }
+  }
+  .s {
+    fill: none;
+    stroke: var(--ws-marker);
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .surf {
+    fill: var(--ws-surface);
+  }
+  .joints {
+    stroke-width: 1.4;
+  }
+  .thick {
+    stroke-width: 2.8;
+  }
+  .red {
+    stroke: var(--ws-marker-red);
+  }
+  .flame {
+    fill: none;
+  }
+  .ok {
+    stroke: var(--m-grass-edge);
+  }
+  .vl10 {
+    stroke: var(--vl10);
+  }
+  .vl30 {
+    stroke: var(--vl30);
+  }
+  .vl50 {
+    stroke: var(--vl50);
+  }
+  .cable {
+    stroke: var(--ws-line);
+    stroke-width: 12;
+  }
+  .gw {
+    fill: var(--m-metal-bg);
+    stroke: var(--m-metal-edge);
+  }
+  .bounce {
+    stroke-width: 2.2;
+    stroke-dasharray: 4 3.5;
+  }
+  .ill {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    overflow: visible;
+    color: var(--ws-marker);
+    --ill-accent: var(--mat);
+  }
+  text {
+    font-family: var(--ws-font);
+    font-weight: 800;
+  }
+  .t,
+  .ln,
+  .pl {
+    fill: var(--ws-ink);
+    font-size: 13px;
+  }
+  .t {
+    font-size: 14px;
+  }
+  .pl2,
+  .tm {
+    fill: var(--ws-muted);
+    font-size: 11.5px;
+    font-weight: 700;
+  }
+  .tm {
+    font-size: 12.5px;
+  }
+  .tag rect {
+    fill: var(--ws-surface);
+    stroke-width: 1.8;
+  }
+  .tag.vl10 rect {
+    stroke: var(--vl10);
+  }
+  .tag.vl30 rect {
+    stroke: var(--vl30);
+  }
+  .tag.vl50 rect {
+    stroke: var(--vl50);
+  }
+  .tag text {
+    font-size: 11px;
+  }
+  .tag.vl10 text {
+    fill: var(--vl10);
+  }
+  .tag.vl30 text {
+    fill: var(--vl30);
+  }
+  .tag.vl50 text {
+    fill: var(--vl50);
+  }
+  .want rect {
+    fill: var(--m-crystal-bg);
+    stroke: var(--m-crystal-edge);
+    stroke-width: 1.5;
+  }
+  .want text {
+    fill: var(--m-crystal-ink);
+    font-size: 12px;
+  }
+  .resbox {
+    fill: var(--ws-surface-2);
+    stroke: var(--ws-line);
+    stroke-width: 1.5;
+    stroke-dasharray: 5 4;
+  }
+  .rk,
+  .rf {
+    font-size: 13px;
+  }
+  .rk {
+    fill: var(--m-grass-edge);
+  }
+  .rf {
+    fill: var(--ws-marker-red);
+  }
+  /* The compact frame for phones: bigger text, so it reads at about 12 px */
+  .hero-compact .t,
+  .hero-compact .ln,
+  .hero-compact .pl {
+    font-size: 15px;
+  }
+  .hero-compact .pl2,
+  .hero-compact .tm,
+  .hero-compact .tag text,
+  .hero-compact .want text {
+    font-size: 14.5px;
+  }
+  .hero-compact .rk,
+  .hero-compact .rf {
+    font-size: 15px;
+  }
+  .flash {
+    fill: var(--ws-marker-red);
+    opacity: 0;
+  }
+  .pk {
+    opacity: 0;
+    offset-rotate: 0deg;
+    offset-distance: 0%;
+    stroke: none;
+  }
+  .pk.vl10 {
+    fill: var(--vl10);
+  }
+  .pk.vl30 {
+    fill: var(--vl30);
+  }
+  .pk.vl50 {
+    fill: var(--vl50);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .pk {
+      animation: pk-go 4.5s linear infinite;
+      animation-delay: var(--start);
+    }
+    .pk-stop {
+      animation-name: pk-stop;
+      animation-timing-function: ease-in-out;
+    }
+    /* the failed packet turns red where it breaks through the wall, and the brick flashes */
+    .pk-fail {
+      animation:
+        pk-go 4.5s linear infinite,
+        pk-red 4.5s steps(1, end) infinite;
+      animation-delay: var(--start), var(--at);
+    }
+    .flash {
+      animation: flash 4.5s ease-out infinite;
+      animation-delay: var(--at);
+    }
+  }
+  @keyframes pk-go {
+    0% {
+      offset-distance: 0%;
+      opacity: 0;
+    }
+    5% {
+      opacity: 1;
+    }
+    70% {
+      offset-distance: 100%;
+      opacity: 1;
+    }
+    78%,
+    100% {
+      offset-distance: 100%;
+      opacity: 0;
+    }
+  }
+  @keyframes pk-stop {
+    0% {
+      offset-distance: 0%;
+      opacity: 0;
+    }
+    5% {
+      opacity: 1;
+    }
+    72% {
+      offset-distance: 100%;
+      opacity: 1;
+    }
+    80%,
+    100% {
+      offset-distance: 100%;
+      opacity: 0;
+    }
+  }
+  @keyframes pk-red {
+    0% {
+      fill: var(--ws-marker-red);
+    }
+    25% {
+      fill: var(--vl30);
+    }
+  }
+  @keyframes flash {
+    0% {
+      opacity: 0.6;
+    }
+    15%,
+    100% {
+      opacity: 0;
+    }
+  }
+</style>
