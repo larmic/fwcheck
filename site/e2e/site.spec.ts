@@ -173,8 +173,9 @@ test.describe('the picture at the top', () => {
     const wide = page.locator('.hero-wide');
     await expect(wide).toBeVisible();
     await expect(page.locator('.hero-compact')).toBeHidden();
-    await expect(wide.locator('.tag text')).toHaveText(['VLAN 10', 'VLAN 30', 'VLAN 50']);
+    await expect(wide.locator('.tag text')).toHaveText(['VLAN 10', 'VLAN 30', 'VLAN 31']);
     await expect(wide.locator('.rf')).toHaveText(['FAIL']);
+    await expect(wide.locator('.tn')).toHaveText(['Guest', 'Home', 'NAS']);
     await expect(wide.locator('title')).toContainText(
       'Smart Home (VLAN 30) to Home should be blocked but gets through',
     );

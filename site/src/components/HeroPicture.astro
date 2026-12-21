@@ -19,9 +19,10 @@ const FLAME =
 const TARGETS: Record<Target, string> = {
   guest: 'M-6.5 -7 a6.5 6.5 0 1 0 13 0 a6.5 6.5 0 1 0 -13 0 M-13 15 C-13 3 13 3 13 15',
   house: 'M-18 2 L0 -14 L18 2 M-13 -2 V16 H13 V-2 M-4 16 V7 H4 V16',
-  globe:
-    'M-15 0 a15 15 0 1 0 30 0 a15 15 0 1 0 -30 0 M-6.5 0 a6.5 15 0 1 0 13 0 a6.5 15 0 1 0 -13 0 M-15 0 H15 M-12 -8 H12 M-12 8 H12',
+  // a small storage box with two drive bays and a status light
+  nas: 'M-12 -15 H12 Q14 -15 14 -13 V13 Q14 15 12 15 H-12 Q-14 15 -14 13 V-13 Q-14 -15 -12 -15 Z M-9 -9 H9 V-3 H-9 Z M-9 1 H9 V7 H-9 Z M-7 11 H-3 M6 11 H7',
 };
+const TARGET_LABEL: Record<Target, string> = { guest: 'Guest', house: 'Home', nas: 'NAS' };
 
 const view = (f: Frame, id: string) => ({
   f,
@@ -172,9 +173,14 @@ const views = [view(WIDE, 'hero-wide'), view(COMPACT, 'hero-compact')];
             {f.targets && (
               <path
                 class:list={['s', { red: fail }]}
-                transform={`translate(${f.result.x0 + 22} ${l.y}) scale(0.8)`}
+                transform={`translate(${f.result.x0 + 22} ${l.y - 6}) scale(0.72)`}
                 d={TARGETS[l.lane.target]}
               />
+            )}
+            {f.targets && (
+              <text class:list={['tn', { r: fail }]} x={f.result.x0 + 22} y={l.y + 20} text-anchor="middle">
+                {TARGET_LABEL[l.lane.target]}
+              </text>
             )}
             <circle class:list={['s surf', fail ? 'red thick' : 'ok']} cx={vx} cy={l.y} r={r} />
             <path
@@ -199,19 +205,19 @@ const views = [view(WIDE, 'hero-wide'), view(COMPACT, 'hero-compact')];
   .hp {
     --vl10: #4f6d8c;
     --vl30: #1b7570;
-    --vl50: #9a5b0c;
+    --vl31: #9a5b0c;
   }
   @media (prefers-color-scheme: dark) {
     :global(:root:not([data-theme='light'])) .hp {
       --vl10: #9cb4cf;
       --vl30: #5ec9c0;
-      --vl50: #f0a531;
+      --vl31: #f0a531;
     }
   }
   :global(:root[data-theme='dark']) .hp {
     --vl10: #9cb4cf;
     --vl30: #5ec9c0;
-    --vl50: #f0a531;
+    --vl31: #f0a531;
   }
   .hp-svg {
     display: block;
@@ -262,8 +268,8 @@ const views = [view(WIDE, 'hero-wide'), view(COMPACT, 'hero-compact')];
   .vl30 {
     stroke: var(--vl30);
   }
-  .vl50 {
-    stroke: var(--vl50);
+  .vl31 {
+    stroke: var(--vl31);
   }
   .cable {
     stroke: var(--ws-line);
@@ -300,6 +306,13 @@ const views = [view(WIDE, 'hero-wide'), view(COMPACT, 'hero-compact')];
   .t {
     font-size: 14px;
   }
+  .tn {
+    fill: var(--ws-ink);
+    font-size: 11px;
+  }
+  .tn.r {
+    fill: var(--ws-marker-red);
+  }
   .pl2,
   .tm {
     fill: var(--ws-muted);
@@ -319,8 +332,8 @@ const views = [view(WIDE, 'hero-wide'), view(COMPACT, 'hero-compact')];
   .tag.vl30 rect {
     stroke: var(--vl30);
   }
-  .tag.vl50 rect {
-    stroke: var(--vl50);
+  .tag.vl31 rect {
+    stroke: var(--vl31);
   }
   .tag text {
     font-size: 11px;
@@ -331,8 +344,8 @@ const views = [view(WIDE, 'hero-wide'), view(COMPACT, 'hero-compact')];
   .tag.vl30 text {
     fill: var(--vl30);
   }
-  .tag.vl50 text {
-    fill: var(--vl50);
+  .tag.vl31 text {
+    fill: var(--vl31);
   }
   .want rect {
     fill: var(--m-crystal-bg);
@@ -391,8 +404,8 @@ const views = [view(WIDE, 'hero-wide'), view(COMPACT, 'hero-compact')];
   .pk.vl30 {
     fill: var(--vl30);
   }
-  .pk.vl50 {
-    fill: var(--vl50);
+  .pk.vl31 {
+    fill: var(--vl31);
   }
   @media (prefers-reduced-motion: no-preference) {
     .pk {

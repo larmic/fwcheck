@@ -6,7 +6,7 @@
 /** What the desired state says about a connection, and what the firewall did with it */
 export type Expect = 'block' | 'allow';
 export type Got = 'stopped' | 'through';
-export type Target = 'guest' | 'house' | 'globe';
+export type Target = 'guest' | 'house' | 'nas';
 
 export interface Lane {
   from: string;
@@ -133,15 +133,23 @@ export function drawLanes(f: Frame, lanes: readonly Lane[]): LaneDrawing[] {
     const toWall = bezierLength([tx, sy], [tx + 12, sy], [cx - 12, y], [cx, y]) + (tx - j.x) + (wx - cx);
     const base = { lane, y, verdict: verdict(lane), fan: `${start} L${wx - 4} ${y}` };
     if (lane.got === 'stopped') {
-      const arc = `C${wx - 10} ${y - 32} ${wx - 40} ${y - 36} ${wx - 50} ${y - 24}`;
-      const arcLength = bezierLength([wx - 6, y - 5], [wx - 10, y - 32], [wx - 40, y - 36], [wx - 50, y - 24]);
+      // the arc back starts above the tag and the chip, so it never touches them
+      const lift = f.tag.h / 2 + 2;
+      const arc = `C${wx - 10} ${y - lift - 16} ${wx - 40} ${y - lift - 20} ${wx - 52} ${y - lift - 8}`;
+      const arcLength = bezierLength(
+        [wx - 6, y - lift],
+        [wx - 10, y - lift - 16],
+        [wx - 40, y - lift - 20],
+        [wx - 52, y - lift - 8],
+      );
+      const ty = y - lift - 8; // where the arc ends, its arrow head pointing down-left
       return {
         ...base,
         head: head(wx - 5, y),
-        bounce: `M${wx - 6} ${y - 6} ${arc}`,
-        bounceHead: `M${wx - 57} ${y - 29} L${wx - 50} ${y - 23} L${wx - 43} ${y - 27}`,
-        packet: `${start} L${wx - 6} ${y} L${wx - 6} ${y - 5} ${arc}`,
-        cross: toWall / (toWall + 5 + arcLength),
+        bounce: `M${wx - 6} ${y - lift} ${arc}`,
+        bounceHead: `M${wx - 59} ${ty - 5} L${wx - 52} ${ty + 1} L${wx - 45} ${ty - 3}`,
+        packet: `${start} L${wx - 6} ${y} L${wx - 6} ${y - lift} ${arc}`,
+        cross: toWall / (toWall + lift + arcLength),
       };
     }
     const end = f.result.x0 - 6;

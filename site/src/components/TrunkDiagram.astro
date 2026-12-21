@@ -93,6 +93,16 @@ const networks = desired.networks.toSorted((a, b) => a.vlan - b.vlan);
     font-size: 13px;
     color: var(--ws-muted);
   }
+  /* narrow: "native, untagged" goes below the name, so a long name such as Management never breaks */
+  @container ws (max-width: 519px) {
+    li {
+      grid-template-columns: 4.6em minmax(0, 1fr);
+      row-gap: 0;
+    }
+    .tag {
+      grid-column: 2;
+    }
+  }
   .cable {
     display: flex;
     justify-content: center;

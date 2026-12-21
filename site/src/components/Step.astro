@@ -306,6 +306,10 @@ const hasBoards = Astro.slots.has('before') || Astro.slots.has('after');
     .go-t {
       display: none;
     }
+    /* the colour bar names the topic; on a phone the line keeps only the command and the short text */
+    .topic {
+      display: none;
+    }
     .body {
       padding: 4px 10px 16px;
     }
@@ -315,6 +319,10 @@ const hasBoards = Astro.slots.has('before') || Astro.slots.has('after');
     /* the zone matrix uses the full width of the card: it bleeds over the padding of the body and the board */
     .board > :global(.zm) {
       margin-inline: -17px;
+    }
+    /* but its legend stays inside the card */
+    .board > :global(.zm) :global(.zm-legend) {
+      padding-inline: 17px;
     }
   }
   @container ws (min-width: 960px) {
