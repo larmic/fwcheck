@@ -1,0 +1,270 @@
+---
+// The drawer of the guide: one native <dialog> at the side (a full-width sheet on phones) that shows the details of a
+// step. It borrows the body of the step (Step.astro) while it is open and gives it back when it closes, so every step
+// keeps its content in the page and works without JavaScript as a <details>. Previous and next walk through all
+// steps in page order; Escape, the close button or a click on the backdrop close it, and focus returns to the step.
+// A link to a step (#step-run) or to something inside one (#draft-L44) opens the drawer there.
+---
+
+<dialog class="drawer" id="drawer" aria-labelledby="drawer-title">
+  <div class="head">
+    <span class="ic" id="drawer-ic"></span>
+    <div>
+      <p class="ws-kicker" id="drawer-kicker"></p>
+      <h2 id="drawer-title">Step</h2>
+    </div>
+    <button class="x" type="button" id="drawer-close">
+      <span class="ws-sr">Close</span>
+      <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+        <path
+          d="M3 3l10 10M13 3 3 13"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.2"
+          stroke-linecap="round"
+        ></path>
+      </svg>
+    </button>
+  </div>
+  <div class="body" id="drawer-body" tabindex="0"></div>
+  <div class="foot">
+    <button class="ws-btn ws-btn--line ws-btn--sm" type="button" id="drawer-prev">
+      Previous
+    </button>
+    <button class="ws-btn ws-btn--line ws-btn--sm" type="button" id="drawer-next">
+      Next
+    </button>
+  </div>
+</dialog>
+
+<style>
+  .drawer {
+    position: fixed;
+    inset: 0 0 0 auto;
+    margin: 0;
+    width: min(760px, 100vw);
+    max-width: 100vw;
+    height: 100dvh;
+    max-height: 100dvh;
+    padding: 0;
+    border: 0;
+    border-left: 1px solid var(--ws-line);
+    background: var(--ws-board);
+    color: var(--ws-ink);
+    box-shadow: -12px 0 40px rgba(0, 0, 0, 0.18);
+    overflow: hidden;
+  }
+  .drawer[open] {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .drawer::backdrop {
+    background: rgba(20, 26, 36, 0.45);
+  }
+  .head {
+    display: grid;
+    grid-template-columns: 52px minmax(0, 1fr) auto;
+    gap: 14px;
+    align-items: center;
+    padding: 14px 18px 12px;
+    background: var(--ws-surface);
+    border-bottom: 1px solid var(--ws-line);
+    border-top: 6px solid var(--mat, var(--ws-marker));
+  }
+  .ic {
+    display: grid;
+    place-items: center;
+    width: 52px;
+    height: 52px;
+    border-radius: 6px;
+    background: var(--mat-bg, var(--ws-surface-2));
+  }
+  .ic :global(.ill) {
+    width: 40px;
+    height: 40px;
+  }
+  .head .ws-kicker {
+    margin-bottom: 0;
+  }
+  h2 {
+    font-size: 22px;
+    line-height: 1.25;
+  }
+  .x {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border: 2px dashed var(--ws-line);
+    border-radius: 10px;
+    background: var(--ws-surface);
+    color: var(--ws-ink);
+    cursor: pointer;
+  }
+  .x:hover {
+    border-color: var(--ws-marker);
+  }
+  .x svg {
+    width: 18px;
+    height: 18px;
+  }
+  /* The body is the size container of what it shows, so Before and After lay out for the drawer, not the window */
+  .body {
+    container: ws / inline-size;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    background-image:
+      linear-gradient(var(--ws-grid) 1px, transparent 1px), linear-gradient(90deg, var(--ws-grid) 1px, transparent 1px);
+    background-size: 24px 24px;
+  }
+  .body:focus {
+    outline: none;
+  }
+  .body:focus-visible {
+    outline: 3px solid var(--ws-gold);
+    outline-offset: -3px;
+  }
+  .body > :global([data-step-body]) {
+    border-top: 0;
+  }
+  .foot {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 18px;
+    background: var(--ws-surface);
+    border-top: 1px solid var(--ws-line);
+  }
+  .foot button {
+    box-shadow: none;
+    border: 2px dashed var(--ws-line);
+    max-width: 48%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    display: inline-block;
+  }
+  .foot button:hover {
+    border-color: var(--ws-marker);
+  }
+  .foot button:disabled {
+    visibility: hidden;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .drawer[open] {
+      animation: slide 0.22s ease-out;
+    }
+    .drawer[open]::backdrop {
+      animation: fade 0.22s ease-out;
+    }
+  }
+  @keyframes slide {
+    from {
+      transform: translateX(40px);
+      opacity: 0;
+    }
+    to {
+      transform: none;
+      opacity: 1;
+    }
+  }
+  @keyframes fade {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+</style>
+
+<script>
+  const dialog = document.getElementById('drawer') as HTMLDialogElement;
+  const body = document.getElementById('drawer-body')!;
+  const prev = document.getElementById('drawer-prev') as HTMLButtonElement;
+  const next = document.getElementById('drawer-next') as HTMLButtonElement;
+  const steps = [...document.querySelectorAll<HTMLLIElement>('li.step')];
+  const MATS = ['ws-mat-wood', 'ws-mat-metal', 'ws-mat-crystal', 'ws-mat-grass'];
+  let current = -1;
+
+  /** Give the borrowed body back to its step */
+  function giveBack() {
+    const step = steps[current];
+    const borrowed = body.firstElementChild;
+    if (step && borrowed) step.querySelector('details')?.append(borrowed);
+  }
+
+  function show(i: number) {
+    const step = steps[i];
+    if (!step) return;
+    giveBack();
+    current = i;
+    const details = step.querySelector('details');
+    if (details) details.open = false;
+    const own = step.querySelector('[data-step-body]');
+    if (own) body.replaceChildren(own);
+    dialog.classList.remove(...MATS);
+    dialog.classList.add(...MATS.filter((m) => step.classList.contains(m)));
+    document.getElementById('drawer-ic')!.replaceChildren(step.querySelector('.ic svg')!.cloneNode(true));
+    document.getElementById('drawer-kicker')!.textContent = step.dataset.kicker ?? '';
+    document.getElementById('drawer-title')!.textContent = step.dataset.title ?? '';
+    const p = steps[i - 1];
+    const n = steps[i + 1];
+    prev.disabled = !p;
+    next.disabled = !n;
+    prev.textContent = `← ${p?.dataset.title ?? 'Previous'}`;
+    next.textContent = `${n?.dataset.title ?? 'Next'} →`;
+    body.scrollTop = 0;
+    history.replaceState(null, '', `#${step.id}`);
+  }
+
+  function open(i: number) {
+    show(i);
+    if (!dialog.open) dialog.showModal();
+    body.focus({ preventScroll: true });
+  }
+
+  steps.forEach((step, i) =>
+    step.querySelector('summary')?.addEventListener('click', (e) => {
+      e.preventDefault();
+      open(i);
+    }),
+  );
+  prev.addEventListener('click', () => open(current - 1));
+  next.addEventListener('click', () => open(current + 1));
+  document.getElementById('drawer-close')!.addEventListener('click', () => dialog.close());
+  dialog.addEventListener('click', (e) => {
+    if (e.target === dialog) dialog.close();
+  });
+  dialog.addEventListener('close', () => {
+    const step = steps[current];
+    giveBack();
+    current = -1;
+    history.replaceState(null, '', location.pathname + location.search);
+    step?.querySelector('summary')?.focus();
+  });
+
+  /** A link to a step, or to something inside one, opens the drawer there */
+  function openTarget() {
+    const id = decodeURIComponent(location.hash.slice(1));
+    const target = id ? document.getElementById(id) : null;
+    if (!target) return;
+    const step = target.closest<HTMLLIElement>('li.step') ?? (body.contains(target) ? steps[current] : undefined);
+    if (!step) return;
+    const i = steps.indexOf(step);
+    if (i !== current || !dialog.open) open(i);
+    if (target !== step) {
+      for (
+        let d = target.closest('details:not([open])');
+        d;
+        d = d.parentElement?.closest('details:not([open])') ?? null
+      )
+        (d as HTMLDetailsElement).open = true;
+      target.scrollIntoView({ block: 'center' });
+    }
+  }
+  if (location.hash) openTarget();
+  addEventListener('hashchange', openTarget);
+  addEventListener('beforeprint', () => dialog.close());
+</script>

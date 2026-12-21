@@ -1,0 +1,21 @@
+---
+// The reference: every environment variable, every command and exit code, and where fwcheck stands. Linked from the
+// main navigation and from "Everything else" at the end of the guide.
+import SiteLayout from '../layouts/SiteLayout.astro';
+import Reference from '../components/Reference.astro';
+import Status from '../components/Status.astro';
+---
+
+<SiteLayout
+  title="Reference"
+  description="Every FWCHECK_* variable, every fwcheck command and its exit codes, and what is planned."
+>
+  <section class="ws-hero" aria-labelledby="ref-title">
+    <div class="ws-wrap">
+      <h1 id="ref-title">Reference</h1>
+      <p class="ws-lead">Configuration, commands and exit codes of fwcheck, and what works today.</p>
+    </div>
+  </section>
+  <Reference />
+  <Status />
+</SiteLayout>

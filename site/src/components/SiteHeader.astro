@@ -2,18 +2,21 @@
 // Header of every page, built like the header of larmic.de (its SiteHeader.astro): the quiet line above it that says
 // whose site this belongs to, the brand with its voxel cube, the navigation and the dashed door (here to GitHub).
 // The note line is plain text apart from the link back to larmic.de: no gold, no accent colour.
-// The guide is one page, so the navigation jumps to sections. Like on larmic.de the current item gets the gold
-// underline: a small script marks the link of the section being read with aria-current="location". Without
-// JavaScript no item is marked, as on a page of larmic.de that is in no section.
+// The navigation jumps to the sections of the guide, and Reference is a page of its own. Like on larmic.de the current
+// item gets the gold underline: the Reference page marks its link with aria-current="page", and on the guide a small
+// script marks the sections being read with aria-current="location" (Set up and Check sit side by side, so both can
+// be). Without JavaScript no section is marked, as on a page of larmic.de that is in no section.
 // The door, as on larmic.de: a normal link in the same tab, no target/rel/aria-label, ↗ aria-hidden, domain sr-only.
 import { LEGAL, REPO, SIDE_NOTE } from '../data/site';
 import VoxelCube from './VoxelCube.astro';
 
 const items = [
+  { label: 'How it works', href: '/#how' },
   { label: 'Set up', href: '/#setup' },
   { label: 'Check', href: '/#check' },
-  { label: 'Reference', href: '/#reference' },
+  { label: 'Reference', href: '/reference/' },
 ];
+const here = Astro.url.pathname;
 ---
 
 <header class="ws-top">
@@ -52,7 +55,11 @@ const items = [
       <ul>
         {items.map((item) => (
           <li>
-            <a href={item.href} data-spy={item.href.slice(2)}>
+            <a
+              href={item.href}
+              data-spy={item.href.startsWith('/#') ? item.href.slice(2) : undefined}
+              aria-current={item.href === here ? 'page' : undefined}
+            >
               {item.label}
             </a>
           </li>
@@ -206,12 +213,9 @@ const items = [
   function mark() {
     queued = false;
     const line = innerHeight / 3;
-    const current = targets.findIndex((t) => {
-      const r = t?.getBoundingClientRect();
-      return !!r && r.top <= line && r.bottom > line;
-    });
     links.forEach((a, i) => {
-      if (i === current) a.setAttribute('aria-current', 'location');
+      const r = targets[i]?.getBoundingClientRect();
+      if (r && r.top <= line && r.bottom > line) a.setAttribute('aria-current', 'location');
       else a.removeAttribute('aria-current');
     });
   }

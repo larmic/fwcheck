@@ -12,10 +12,9 @@ import NamespaceDiagram from '../components/NamespaceDiagram.astro';
 import PolicyTable from '../components/PolicyTable.astro';
 import Snippet from '../components/Snippet.astro';
 import Step from '../components/Step.astro';
+import StepDrawer from '../components/StepDrawer.astro';
 import TrunkDiagram from '../components/TrunkDiagram.astro';
 import ZoneMatrix from '../components/ZoneMatrix.astro';
-import Reference from '../components/Reference.astro';
-import Troubleshooting from '../components/Troubleshooting.astro';
 import {
   CHECKER_HOST,
   NATIVE_NETWORK,
@@ -124,26 +123,6 @@ const sources = desired.networks.length;
           <p>Every rule comes back ok or FAIL, with the line of your file it breaks.</p>
         </li>
       </ol>
-      <details class="out why">
-        <summary>Why test, instead of reading the rules?</summary>
-        <div class="ws-prose">
-          <p>
-            <strong>Rules drift quietly.</strong> A policy added for a quick test, a network moved to another zone, an
-            update that changes a default. The zone matrix still looks fine at a glance, and nobody notices that the
-            smart TV can now reach the NAS admin page.
-          </p>
-          <p>
-            <strong>Reading rules is not testing.</strong> fwcheck does not interpret rules. It opens real connections
-            from every VLAN to every other network, the gateway, single devices and the internet, and checks what
-            actually got through the firewall.
-          </p>
-          <p>
-            <strong>What you get:</strong> a desired state in plain YAML that you reviewed once, a plan of every test it
-            implies, and a run that reports ok, FAIL or skip per test with the line of your file. The exit code makes it
-            fit any scheduler.
-          </p>
-        </div>
-      </details>
     </div>
   </section>
 
@@ -176,846 +155,845 @@ const sources = desired.networks.length;
           <span>one binary: arm64, armv7, amd64</span>
         </li>
       </ul>
-      <details class="out">
-        <summary>The details</summary>
-        <ul class="ws-prose need-more">
-          <li>
-            <strong>The gateway</strong> runs the Network application with its Integration API. fwcheck uses the API
-            paths of Network 10.1 and is used with Network 11.1.
-          </li>
-          <li>
-            <strong>A switch port you can configure</strong>, for the checker: it carries every VLAN you test.
-          </li>
-          <li>
-            <strong>The checker</strong> needs Ethernet, not Wi-Fi: the VLANs come in over the cable. You need root on
-            it for the setup and for the tests.
-          </li>
-          <li>
-            <strong>Optional: a workstation.</strong> export, draft, validate and plan run anywhere that reaches the
-            console, also on macOS when built from source. Or do everything on the checker.
-          </li>
-        </ul>
-      </details>
     </div>
   </section>
 
-  <section class="ws-sec" id="example" aria-labelledby="example-title">
-    <div class="ws-wrap">
-      <div class="ws-sec-head">
-        <h2 class="ws-scribble" id="example-title">
-          One example network
-        </h2>
-        <p>Every step below shows what becomes of this made-up home network. Yours will look different.</p>
-      </div>
-      <details class="out">
-        <summary>Show its zone matrix, networks and own policies</summary>
-        <div class="example">
-          <p class="ws-muted small">
-            Drawn the way the UniFi firewall view shows it: source zones in the rows, destination zones in the columns.
-          </p>
-          <div class="example-grid">
-            <ZoneMatrix mode="unifi" label="Zone matrix of the example network" focus="IoT → Internal" />
-            <div class="example-side">
-              <div class="ws-table">
-                <table>
-                  <caption class="ws-sr">Networks of the example</caption>
-                  <thead>
-                    <tr>
-                      <th scope="col">Network</th>
-                      <th scope="col">VLAN</th>
-                      <th scope="col">Zone</th>
-                      <th scope="col">Subnet</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {desired.networks.map((n) => (
-                      <tr>
-                        <th scope="row">{n.name}</th>
-                        <td>{n.vlan}</td>
-                        <td>
-                          <span class="ws-pill">{n.zone}</span>
-                        </td>
-                        <td>
-                          <code>{SUBNET[n.name]}</code>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              <p class="ws-muted small">
-                One device matters on its own: <code>nas</code> at <code>{desired.devices[0]?.addresses[0]}</code> in
-                Home. The gold frame marks the cell with the exception "TV to NAS": the TV in Media may stream from the
-                NAS on port 32400.
-              </p>
-            </div>
-          </div>
-          <h3 class="policies-title">Own policies ({POLICIES.length})</h3>
-          <PolicyTable />
-        </div>
-      </details>
-    </div>
-  </section>
+  <div class="ws-sec">
+    <div class="ws-wrap two">
+      <Journey id="setup" title="Set up once">
+        <p slot="intro">Four steps, about an hour. Open one for the details.</p>
 
-  <Journey id="setup" title="Set up once">
-    <p slot="intro">Three steps you do once. Open one for the details.</p>
+        <Step
+          id="step-trunk"
+          topic="unifi"
+          n="1"
+          title="Give the checker a trunk port"
+          icon="switch"
+          summary="every VLAN on one cable"
+          lead="The checker gets every VLAN on one cable, and a fixed address in every network."
+          input="an access port"
+          output="a trunk port"
+        >
+          <Fragment slot="before">
+            <p>
+              The checker hangs on an ordinary access port: one network, untagged. From there it can only test what that
+              network may do.
+            </p>
+          </Fragment>
+          <Fragment slot="after">
+            <TrunkDiagram />
+          </Fragment>
 
-    <Step
-      id="step-unifi"
-      topic="unifi"
-      n="1"
-      title="Prepare UniFi"
-      icon="switch"
-      summary="trunk port, fixed addresses, view-only API key"
-      lead="Give the checker a trunk port with every VLAN, a fixed address in every network and a read-only API key."
-      input="UniFi as it is"
-      output="trunk port and API key"
-    >
-      <Fragment slot="before">
-        <p>
-          The checker hangs on an ordinary access port: one network, untagged. From there it can only test what that
-          network may do.
-        </p>
-        <p class="ws-muted small">No API key yet, so nothing can read the firewall.</p>
-      </Fragment>
-      <Fragment slot="after">
-        <TrunkDiagram />
-      </Fragment>
-
-      <div class="ws-prose">
-        <h3>A trunk port for the checker</h3>
-        <p>
-          In the port settings of the switch (the Port Manager), set the checker's port to the native network{' '}
-          {NATIVE_NETWORK} and tag every network you want to test, either with "Allow All" or a custom list. The checker
-          keeps its normal connection untagged and gets every other network tagged on the same cable.
-        </p>
-        <p>Change the checker's port only. A wrong native network on an uplink can cut off a whole switch.</p>
-        <h3>A fixed address in every network</h3>
-        <p>
-          The checker needs one IPv4 address per network, and it should never change. Pick one outside the DHCP range of
-          each network (in the network's DHCP settings), for example shrink the range to .100 to .254 and give the
-          checker .{CHECKER_HOST}. The addresses are set on the checker itself in step 2, so they do not depend on a
-          reservation in UniFi.
-        </p>
-        <h3>A view-only user and its API key</h3>
-        <ol>
-          <li>
-            In UniFi OS under Admins &amp; Users, create a user with the role View Only for the Network application.
-          </li>
-          <li>
-            Log in as that user. In the Network application, open Settings, Control Plane, Integrations and create an
-            API key (that is where it lives in Network 9 and 10; it may move). It is shown once: copy it.
-          </li>
-        </ol>
-        <p>
-          The key has the permissions of the user who created it, so it can read but never change anything. Only{' '}
-          <code>fwcheck export</code> needs it. Some UniFi versions show the Integrations page only to owners or super
-          admins; if your view-only user cannot create a key, think twice before using an admin key instead: anyone with
-          that key could change your network.
-        </p>
-      </div>
-      <Callout kind="important">
-        <p>
-          Do not give the checker a firewall exception. It must be treated like every other device in each network.
-          Otherwise fwcheck tests your exception, not your firewall.
-        </p>
-      </Callout>
-      <div class="ws-prose">
-        <h3>What can get in the way</h3>
-        <ul>
-          <li>
-            <strong>Intrusion prevention.</strong> A run makes many short connections. If IDS/IPS blocks the checker,
-            every test looks blocked. Add the checker's addresses to the allow list of the intrusion prevention, or
-            lower
-            <code>FWCHECK_RUN_PARALLEL</code>.
-          </li>
-          <li>
-            <strong>A hotspot portal.</strong> On a network with a captive portal, a new client may only reach the
-            portal. Authorize the checker's client there, or every test from that network looks blocked.
-          </li>
-          <li>
-            <strong>Isolation and 802.1X.</strong> Client device isolation, port isolation or 802.1X on the checker's
-            port change what the checker can reach. It needs to be a normal client in every network.
-          </li>
-          <li>
-            <strong>One MAC address in several networks.</strong> VLAN interfaces use the MAC address of
-            <code>eth0</code>, so UniFi may list the checker as one client in several networks. That does not break the
-            tests. The interface of the native network is a macvlan with its own MAC address; the script in step 2 fixes
-            it (<code>NATIVE_MAC</code>), so UniFi sees the same client after every reboot.
-          </li>
-        </ul>
-      </div>
-    </Step>
-
-    <Step
-      id="step-checker"
-      topic="checker"
-      n="2"
-      title="One namespace per VLAN"
-      icon="namespace"
-      summary="fwcheck-vlan30 and friends"
-      lead="One network namespace per VLAN, so every test leaves the checker from the right network and crosses the firewall."
-      input="Linux on the trunk port"
-      output={`${sources} network namespaces`}
-    >
-      <Fragment slot="before">
-        <p>
-          A Raspberry Pi (or any Linux) with <code>eth0</code> on the trunk port. All its addresses would live in one
-          network stack.
-        </p>
-        <Callout kind="note" label="Why that is not enough">
-          <p>
-            If the checker had an address in Smart Home and one in Home in the same network stack, the kernel would
-            deliver a packet from one to the other internally. It would never leave the box, and the firewall would
-            never be asked.
-          </p>
-        </Callout>
-      </Fragment>
-      <Fragment slot="after">
-        <NamespaceDiagram />
-      </Fragment>
-
-      <div class="ws-prose">
-        <p>
-          A network namespace is a separate network stack: its own interfaces, addresses and routes. The checker gets
-          one per VLAN, named <code>fwcheck-vlan&lt;VLAN ID&gt;</code>. Each needs an interface in that VLAN that is up,
-          the checker's IPv4 address and a default route to the UniFi gateway. <code>fwcheck run</code> enters the
-          namespace of the source network for every test, so a test from Smart Home really leaves through VLAN 30.
-        </p>
-        <p>
-          fwcheck never creates, changes or removes namespaces, interfaces or routes. The system sets them up, for
-          example with this script and a systemd unit that runs it at every boot (<code>/run</code> is emptied on
-          reboot).
-        </p>
-      </div>
-      <Callout kind="example">
-        <p>
-          The values are those of the example network. The native network {NATIVE_NETWORK} arrives untagged, so its
-          namespace gets a macvlan interface on <code>eth0</code> with a fixed MAC address; every other network a VLAN
-          interface. Run it as root.
-        </p>
-      </Callout>
-      <Snippet code={NETNS_SCRIPT} title="fwcheck-netns" />
-      <div class="ws-prose">
-        <p>
-          With NetworkManager (Raspberry Pi OS Bookworm uses it), first keep it away from these interfaces and reload
-          it, so the setting applies right away:
-        </p>
-      </div>
-      <Snippet code={NM_CONF} lang="ini" title="/etc/NetworkManager/conf.d/fwcheck.conf" />
-      <Snippet code={NM_RELOAD} title="terminal" />
-      <div class="ws-prose">
-        <p>Then install the script, try it once and let systemd create the namespaces at every boot:</p>
-      </div>
-      <Snippet code={NETNS_INSTALL} title="terminal" />
-      <Snippet code={NETNS_UNIT} lang="ini" title="/etc/systemd/system/fwcheck-netns.service" />
-      <div class="ws-prose">
-        <p>Check that every namespace exists and reaches its gateway:</p>
-      </div>
-      <Snippet code={NETNS_VERIFY} title="terminal" />
-      <Callout kind="tip">
-        <p>
-          The setup and <code>fwcheck run</code> need root. fwcheck itself only enters the namespaces and opens
-          short-lived test ports in them; it changes nothing on the system.
-        </p>
-      </Callout>
-    </Step>
-
-    <Step
-      id="step-install"
-      topic="checker"
-      n="3"
-      title="Install fwcheck"
-      icon="terminal"
-      summary="one binary, checksum verified"
-      lead="One static binary: download the release for your checker and verify its checksum."
-      input="a shell on the checker"
-      output="fwcheck version"
-    >
-      <Fragment slot="before">
-        <div class="ws-table">
-          <table>
-            <caption class="ws-sr">Release binaries</caption>
-            <thead>
-              <tr>
-                <th scope="col">Asset</th>
-                <th scope="col">For</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <th scope="row">
-                  <code>fwcheck-linux-arm64</code>
-                </th>
-                <td>Raspberry Pi 3, 4, 5 with a 64-bit OS</td>
-              </tr>
-              <tr>
-                <th scope="row">
-                  <code>fwcheck-linux-armv7</code>
-                </th>
-                <td>Raspberry Pi 2, 3, 4 with a 32-bit OS</td>
-              </tr>
-              <tr>
-                <th scope="row">
-                  <code>fwcheck-linux-amd64</code>
-                </th>
-                <td>Linux on x86-64</td>
-              </tr>
-              <tr>
-                <th scope="row">
-                  <code>checksums.txt</code>
-                </th>
-                <td>SHA-256 of all of them</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </Fragment>
-      <Fragment slot="after">
-        <CodeFile
-          name="terminal"
-          terminal
-          kind="output"
-          label="fwcheck version prints the release"
-          lines={[{ text: '$ fwcheck version' }, { text: 'v1.2.3' }]}
-        />
-        <p class="ws-muted small">
-          It prints the release tag; <code>dev</code> if you built it with plain go build.
-        </p>
-      </Fragment>
-      <Snippet code={INSTALL} title="terminal" />
-      <div class="ws-prose">
-        <p>
-          The link always points to the <a href={REPO.releases}>latest release</a>. No release yet, or another platform?
-          Build it with Go (the version in <code>go.mod</code>):
-        </p>
-      </div>
-      <Snippet code={BUILD} title="terminal" />
-      <div class="ws-prose">
-        <p>
-          fwcheck is configured with environment variables only, there are no flags and no config file besides the
-          desired state. The binary does not read a <code>.env</code> file: export the variables in your shell or give
-          them to systemd. All of them are in the <a href="#reference">reference</a>.
-        </p>
-      </div>
-    </Step>
-  </Journey>
-
-  <Journey id="check" title="Check your firewall">
-    <p slot="intro">From what UniFi says to what the firewall does, one command each.</p>
-    <p slot="outro" class="again">
-      <Illustration name="clock" />
-      Changed something in UniFi? Start again at export, and compare the new draft with your file.
-    </p>
-
-    <Step
-      id="step-export"
-      topic="unifi"
-      stack
-      n="4"
-      title="Read the firewall"
-      icon="gateway"
-      command="fwcheck export"
-      summary="zone matrix to a snapshot"
-      lead="Read the firewall of your UniFi console and save it as a dated snapshot."
-      input="UniFi zone matrix"
-      output="JSON snapshot"
-    >
-      <Fragment slot="before">
-        <ZoneMatrix mode="unifi" label="The zone matrix fwcheck export reads" />
-        <p class="ws-muted small">
-          Plus the own policies, the networks, port and address lists and the connected clients.
-        </p>
-      </Fragment>
-      <Fragment slot="after">
-        <FileTree />
-      </Fragment>
-      <Snippet code={EXPORT} title="terminal" />
-      <div class="ws-prose">
-        <p>
-          It prints the new directory, <code>{SNAPSHOT_DIR}</code>. fwcheck only sends GET requests to the Network
-          Integration API and never changes anything on the console. Every export is a new directory named after the
-          time (UTC); existing snapshots are never overwritten, and the files are readable by you only. export needs no
-          root and does not have to run on the checker: any machine that reaches the console will do.
-        </p>
-        <h3>The certificate of the console</h3>
-        <p>
-          The API key is sent with every request, so fwcheck only talks to a certificate it trusts. A console with the
-          factory self-signed certificate is not trusted by your system. In a terminal, fwcheck shows its fingerprint
-          and asks; nothing has been sent at that point. Compare it with the fingerprint in your browser while in your
-          own network, answer <kbd>y</kbd>, and fwcheck prints a line to keep:
-        </p>
-      </div>
-      <Snippet code="FWCHECK_UNIFI_CERT_FINGERPRINT=<64 hex digits>" lang="text" title="add to your configuration" />
-      <div class="ws-prose">
-        <p>
-          Without a terminal (systemd, cron) it never asks: it stops and prints that line. With the fingerprint set,
-          exactly that certificate is accepted. If it changes, fwcheck stops and does not ask, because a habitual "y"
-          must not wave through a changed certificate. Update the line only if you changed the certificate yourself. You
-          can also read the fingerprint yourself; the variable takes the 64 hex digits after <code>Fingerprint=</code>,
-          with or without colons:
-        </p>
-      </div>
-      <Snippet code={FINGERPRINT} title="terminal" />
-    </Step>
-
-    <Step
-      id="step-draft"
-      topic="state"
-      stack
-      n="5"
-      title="Draft what you want"
-      icon="yaml"
-      command="fwcheck draft"
-      summary="one line per cell"
-      lead="Turn the snapshot into a desired state: one line per cell of the matrix, plus a line per exception."
-      input="snapshot"
-      output="fwcheck.draft.yaml"
-    >
-      <Fragment slot="before">
-        <FileTree />
-      </Fragment>
-      <Fragment slot="after">
-        <ZoneMatrix mode="draft" label="Zone matrix with the lines of the draft" />
-        <p class="ws-muted small" data-js-only hidden>
-          Point at a cell to light up its lines, or at a line for its cell.
-        </p>
-        <CodeFile
-          name={`${SNAPSHOT_DIR}/fwcheck.draft.yaml`}
-          lines={draftLines}
-          prefix="draft"
-          label="The draft, with the matrix cell of every line"
-        />
-      </Fragment>
-      <Snippet code="fwcheck draft" title="terminal" />
-      <div class="ws-prose">
-        <p>
-          draft works offline on the newest snapshot and writes <code>fwcheck.draft.yaml</code> into it. It never writes
-          <code>fwcheck.yaml</code>, and running it again replaces only the draft. How the matrix becomes lines:
-        </p>
-        <ul>
-          <li>
-            <strong>Allow All</strong> becomes <code>allow: true</code>. <strong>Block All</strong> and{' '}
-            <strong>Allow Return</strong> become <code>allow: false</code>: Allow Return only lets answers back in, new
-            connections are blocked.
-          </li>
-          <li>
-            The column <strong>External</strong> is <code>internet</code>, the column <strong>Gateway</strong> is
-            <code>gateway</code>, the UniFi gateway itself.
-          </li>
-          <li>
-            An own policy becomes an extra, more specific line: "TV to NAS" is{' '}
-            <code>from: Media, to: nas, ports: [tcp/32400]</code>. Devices are named after their UniFi client.
-          </li>
-          <li>
-            <code>why</code> is the description of the policy. "TV to NAS" has none, so its line has no why yet.
-          </li>
-          <li>
-            Not tested and not written: the rows External and Gateway (the checker only sends from its networks) and a
-            zone with a single network to itself (traffic within a network never passes the firewall). Your own policies
-            there, and own rules fwcheck cannot test (ICMP, IPv6 only, subnets, …), are listed with the reason as
-            comments under <code># Not tested:</code>, and so is a zone pair without a rule for all traffic. The example
-            has none of these, so its draft ends with the last line of Hotspot.
-          </li>
-        </ul>
-      </div>
-    </Step>
-
-    <Step
-      id="step-review"
-      topic="state"
-      stack
-      n="6"
-      title="Review it, add a why"
-      icon="pen"
-      summary="save it as fwcheck.yaml"
-      lead="Read every line and decide: is this what you want? Then save the file as fwcheck.yaml."
-      input="the draft"
-      output="fwcheck.yaml"
-    >
-      <Fragment slot="before">
-        <CodeFile name="fwcheck.draft.yaml" lines={reviewBefore} label="The draft around the exception" />
-      </Fragment>
-      <Fragment slot="after">
-        <CodeFile name="fwcheck.yaml" lines={reviewAfter} label="The reviewed file: the exception got its why" />
-      </Fragment>
-      <div class="ws-prose">
-        <p>
-          The draft describes what UniFi does today, mistakes included. The review turns it into what you want. In the
-          example the owner keeps every line and writes down why the TV may reach the NAS (line {REVIEWED_LINE}). If a
-          line is wrong, change it: the file is the truth, and the run will show where UniFi differs.
-        </p>
-      </div>
-      <Snippet code={`cp ${SNAPSHOT_DIR}/fwcheck.draft.yaml fwcheck.yaml`} title="terminal" />
-      <div class="ws-prose">
-        <h3>The most specific line wins</h3>
-        <p>
-          Several lines can apply to the same test. fwcheck takes the most specific one: the target counts first (a
-          device,
-          <code>gateway</code> or <code>internet</code> before a network before a zone), then the source (a network
-          before a zone), then the ports (a line with ports before one without). In the example,{' '}
-          <code>zone:IoT → gateway, allow: false</code> blocks the gateway, and the line with{' '}
-          <code>ports: [tcp/53, udp/53]</code> still allows DNS. Two equally specific lines that disagree are a
-          conflict, and plan refuses to run them.
-        </p>
-        <h3>The file in short</h3>
-      </div>
-      <dl class="keys">
-        <div>
-          <dt>
-            <code>version</code>
-          </dt>
-          <dd>Always 1.</dd>
-        </div>
-        <div>
-          <dt>
-            <code>ports</code>
-          </dt>
-          <dd>
-            Tested where a line names no ports. Default <code>[tcp/22, tcp/80, tcp/443, tcp/random]</code>; random is
-            one port per run from 20000 to 59999.
-          </dd>
-        </div>
-        <div>
-          <dt>
-            <code>networks</code>
-          </dt>
-          <dd>Name, VLAN and zone of every network the checker tests from and to.</dd>
-        </div>
-        <div>
-          <dt>
-            <code>devices</code>
-          </dt>
-          <dd>Name and address (IPv4, IPv6 or MAC) of single devices.</dd>
-        </div>
-        <div>
-          <dt>
-            <code>expect</code>
-          </dt>
-          <dd>
-            Lines of <code>from</code>, <code>to</code>, <code>ports</code> (optional), <code>allow</code> and
-            <code>why</code> (optional). Names are networks, devices, <code>zone:&lt;name&gt;</code>, and as target also
-            <code>gateway</code> and <code>internet</code>.
-          </dd>
-        </div>
-      </dl>
-    </Step>
-
-    <Step
-      id="step-validate"
-      topic="state"
-      stack
-      n="7"
-      title="Check the file"
-      icon="check"
-      command="fwcheck validate"
-      summary="names, ports, contradictions"
-      lead="Check the file before using it: shape, names, ports and contradictions, every problem with its line."
-      input="fwcheck.yaml"
-      output="ok, or file:line problems"
-    >
-      <Fragment slot="before">
-        <CodeFile name="fwcheck.yaml, with a typo" lines={typoLines} label="A typo in the reviewed file" />
-      </Fragment>
-      <Fragment slot="after">
-        <CodeFile
-          name="fwcheck.yaml, checked"
-          lines={validateLines}
-          label="The lines of zone IoT with the result of validate"
-        />
-        <CodeFile
-          name="fwcheck validate"
-          terminal
-          kind="output"
-          lines={validateError}
-          label="validate reports the typo with its line"
-        />
-        <CodeFile
-          name="fwcheck validate, fixed"
-          terminal
-          kind="output"
-          lines={validateOk}
-          label="validate after the fix"
-        />
-      </Fragment>
-      <Snippet code="fwcheck validate            # or: fwcheck validate path/to/file.yaml" title="terminal" />
-      <div class="ws-prose">
-        <p>validate works offline and needs no configuration. It checks:</p>
-        <ul>
-          <li>
-            the shape: <code>version: 1</code>, only known keys, <code>allow</code> is true or false
-          </li>
-          <li>
-            that every name in <code>from</code> and <code>to</code> is a network, a device or a zone with networks,
-            with a hint for a typo in upper or lower case
-          </li>
-          <li>
-            ports (<code>tcp/1</code> to <code>tcp/65535</code>, <code>udp/…</code>, <code>random</code>), VLANs 1 to
-            4094, IP and MAC addresses
-          </li>
-          <li>lines that contradict or repeat each other</li>
-        </ul>
-        <p>Exit code 0 if the file is valid, 1 otherwise. Whether the file says what you want is up to your review.</p>
-      </div>
-    </Step>
-
-    <Step
-      id="step-plan"
-      topic="state"
-      stack
-      n="8"
-      title="See the tests"
-      icon="vlan"
-      command="fwcheck plan"
-      summary="nothing is sent yet"
-      lead="See every test before anything is sent: per network pair the expected result and the line that decides it."
-      input="fwcheck.yaml"
-      output={`${plan.tests} tests`}
-    >
-      <Fragment slot="before">
-        <CodeFile name="fwcheck.yaml, the lines of zone IoT" lines={iotLines} label="The lines of zone IoT" />
-      </Fragment>
-      <Fragment slot="after">
-        <ZoneMatrix mode="plan" label="Zone matrix with the number of tests per cell" />
-        <details class="out">
-          <summary>
-            The full output of <code>fwcheck plan</code>
-          </summary>
-          <CodeFile name="fwcheck plan" terminal kind="output" lines={planOutput} label="Output of fwcheck plan" />
-        </details>
-      </Fragment>
-      <Snippet code="fwcheck plan" title="terminal" />
-      <div class="ws-prose">
-        <p>
-          A dry run, offline: for every network the checker sends from, every target with allow or block, the deciding
-          line and the ports. One test is one port from one network to one target, so the {desired.expect.length} lines
-          of the example become {plan.tests} tests from {plan.networks} networks.
-        </p>
-        <p>After the tests, plan lists what deserves a look (the example has none of these):</p>
-        <ul>
-          <li>
-            <strong>Not testable:</strong> lines with a device as source; the checker cannot send as a device.
-          </li>
-          <li>
-            <strong>Not covered:</strong> network pairs, the gateway or the internet that no line applies to.
-          </li>
-          <li>
-            <strong>Never decides:</strong> lines that more specific lines always override.
-          </li>
-          <li>
-            <strong>Conflicts:</strong> equally specific lines that disagree. Only these make plan fail (exit code 1).
-          </li>
-        </ul>
-      </div>
-    </Step>
-
-    <Step
-      id="step-run"
-      topic="test"
-      stack
-      n="9"
-      title="Send real packets"
-      icon="wall"
-      command="sudo fwcheck run"
-      summary="ok, FAIL or skip"
-      lead="On the checker: enter every namespace, connect to every target and compare with the plan."
-      input={`${plan.tests} tests`}
-      output="ok, FAIL, skip"
-    >
-      <Fragment slot="before">
-        <ZoneMatrix mode="plan" label="The tests of the plan, before the run" />
-      </Fragment>
-      <Fragment slot="after">
-        <ZoneMatrix mode="run" label="Zone matrix with the results of the run" focus="IoT → Internal" />
-        <CodeFile
-          name="fwcheck run, the block with the failed test"
-          terminal
-          kind="output"
-          lines={runExcerpt()}
-          label="The failed test in the output of fwcheck run"
-        />
-        <details class="out">
-          <summary>
-            The full output of <code>fwcheck run</code>
-          </summary>
-          <CodeFile name="fwcheck run" terminal kind="output" lines={runOutput} label="Output of fwcheck run" />
-        </details>
-      </Fragment>
-      <Snippet code={RUN} title="terminal" />
-      <div class="ws-prose">
-        <p>
-          <code>sudo</code> drops environment variables, so pass the ones of run on as above (or set them for root). The
-          API key is not needed: run never talks to UniFi. Before sending anything, run stops if the file has a conflict
-          or a namespace is missing or has no IPv4 address.
-        </p>
-        <h3>Reading the result</h3>
-        <p>
-          The example has one <strong>FAIL</strong>: {failed.from} reached {failed.to} on {failed.ports.join(', ')}, but
-          line {failed.line} says block. Someone allowed HTTPS from the smart home devices to the home network, maybe
-          for a test that was never removed. Fix it in UniFi, or if it is meant to be, write it into the file with a
-          why.
-        </p>
-        <p>
-          The <strong>skips</strong> are the tests to the internet: <code>FWCHECK_INTERNET_HOST</code> is not set, so
-          nothing is sent outside. Skipped tests do not fail the run; exit code 1 means at least one test failed.
-          <code>tcp/{RANDOM_PORT}</code> is the random port of this run.
-        </p>
-      </div>
-      <Callout kind="important" label="Before you set FWCHECK_INTERNET_HOST">
-        <p>
-          The host must answer on every port tested to <code>internet</code>, by accepting or by refusing. A port it
-          silently drops looks like your firewall blocking, so an allow test fails. The internet lines of the example
-          name no ports, so they test {desired.ports.join(', ')}, and most web servers drop tcp/22 and random ports. In
-          your review, give those lines the ports the host serves, for example <code>ports: [tcp/80, tcp/443]</code>, or
-          choose a host of your own that refuses closed ports.
-        </p>
-      </Callout>
-      <details class="out">
-        <summary>How a test is decided, and the limits</summary>
-        <div class="ws-prose">
-          <ul>
-            <li>
-              <strong>To another network</strong>, fwcheck opens a short-lived test port in that network's namespace and
-              connects to it. Only an established connection counts as reached: a refusal can only come from the
-              firewall.
-            </li>
-            <li>
-              <strong>To a device, the gateway or the internet</strong>, it connects to the real target. A connection or
-              a refusal means the firewall let the packet through; a timeout or "unreachable" counts as blocked.
-            </li>
-            <li>
-              <strong>UDP</strong> to real targets is only tested on port 53, with a DNS query; other UDP ports are
-              skipped. Between networks any UDP port works.
-            </li>
-            <li>
-              <code>gateway</code> is the default gateway of the namespace, <code>internet</code> is{' '}
-              <code>FWCHECK_INTERNET_HOST</code>, resolved once on the checker. A device is tested at the first IPv4
-              address in the file.
-            </li>
-          </ul>
-          <h3>Limits</h3>
-          <ul>
-            <li>
-              An offline device looks blocked: a block test passes, an allow test fails. Run with your devices on.
-            </li>
-            <li>A device's own firewall that silently drops looks the same as UniFi blocking.</li>
-            <li>Devices with only a MAC or IPv6 address are skipped; IPv6 and ICMP are not tested.</li>
-          </ul>
-        </div>
-      </details>
-    </Step>
-
-    <Step
-      id="step-schedule"
-      topic="test"
-      n="10"
-      title="Run it every hour"
-      icon="clock"
-      summary="a systemd timer"
-      lead="Let systemd run the tests every hour and keep every result in the journal."
-      input="one manual run"
-      output="a timer"
-    >
-      <Fragment slot="before">
-        <CodeFile
-          name="terminal"
-          terminal
-          kind="output"
-          label="One manual run"
-          lines={[{ text: '$ sudo fwcheck run fwcheck.yaml' }, { text: `fwcheck.yaml: ${run.tests} tests: …` }]}
-        />
-        <p class="ws-muted small">Once, when you remember it.</p>
-      </Fragment>
-      <Fragment slot="after">
-        <ol class="sched" role="list">
-          <li>
-            <code>fwcheck.timer</code> every hour, 5 minutes after boot
-          </li>
-          <li>
-            <code>fwcheck.service</code> runs the tests once
-          </li>
-          <li>the results land in the journal</li>
-          <li>
-            a failed test fails the unit: it shows up in <code>systemctl --failed</code>
-          </li>
-        </ol>
-      </Fragment>
-      <div class="ws-prose">
-        <p>
-          fwcheck runs once and exits; repeating it is the job of a scheduler. With systemd: the configuration of run in
-          an environment file, the reviewed file next to it, a service and a timer.
-        </p>
-      </div>
-      <Snippet code={FWCHECK_ENV} lang="ini" title="/etc/fwcheck/fwcheck.env" />
-      <div class="ws-prose">
-        <p>
-          <code>FWCHECK_INTERNET_HOST</code> stays commented out until the internet lines of your file name ports that
-          host answers on (see <a href="#step-run">step 9</a>); otherwise every scheduled run fails.
-        </p>
-      </div>
-      <Snippet code={FWCHECK_UNIT} lang="ini" title="/etc/systemd/system/fwcheck.service" />
-      <Snippet code={FWCHECK_TIMER} lang="ini" title="/etc/systemd/system/fwcheck.timer" />
-      <Snippet code={SCHEDULE} title="terminal" />
-      <Callout kind="example">
-        <p>
-          The service runs as root, limited to the two capabilities fwcheck needs: entering namespaces and opening test
-          ports below 1024. The sandboxing lines are a starting point; if run reports a missing namespace under systemd
-          but not in your shell, remove them first.
-        </p>
-      </Callout>
-      <div class="ws-prose">
-        <p>
-          Reporting the results to Home Assistant over MQTT is planned. Until then the exit code and the journal are the
-          alarm. Export from time to time and compare the new draft with your file: UniFi may have changed.
-        </p>
-      </div>
-    </Step>
-  </Journey>
-
-  <Reference />
-  <Troubleshooting />
-
-  <section class="ws-sec" id="status" aria-labelledby="status-title">
-    <div class="ws-wrap">
-      <div class="ws-sec-head">
-        <h2 class="ws-scribble" id="status-title">
-          What works, what is planned
-        </h2>
-        <p>fwcheck is young. This is where it stands.</p>
-      </div>
-      <div class="status">
-        <div class="ws-card ws-mat-grass">
-          <div class="ws-card__body">
-            <h3>Works today</h3>
-            <ul role="list" class="check">
-              <li>
-                <code>export</code>, <code>draft</code>, <code>validate</code>, <code>plan</code> and <code>run</code>
-              </li>
-              <li>Results on the console, exit code 0 or 1 for schedulers</li>
-              <li>TCP tests and DNS over UDP, IPv4</li>
-              <li>Release binaries for Linux arm64, armv7 and amd64</li>
-            </ul>
-          </div>
-        </div>
-        <div class="ws-card ws-mat-metal">
-          <div class="ws-card__body">
-            <h3>Planned</h3>
-            <ul role="list" class="plan">
-              <li>
-                <code>drift</code>: compare a new export with your file, without the checker
-              </li>
-              <li>Results to Home Assistant over MQTT</li>
-              <li>Devices known only by their MAC address, resolved through UniFi</li>
-            </ul>
-            <p class="ws-muted small">
-              Not part of fwcheck: setting up namespaces and scheduling. Not tested: IPv6 and ICMP. Ideas and bugs:{' '}
-              <a href={REPO.issues}>GitHub issues</a>.
+          <div class="ws-prose">
+            <h3>A trunk port for the checker</h3>
+            <p>
+              In the port settings of the switch (the Port Manager), set the checker's port to the native network{' '}
+              {NATIVE_NETWORK} and tag every network you want to test, either with "Allow All" or a custom list. The
+              checker keeps its normal connection untagged and gets every other network tagged on the same cable. It
+              needs Ethernet, not Wi-Fi: the VLANs come in over the cable.
+            </p>
+            <p>Change the checker's port only. A wrong native network on an uplink can cut off a whole switch.</p>
+            <h3>A fixed address in every network</h3>
+            <p>
+              The checker needs one IPv4 address per network, and it should never change. Pick one outside the DHCP
+              range of each network (in the network's DHCP settings), for example shrink the range to .100 to .254 and
+              give the checker .{CHECKER_HOST}. The addresses are set on the checker itself in step 3, so they do not
+              depend on a reservation in UniFi.
             </p>
           </div>
-        </div>
-      </div>
+          <Callout kind="important">
+            <p>
+              Do not give the checker a firewall exception. It must be treated like every other device in each network.
+              Otherwise fwcheck tests your exception, not your firewall.
+            </p>
+          </Callout>
+          <div class="ws-prose">
+            <h3>What can get in the way</h3>
+            <ul>
+              <li>
+                <strong>Intrusion prevention.</strong> A run makes many short connections. If IDS/IPS blocks the
+                checker, every test looks blocked. Add the checker's addresses to the allow list of the intrusion
+                prevention, or lower
+                <code>FWCHECK_RUN_PARALLEL</code>.
+              </li>
+              <li>
+                <strong>A hotspot portal.</strong> On a network with a captive portal, a new client may only reach the
+                portal. Authorize the checker's client there, or every test from that network looks blocked.
+              </li>
+              <li>
+                <strong>Isolation and 802.1X.</strong> Client device isolation, port isolation or 802.1X on the
+                checker's port change what the checker can reach. It needs to be a normal client in every network.
+              </li>
+              <li>
+                <strong>One MAC address in several networks.</strong> VLAN interfaces use the MAC address of
+                <code>eth0</code>, so UniFi may list the checker as one client in several networks. That does not break
+                the tests. The interface of the native network is a macvlan with its own MAC address; the script in step
+                3 fixes it (<code>NATIVE_MAC</code>), so UniFi sees the same client after every reboot.
+              </li>
+            </ul>
+          </div>
+        </Step>
+
+        <Step
+          id="step-key"
+          topic="unifi"
+          n="2"
+          title="Create a view-only API key"
+          icon="key"
+          summary="read, never change"
+          lead="A view-only user and its API key let fwcheck read the firewall and nothing else."
+          input="no key"
+          output="a read-only API key"
+        >
+          <Fragment slot="before">
+            <p>No API key yet, so nothing can read the firewall.</p>
+          </Fragment>
+          <Fragment slot="after">
+            <p>A key that can read, but never change anything.</p>
+          </Fragment>
+
+          <div class="ws-prose">
+            <h3>A view-only user and its API key</h3>
+            <ol>
+              <li>
+                In UniFi OS under Admins &amp; Users, create a user with the role View Only for the Network application.
+              </li>
+              <li>
+                Log in as that user. In the Network application, open Settings, Control Plane, Integrations and create
+                an API key (that is where it lives in Network 9 and 10; it may move). It is shown once: copy it.
+              </li>
+            </ol>
+            <p>
+              The key has the permissions of the user who created it, so it can read but never change anything. Only{' '}
+              <code>fwcheck export</code> needs it. Some UniFi versions show the Integrations page only to owners or
+              super admins; if your view-only user cannot create a key, think twice before using an admin key instead:
+              anyone with that key could change your network.
+            </p>
+            <p>
+              fwcheck needs a UniFi gateway with the zone-based firewall and the Network application with its
+              Integration API. It uses the API paths of Network 10.1 and is used with Network 11.1.
+            </p>
+          </div>
+        </Step>
+
+        <Step
+          id="step-checker"
+          topic="checker"
+          n="3"
+          title="One namespace per VLAN"
+          icon="namespace"
+          summary="fwcheck-vlan30 and friends"
+          lead="One network namespace per VLAN, so every test leaves the checker from the right network and crosses the firewall."
+          input="Linux on the trunk port"
+          output={`${sources} network namespaces`}
+        >
+          <Fragment slot="before">
+            <p>
+              A Raspberry Pi (or any Linux) with <code>eth0</code> on the trunk port. All its addresses would live in
+              one network stack.
+            </p>
+            <Callout kind="note" label="Why that is not enough">
+              <p>
+                If the checker had an address in Smart Home and one in Home in the same network stack, the kernel would
+                deliver a packet from one to the other internally. It would never leave the box, and the firewall would
+                never be asked.
+              </p>
+            </Callout>
+          </Fragment>
+          <Fragment slot="after">
+            <NamespaceDiagram />
+          </Fragment>
+
+          <div class="ws-prose">
+            <p>
+              A network namespace is a separate network stack: its own interfaces, addresses and routes. The checker
+              gets one per VLAN, named <code>fwcheck-vlan&lt;VLAN ID&gt;</code>. Each needs an interface in that VLAN
+              that is up, the checker's IPv4 address and a default route to the UniFi gateway. <code>fwcheck run</code>{' '}
+              enters the namespace of the source network for every test, so a test from Smart Home really leaves through
+              VLAN 30.
+            </p>
+            <p>
+              fwcheck never creates, changes or removes namespaces, interfaces or routes. The system sets them up, for
+              example with this script and a systemd unit that runs it at every boot (<code>/run</code> is emptied on
+              reboot).
+            </p>
+          </div>
+          <Callout kind="example">
+            <p>
+              The values are those of the example network. The native network {NATIVE_NETWORK} arrives untagged, so its
+              namespace gets a macvlan interface on <code>eth0</code> with a fixed MAC address; every other network a
+              VLAN interface. Run it as root.
+            </p>
+          </Callout>
+          <Snippet code={NETNS_SCRIPT} title="fwcheck-netns" />
+          <div class="ws-prose">
+            <p>
+              With NetworkManager (Raspberry Pi OS Bookworm uses it), first keep it away from these interfaces and
+              reload it, so the setting applies right away:
+            </p>
+          </div>
+          <Snippet code={NM_CONF} lang="ini" title="/etc/NetworkManager/conf.d/fwcheck.conf" />
+          <Snippet code={NM_RELOAD} title="terminal" />
+          <div class="ws-prose">
+            <p>Then install the script, try it once and let systemd create the namespaces at every boot:</p>
+          </div>
+          <Snippet code={NETNS_INSTALL} title="terminal" />
+          <Snippet code={NETNS_UNIT} lang="ini" title="/etc/systemd/system/fwcheck-netns.service" />
+          <div class="ws-prose">
+            <p>Check that every namespace exists and reaches its gateway:</p>
+          </div>
+          <Snippet code={NETNS_VERIFY} title="terminal" />
+          <Callout kind="tip">
+            <p>
+              The setup and <code>fwcheck run</code> need root. fwcheck itself only enters the namespaces and opens
+              short-lived test ports in them; it changes nothing on the system.
+            </p>
+          </Callout>
+        </Step>
+
+        <Step
+          id="step-install"
+          topic="checker"
+          n="4"
+          title="Install fwcheck"
+          icon="terminal"
+          summary="one binary, checksum verified"
+          lead="One static binary: download the release for your checker and verify its checksum."
+          input="a shell on the checker"
+          output="fwcheck version"
+        >
+          <Fragment slot="before">
+            <div class="ws-table">
+              <table>
+                <caption class="ws-sr">Release binaries</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Asset</th>
+                    <th scope="col">For</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <th scope="row">
+                      <code>fwcheck-linux-arm64</code>
+                    </th>
+                    <td>Raspberry Pi 3, 4, 5 with a 64-bit OS</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">
+                      <code>fwcheck-linux-armv7</code>
+                    </th>
+                    <td>Raspberry Pi 2, 3, 4 with a 32-bit OS</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">
+                      <code>fwcheck-linux-amd64</code>
+                    </th>
+                    <td>Linux on x86-64</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">
+                      <code>checksums.txt</code>
+                    </th>
+                    <td>SHA-256 of all of them</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </Fragment>
+          <Fragment slot="after">
+            <CodeFile
+              name="terminal"
+              terminal
+              kind="output"
+              label="fwcheck version prints the release"
+              lines={[{ text: '$ fwcheck version' }, { text: 'v1.2.3' }]}
+            />
+            <p class="ws-muted small">
+              It prints the release tag; <code>dev</code> if you built it with plain go build.
+            </p>
+          </Fragment>
+          <Snippet code={INSTALL} title="terminal" />
+          <div class="ws-prose">
+            <p>
+              The link always points to the <a href={REPO.releases}>latest release</a>. No release yet, or another
+              platform? Build it with Go (the version in <code>go.mod</code>):
+            </p>
+          </div>
+          <Snippet code={BUILD} title="terminal" />
+          <div class="ws-prose">
+            <p>
+              fwcheck is configured with environment variables only, there are no flags and no config file besides the
+              desired state. The binary does not read a <code>.env</code> file: export the variables in your shell or
+              give them to systemd. All of them are in the <a href="/reference/">reference</a>.
+            </p>
+          </div>
+        </Step>
+      </Journey>
+
+      <Journey id="check" title="Run a check">
+        <p slot="intro">From UniFi to a result, one command each.</p>
+        <p slot="outro" class="again">
+          <Illustration name="clock" />
+          Changed something in UniFi? Start again at export.
+        </p>
+
+        <Step
+          id="step-export"
+          topic="unifi"
+          stack
+          n="5"
+          title="Read the firewall"
+          icon="gateway"
+          command="fwcheck export"
+          summary="zone matrix to a snapshot"
+          lead="Read the firewall of your UniFi console and save it as a dated snapshot."
+          input="UniFi zone matrix"
+          output="JSON snapshot"
+        >
+          <Fragment slot="before">
+            <ZoneMatrix mode="unifi" label="The zone matrix fwcheck export reads" />
+            <p class="ws-muted small">
+              Plus the own policies, the networks, port and address lists and the connected clients.
+            </p>
+          </Fragment>
+          <Fragment slot="after">
+            <FileTree />
+          </Fragment>
+          <Snippet code={EXPORT} title="terminal" />
+          <div class="ws-prose">
+            <p>
+              It prints the new directory, <code>{SNAPSHOT_DIR}</code>. fwcheck only sends GET requests to the Network
+              Integration API and never changes anything on the console. Every export is a new directory named after the
+              time (UTC); existing snapshots are never overwritten, and the files are readable by you only. export needs
+              no root and does not have to run on the checker: any machine that reaches the console will do. The same
+              holds for draft, validate and plan, also on macOS when built from source.
+            </p>
+            <h3>The certificate of the console</h3>
+            <p>
+              The API key is sent with every request, so fwcheck only talks to a certificate it trusts. A console with
+              the factory self-signed certificate is not trusted by your system. In a terminal, fwcheck shows its
+              fingerprint and asks; nothing has been sent at that point. Compare it with the fingerprint in your browser
+              while in your own network, answer <kbd>y</kbd>, and fwcheck prints a line to keep:
+            </p>
+          </div>
+          <Snippet
+            code="FWCHECK_UNIFI_CERT_FINGERPRINT=<64 hex digits>"
+            lang="text"
+            title="add to your configuration"
+          />
+          <div class="ws-prose">
+            <p>
+              Without a terminal (systemd, cron) it never asks: it stops and prints that line. With the fingerprint set,
+              exactly that certificate is accepted. If it changes, fwcheck stops and does not ask, because a habitual
+              "y" must not wave through a changed certificate. Update the line only if you changed the certificate
+              yourself. You can also read the fingerprint yourself; the variable takes the 64 hex digits after{' '}
+              <code>Fingerprint=</code>, with or without colons:
+            </p>
+          </div>
+          <Snippet code={FINGERPRINT} title="terminal" />
+          <details class="out">
+            <summary>The example network: its networks and own policies</summary>
+            <div class="example">
+              <p class="ws-muted small">
+                The made-up home network every step shows. Yours will look different; the steps are the same.
+              </p>
+              <div class="example-grid">
+                <div class="example-side">
+                  <section class="ws-table" aria-label="Networks of the example (scrolls sideways)" tabindex="0">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th scope="col">Network</th>
+                          <th scope="col">VLAN</th>
+                          <th scope="col">Zone</th>
+                          <th scope="col">Subnet</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {desired.networks.map((n) => (
+                          <tr>
+                            <th scope="row">{n.name}</th>
+                            <td>{n.vlan}</td>
+                            <td>
+                              <span class="ws-pill">{n.zone}</span>
+                            </td>
+                            <td>
+                              <code>{SUBNET[n.name]}</code>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </section>
+                  <p class="ws-muted small">
+                    One device matters on its own: <code>nas</code> at <code>{desired.devices[0]?.addresses[0]}</code>{' '}
+                    in Home. The gold frame marks the cell with the exception "TV to NAS": the TV in Media may stream
+                    from the NAS on port 32400.
+                  </p>
+                </div>
+              </div>
+              <h3 class="policies-title">Own policies ({POLICIES.length})</h3>
+              <PolicyTable />
+            </div>
+          </details>
+        </Step>
+
+        <Step
+          id="step-draft"
+          topic="state"
+          stack
+          n="6"
+          title="Draft what you want"
+          icon="yaml"
+          command="fwcheck draft"
+          summary="one line per cell"
+          lead="Turn the snapshot into a desired state: one line per cell of the matrix, plus a line per exception."
+          input="snapshot"
+          output="fwcheck.draft.yaml"
+        >
+          <Fragment slot="before">
+            <FileTree />
+          </Fragment>
+          <Fragment slot="after">
+            <ZoneMatrix mode="draft" label="Zone matrix with the lines of the draft" />
+            <p class="ws-muted small" data-js-only hidden>
+              Point at a cell to light up its lines, or at a line for its cell.
+            </p>
+            <CodeFile
+              name={`${SNAPSHOT_DIR}/fwcheck.draft.yaml`}
+              lines={draftLines}
+              prefix="draft"
+              label="The draft, with the matrix cell of every line"
+            />
+          </Fragment>
+          <Snippet code="fwcheck draft" title="terminal" />
+          <div class="ws-prose">
+            <p>
+              draft works offline on the newest snapshot and writes <code>fwcheck.draft.yaml</code> into it. It never
+              writes
+              <code>fwcheck.yaml</code>, and running it again replaces only the draft. How the matrix becomes lines:
+            </p>
+            <ul>
+              <li>
+                <strong>Allow All</strong> becomes <code>allow: true</code>. <strong>Block All</strong> and{' '}
+                <strong>Allow Return</strong> become <code>allow: false</code>: Allow Return only lets answers back in,
+                new connections are blocked.
+              </li>
+              <li>
+                The column <strong>External</strong> is <code>internet</code>, the column <strong>Gateway</strong> is
+                <code>gateway</code>, the UniFi gateway itself.
+              </li>
+              <li>
+                An own policy becomes an extra, more specific line: "TV to NAS" is{' '}
+                <code>from: Media, to: nas, ports: [tcp/32400]</code>. Devices are named after their UniFi client.
+              </li>
+              <li>
+                <code>why</code> is the description of the policy. "TV to NAS" has none, so its line has no why yet.
+              </li>
+              <li>
+                Not tested and not written: the rows External and Gateway (the checker only sends from its networks) and
+                a zone with a single network to itself (traffic within a network never passes the firewall). Your own
+                policies there, and own rules fwcheck cannot test (ICMP, IPv6 only, subnets, …), are listed with the
+                reason as comments under <code># Not tested:</code>, and so is a zone pair without a rule for all
+                traffic. The example has none of these, so its draft ends with the last line of Hotspot.
+              </li>
+            </ul>
+          </div>
+        </Step>
+
+        <Step
+          id="step-review"
+          topic="state"
+          stack
+          n="7"
+          title="Review it, add a why"
+          icon="pen"
+          summary="save it as fwcheck.yaml"
+          lead="Read every line and decide: is this what you want? Then save the file as fwcheck.yaml."
+          input="the draft"
+          output="fwcheck.yaml"
+        >
+          <Fragment slot="before">
+            <CodeFile name="fwcheck.draft.yaml" lines={reviewBefore} label="The draft around the exception" />
+          </Fragment>
+          <Fragment slot="after">
+            <CodeFile name="fwcheck.yaml" lines={reviewAfter} label="The reviewed file: the exception got its why" />
+          </Fragment>
+          <div class="ws-prose">
+            <p>
+              The draft describes what UniFi does today, mistakes included. The review turns it into what you want. In
+              the example the owner keeps every line and writes down why the TV may reach the NAS (line {REVIEWED_LINE}
+              ). If a line is wrong, change it: the file is the truth, and the run will show where UniFi differs.
+            </p>
+          </div>
+          <Snippet code={`cp ${SNAPSHOT_DIR}/fwcheck.draft.yaml fwcheck.yaml`} title="terminal" />
+          <div class="ws-prose">
+            <h3>The most specific line wins</h3>
+            <p>
+              Several lines can apply to the same test. fwcheck takes the most specific one: the target counts first (a
+              device,
+              <code>gateway</code> or <code>internet</code> before a network before a zone), then the source (a network
+              before a zone), then the ports (a line with ports before one without). In the example,{' '}
+              <code>zone:IoT → gateway, allow: false</code> blocks the gateway, and the line with{' '}
+              <code>ports: [tcp/53, udp/53]</code> still allows DNS. Two equally specific lines that disagree are a
+              conflict, and plan refuses to run them.
+            </p>
+            <h3>The file in short</h3>
+          </div>
+          <dl class="keys">
+            <div>
+              <dt>
+                <code>version</code>
+              </dt>
+              <dd>Always 1.</dd>
+            </div>
+            <div>
+              <dt>
+                <code>ports</code>
+              </dt>
+              <dd>
+                Tested where a line names no ports. Default <code>[tcp/22, tcp/80, tcp/443, tcp/random]</code>; random
+                is one port per run from 20000 to 59999.
+              </dd>
+            </div>
+            <div>
+              <dt>
+                <code>networks</code>
+              </dt>
+              <dd>Name, VLAN and zone of every network the checker tests from and to.</dd>
+            </div>
+            <div>
+              <dt>
+                <code>devices</code>
+              </dt>
+              <dd>Name and address (IPv4, IPv6 or MAC) of single devices.</dd>
+            </div>
+            <div>
+              <dt>
+                <code>expect</code>
+              </dt>
+              <dd>
+                Lines of <code>from</code>, <code>to</code>, <code>ports</code> (optional), <code>allow</code> and
+                <code>why</code> (optional). Names are networks, devices, <code>zone:&lt;name&gt;</code>, and as target
+                also
+                <code>gateway</code> and <code>internet</code>.
+              </dd>
+            </div>
+          </dl>
+        </Step>
+
+        <Step
+          id="step-validate"
+          topic="state"
+          stack
+          n="8"
+          title="Check the file"
+          icon="check"
+          command="fwcheck validate"
+          summary="names, ports, contradictions"
+          lead="Check the file before using it: shape, names, ports and contradictions, every problem with its line."
+          input="fwcheck.yaml"
+          output="ok, or file:line problems"
+        >
+          <Fragment slot="before">
+            <CodeFile name="fwcheck.yaml, with a typo" lines={typoLines} label="A typo in the reviewed file" />
+          </Fragment>
+          <Fragment slot="after">
+            <CodeFile
+              name="fwcheck.yaml, checked"
+              lines={validateLines}
+              label="The lines of zone IoT with the result of validate"
+            />
+            <CodeFile
+              name="fwcheck validate"
+              terminal
+              kind="output"
+              lines={validateError}
+              label="validate reports the typo with its line"
+            />
+            <CodeFile
+              name="fwcheck validate, fixed"
+              terminal
+              kind="output"
+              lines={validateOk}
+              label="validate after the fix"
+            />
+          </Fragment>
+          <Snippet code="fwcheck validate            # or: fwcheck validate path/to/file.yaml" title="terminal" />
+          <div class="ws-prose">
+            <p>validate works offline and needs no configuration. It checks:</p>
+            <ul>
+              <li>
+                the shape: <code>version: 1</code>, only known keys, <code>allow</code> is true or false
+              </li>
+              <li>
+                that every name in <code>from</code> and <code>to</code> is a network, a device or a zone with networks,
+                with a hint for a typo in upper or lower case
+              </li>
+              <li>
+                ports (<code>tcp/1</code> to <code>tcp/65535</code>, <code>udp/…</code>, <code>random</code>), VLANs 1
+                to 4094, IP and MAC addresses
+              </li>
+              <li>lines that contradict or repeat each other</li>
+            </ul>
+            <p>
+              Exit code 0 if the file is valid, 1 otherwise. Whether the file says what you want is up to your review.
+            </p>
+          </div>
+        </Step>
+
+        <Step
+          id="step-plan"
+          topic="state"
+          stack
+          n="9"
+          title="See the tests"
+          icon="vlan"
+          command="fwcheck plan"
+          summary="nothing is sent yet"
+          lead="See every test before anything is sent: per network pair the expected result and the line that decides it."
+          input="fwcheck.yaml"
+          output={`${plan.tests} tests`}
+        >
+          <Fragment slot="before">
+            <CodeFile name="fwcheck.yaml, the lines of zone IoT" lines={iotLines} label="The lines of zone IoT" />
+          </Fragment>
+          <Fragment slot="after">
+            <ZoneMatrix mode="plan" label="Zone matrix with the number of tests per cell" />
+            <details class="out">
+              <summary>
+                The full output of <code>fwcheck plan</code>
+              </summary>
+              <CodeFile name="fwcheck plan" terminal kind="output" lines={planOutput} label="Output of fwcheck plan" />
+            </details>
+          </Fragment>
+          <Snippet code="fwcheck plan" title="terminal" />
+          <div class="ws-prose">
+            <p>
+              A dry run, offline: for every network the checker sends from, every target with allow or block, the
+              deciding line and the ports. One test is one port from one network to one target, so the{' '}
+              {desired.expect.length} lines of the example become {plan.tests} tests from {plan.networks} networks.
+            </p>
+            <p>After the tests, plan lists what deserves a look (the example has none of these):</p>
+            <ul>
+              <li>
+                <strong>Not testable:</strong> lines with a device as source; the checker cannot send as a device.
+              </li>
+              <li>
+                <strong>Not covered:</strong> network pairs, the gateway or the internet that no line applies to.
+              </li>
+              <li>
+                <strong>Never decides:</strong> lines that more specific lines always override.
+              </li>
+              <li>
+                <strong>Conflicts:</strong> equally specific lines that disagree. Only these make plan fail (exit code
+                1).
+              </li>
+            </ul>
+          </div>
+        </Step>
+
+        <Step
+          id="step-run"
+          topic="test"
+          stack
+          n="10"
+          title="Send real packets"
+          icon="wall"
+          command="sudo fwcheck run"
+          summary="ok, FAIL or skip"
+          lead="On the checker: enter every namespace, connect to every target and compare with the plan."
+          input={`${plan.tests} tests`}
+          output="ok, FAIL, skip"
+        >
+          <Fragment slot="before">
+            <ZoneMatrix mode="plan" label="The tests of the plan, before the run" />
+          </Fragment>
+          <Fragment slot="after">
+            <ZoneMatrix mode="run" label="Zone matrix with the results of the run" focus="IoT → Internal" />
+            <CodeFile
+              name="fwcheck run, the block with the failed test"
+              terminal
+              kind="output"
+              lines={runExcerpt()}
+              label="The failed test in the output of fwcheck run"
+            />
+            <details class="out">
+              <summary>
+                The full output of <code>fwcheck run</code>
+              </summary>
+              <CodeFile name="fwcheck run" terminal kind="output" lines={runOutput} label="Output of fwcheck run" />
+            </details>
+          </Fragment>
+          <Snippet code={RUN} title="terminal" />
+          <div class="ws-prose">
+            <p>
+              <code>sudo</code> drops environment variables, so pass the ones of run on as above (or set them for root).
+              The API key is not needed: run never talks to UniFi. Before sending anything, run stops if the file has a
+              conflict or a namespace is missing or has no IPv4 address.
+            </p>
+            <h3>Reading the result</h3>
+            <p>
+              The example has one <strong>FAIL</strong>: {failed.from} reached {failed.to} on {failed.ports.join(', ')},
+              but line {failed.line} says block. Someone allowed HTTPS from the smart home devices to the home network,
+              maybe for a test that was never removed. Fix it in UniFi, or if it is meant to be, write it into the file
+              with a why.
+            </p>
+            <p>
+              The <strong>skips</strong> are the tests to the internet: <code>FWCHECK_INTERNET_HOST</code> is not set,
+              so nothing is sent outside. Skipped tests do not fail the run; exit code 1 means at least one test failed.
+              <code>tcp/{RANDOM_PORT}</code> is the random port of this run.
+            </p>
+          </div>
+          <Callout kind="important" label="Before you set FWCHECK_INTERNET_HOST">
+            <p>
+              The host must answer on every port tested to <code>internet</code>, by accepting or by refusing. A port it
+              silently drops looks like your firewall blocking, so an allow test fails. The internet lines of the
+              example name no ports, so they test {desired.ports.join(', ')}, and most web servers drop tcp/22 and
+              random ports. In your review, give those lines the ports the host serves, for example{' '}
+              <code>ports: [tcp/80, tcp/443]</code>, or choose a host of your own that refuses closed ports.
+            </p>
+          </Callout>
+          <details class="out">
+            <summary>How a test is decided, and the limits</summary>
+            <div class="ws-prose">
+              <ul>
+                <li>
+                  <strong>To another network</strong>, fwcheck opens a short-lived test port in that network's namespace
+                  and connects to it. Only an established connection counts as reached: a refusal can only come from the
+                  firewall.
+                </li>
+                <li>
+                  <strong>To a device, the gateway or the internet</strong>, it connects to the real target. A
+                  connection or a refusal means the firewall let the packet through; a timeout or "unreachable" counts
+                  as blocked.
+                </li>
+                <li>
+                  <strong>UDP</strong> to real targets is only tested on port 53, with a DNS query; other UDP ports are
+                  skipped. Between networks any UDP port works.
+                </li>
+                <li>
+                  <code>gateway</code> is the default gateway of the namespace, <code>internet</code> is{' '}
+                  <code>FWCHECK_INTERNET_HOST</code>, resolved once on the checker. A device is tested at the first IPv4
+                  address in the file.
+                </li>
+              </ul>
+              <h3>Limits</h3>
+              <ul>
+                <li>
+                  An offline device looks blocked: a block test passes, an allow test fails. Run with your devices on.
+                </li>
+                <li>A device's own firewall that silently drops looks the same as UniFi blocking.</li>
+                <li>Devices with only a MAC or IPv6 address are skipped; IPv6 and ICMP are not tested.</li>
+              </ul>
+            </div>
+          </details>
+          <details class="out">
+            <summary>Why test, instead of reading the rules?</summary>
+            <div class="ws-prose">
+              <p>
+                <strong>Rules drift quietly.</strong> A policy added for a quick test, a network moved to another zone,
+                an update that changes a default. The zone matrix still looks fine at a glance, and nobody notices that
+                the smart TV can now reach the NAS admin page.
+              </p>
+              <p>
+                <strong>Reading rules is not testing.</strong> fwcheck does not interpret rules. It opens real
+                connections from every VLAN to every other network, the gateway, single devices and the internet, and
+                checks what actually got through the firewall.
+              </p>
+              <p>
+                <strong>What you get:</strong> a desired state in plain YAML that you reviewed once, a plan of every
+                test it implies, and a run that reports ok, FAIL or skip per test with the line of your file. The exit
+                code makes it fit any scheduler.
+              </p>
+            </div>
+          </details>
+        </Step>
+
+        <Step
+          id="step-schedule"
+          topic="test"
+          n="11"
+          title="Run it every hour"
+          icon="clock"
+          summary="a systemd timer"
+          lead="Let systemd run the tests every hour and keep every result in the journal."
+          input="one manual run"
+          output="a timer"
+        >
+          <Fragment slot="before">
+            <CodeFile
+              name="terminal"
+              terminal
+              kind="output"
+              label="One manual run"
+              lines={[{ text: '$ sudo fwcheck run fwcheck.yaml' }, { text: `fwcheck.yaml: ${run.tests} tests: …` }]}
+            />
+            <p class="ws-muted small">Once, when you remember it.</p>
+          </Fragment>
+          <Fragment slot="after">
+            <ol class="sched" role="list">
+              <li>
+                <code>fwcheck.timer</code> every hour, 5 minutes after boot
+              </li>
+              <li>
+                <code>fwcheck.service</code> runs the tests once
+              </li>
+              <li>the results land in the journal</li>
+              <li>
+                a failed test fails the unit: it shows up in <code>systemctl --failed</code>
+              </li>
+            </ol>
+          </Fragment>
+          <div class="ws-prose">
+            <p>
+              fwcheck runs once and exits; repeating it is the job of a scheduler. With systemd: the configuration of
+              run in an environment file, the reviewed file next to it, a service and a timer.
+            </p>
+          </div>
+          <Snippet code={FWCHECK_ENV} lang="ini" title="/etc/fwcheck/fwcheck.env" />
+          <div class="ws-prose">
+            <p>
+              <code>FWCHECK_INTERNET_HOST</code> stays commented out until the internet lines of your file name ports
+              that host answers on (see <a href="#step-run">Send real packets</a>); otherwise every scheduled run fails.
+            </p>
+          </div>
+          <Snippet code={FWCHECK_UNIT} lang="ini" title="/etc/systemd/system/fwcheck.service" />
+          <Snippet code={FWCHECK_TIMER} lang="ini" title="/etc/systemd/system/fwcheck.timer" />
+          <Snippet code={SCHEDULE} title="terminal" />
+          <Callout kind="example">
+            <p>
+              The service runs as root, limited to the two capabilities fwcheck needs: entering namespaces and opening
+              test ports below 1024. The sandboxing lines are a starting point; if run reports a missing namespace under
+              systemd but not in your shell, remove them first.
+            </p>
+          </Callout>
+          <div class="ws-prose">
+            <p>
+              Reporting the results to Home Assistant over MQTT is planned. Until then the exit code and the journal are
+              the alarm. Export from time to time and compare the new draft with your file: UniFi may have changed.
+            </p>
+          </div>
+        </Step>
+      </Journey>
     </div>
-  </section>
+    <div class="ws-wrap">
+      <nav class="more" aria-label="Everything else">
+        <p>Everything else:</p>
+        <a class="ws-btn ws-btn--line" href="/reference/">
+          Reference
+        </a>
+        <a class="ws-btn ws-btn--line" href="/troubleshooting/">
+          Troubleshooting
+        </a>
+        <a class="ws-btn ws-btn--line" href={REPO.releases}>
+          Releases
+        </a>
+      </nav>
+    </div>
+  </div>
+  <StepDrawer />
 </SiteLayout>
 
 <style>
@@ -1152,7 +1130,7 @@ const sources = desired.networks.length;
     color: var(--ws-muted);
     line-height: 1.4;
   }
-  @container ws (max-width: 399px) {
+  @container ws (max-width: 359px) {
     .need {
       grid-template-columns: minmax(0, 1fr);
     }
@@ -1169,6 +1147,42 @@ const sources = desired.networks.length;
   .example {
     display: grid;
     gap: 16px;
+  }
+  /* Set up next to Run a check, as two columns of one-line steps */
+  .two {
+    display: grid;
+    gap: 48px;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  @container ws (min-width: 960px) {
+    .two {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 40px;
+    }
+  }
+  .more {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    margin-top: 40px;
+    padding-top: 18px;
+    border-top: 1px dashed var(--ws-line);
+  }
+  .more > a.ws-btn {
+    min-height: 44px;
+    padding: 9px 16px;
+    font-size: 16px;
+    box-shadow: none;
+    border: 2px dashed var(--ws-line);
+  }
+  .more > a.ws-btn:hover {
+    border-color: var(--ws-marker);
+  }
+  .more p {
+    margin-right: 6px;
+    color: var(--ws-muted);
+    font-weight: 600;
   }
   .again {
     display: flex;
@@ -1259,40 +1273,5 @@ const sources = desired.networks.length;
     border: 2px solid var(--ws-marker);
     font-weight: 800;
     font-size: 13px;
-  }
-  .status {
-    display: grid;
-    gap: 20px;
-    grid-template-columns: minmax(0, 1fr);
-  }
-  @container ws (min-width: 860px) {
-    .status {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-  }
-  .status ul {
-    display: grid;
-    gap: 8px;
-    margin-top: 4px;
-  }
-  .status li {
-    padding-left: 28px;
-    position: relative;
-  }
-  .status li::before {
-    position: absolute;
-    left: 0;
-    font-weight: 800;
-  }
-  .check li::before {
-    content: '✓';
-    color: var(--fw-allow-ink);
-  }
-  .plan li::before {
-    content: '…';
-    color: var(--ws-marker);
-  }
-  .status p {
-    margin-top: 6px;
   }
 </style>

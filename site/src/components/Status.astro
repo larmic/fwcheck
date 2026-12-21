@@ -1,0 +1,87 @@
+---
+// Where fwcheck stands: what works today and what is planned.
+import { REPO } from '../data/site';
+---
+
+<section class="ws-sec" id="status" aria-labelledby="status-title">
+  <div class="ws-wrap">
+    <div class="ws-sec-head">
+      <h2 class="ws-scribble" id="status-title">
+        What works, what is planned
+      </h2>
+      <p>fwcheck is young. This is where it stands.</p>
+    </div>
+    <div class="status">
+      <div class="ws-card ws-mat-grass">
+        <div class="ws-card__body">
+          <h3>Works today</h3>
+          <ul role="list" class="check">
+            <li>
+              <code>export</code>, <code>draft</code>, <code>validate</code>, <code>plan</code> and <code>run</code>
+            </li>
+            <li>Results on the console, exit code 0 or 1 for schedulers</li>
+            <li>TCP tests and DNS over UDP, IPv4</li>
+            <li>Release binaries for Linux arm64, armv7 and amd64</li>
+          </ul>
+        </div>
+      </div>
+      <div class="ws-card ws-mat-metal">
+        <div class="ws-card__body">
+          <h3>Planned</h3>
+          <ul role="list" class="plan">
+            <li>
+              <code>drift</code>: compare a new export with your file, without the checker
+            </li>
+            <li>Results to Home Assistant over MQTT</li>
+            <li>Devices known only by their MAC address, resolved through UniFi</li>
+          </ul>
+          <p class="ws-muted small">
+            Not part of fwcheck: setting up namespaces and scheduling. Not tested: IPv6 and ICMP. Ideas and bugs:{' '}
+            <a href={REPO.issues}>GitHub issues</a>.
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+  .small {
+    font-size: 15px;
+  }
+  .status {
+    display: grid;
+    gap: 20px;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  @container ws (min-width: 860px) {
+    .status {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  .status ul {
+    display: grid;
+    gap: 8px;
+    margin-top: 4px;
+  }
+  .status li {
+    padding-left: 28px;
+    position: relative;
+  }
+  .status li::before {
+    position: absolute;
+    left: 0;
+    font-weight: 800;
+  }
+  .check li::before {
+    content: '✓';
+    color: var(--fw-allow-ink);
+  }
+  .plan li::before {
+    content: '…';
+    color: var(--ws-marker);
+  }
+  .status p {
+    margin-top: 6px;
+  }
+</style>

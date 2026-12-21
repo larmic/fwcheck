@@ -1,10 +1,8 @@
 ---
-// A journey: steps below each other, joined by a felt-tip line with an arrow between every two steps (Step.astro).
-// The steps are <details>: everything works without JavaScript. The small script only adds comfort:
-//   - a link to a step (#step-run) or to something inside a closed step opens it
-//   - "Open all steps" / "Close all steps"
-//   - hovering or focusing a matrix cell highlights its YAML lines, and a YAML line its cell
-//   - printing opens every step
+// A journey: one column of steps (Step.astro), one line each. Two journeys sit side by side on wide screens. A step
+// opens in the drawer (StepDrawer.astro); without JavaScript it opens in place as a <details>.
+// The small script only adds comfort: hovering or focusing a matrix cell highlights its YAML lines, and a YAML line
+// its cell; hints marked data-js-only appear.
 interface Props {
   id: string;
   title: string;
@@ -12,37 +10,28 @@ interface Props {
 const { id, title } = Astro.props;
 ---
 
-<section class="ws-sec journey" id={id} aria-labelledby={`${id}-title`}>
-  <div class="ws-wrap">
-    <div class="ws-sec-head">
-      <h2 class="ws-scribble" id={`${id}-title`}>
-        {title}
-      </h2>
-      <slot name="intro" />
-    </div>
-    <div class="tools" data-js-only hidden>
-      <button type="button" class="ws-btn ws-btn--line ws-btn--sm" data-toggle-all aria-controls={`${id}-steps`}>
-        Open all steps
-      </button>
-    </div>
-    <ol class="flow" role="list" id={`${id}-steps`}>
-      <slot />
-    </ol>
-    <slot name="outro" />
+<section class="journey" id={id} aria-labelledby={`${id}-title`}>
+  <div class="ws-sec-head">
+    <h2 class="ws-scribble" id={`${id}-title`}>
+      {title}
+    </h2>
+    <slot name="intro" />
   </div>
+  <ol class="flow" role="list" id={`${id}-steps`}>
+    <slot />
+  </ol>
+  <slot name="outro" />
 </section>
 
 <style>
-  .tools:not([hidden]) {
-    display: flex;
-    justify-content: flex-end;
-    margin-bottom: 14px;
+  .journey {
+    min-width: 0;
+    scroll-margin-top: 16px;
   }
   .flow > :global(*) {
     min-width: 0;
   }
   .flow {
-    position: relative;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 10px;
@@ -50,26 +39,6 @@ const { id, title } = Astro.props;
 </style>
 
 <script>
-  const closed = (el: Element | null): HTMLDetailsElement | null => el?.closest('details:not([open])') ?? null;
-
-  function openTarget() {
-    const id = decodeURIComponent(location.hash.slice(1));
-    const target = id ? document.getElementById(id) : null;
-    if (!target) return;
-    const step = target.matches('li') ? target.querySelector('details') : null;
-    if (step && !step.open) step.open = true;
-    for (let d = closed(target); d; d = closed(d.parentElement)) d.open = true;
-    target.scrollIntoView({ block: target.matches('li') ? 'start' : 'center' });
-  }
-
-  function syncToggles() {
-    for (const button of document.querySelectorAll<HTMLButtonElement>('[data-toggle-all]')) {
-      const list = document.getElementById(button.getAttribute('aria-controls') ?? '');
-      const all = [...(list?.querySelectorAll('details') ?? [])];
-      button.textContent = all.length > 0 && all.every((d) => d.open) ? 'Close all steps' : 'Open all steps';
-    }
-  }
-
   function hot(el: Element | null, on: boolean) {
     const ids = el?.getAttribute('data-lines') ?? el?.getAttribute('data-cell') ?? '';
     for (const id of ids.split(' ')) if (id) document.getElementById(id)?.classList.toggle('is-hot', on);
@@ -78,20 +47,7 @@ const { id, title } = Astro.props;
   const linked = (e: Event) => (e.target as Element | null)?.closest?.('[data-lines], [data-cell]') ?? null;
 
   for (const el of document.querySelectorAll<HTMLElement>('[data-js-only]')) el.hidden = false;
-  syncToggles();
-  if (location.hash) openTarget();
-  addEventListener('hashchange', openTarget);
   addEventListener('beforeprint', () => document.querySelectorAll('details').forEach((d) => (d.open = true)));
-  document.addEventListener('toggle', syncToggles, true);
-  document.addEventListener('click', (e) => {
-    const button = (e.target as Element).closest('[data-toggle-all]');
-    if (!button) return;
-    const list = document.getElementById(button.getAttribute('aria-controls') ?? '');
-    const all = [...(list?.querySelectorAll('details') ?? [])];
-    const open = !all.every((d) => d.open);
-    for (const d of all) d.open = open;
-    syncToggles();
-  });
   for (const type of ['mouseover', 'focusin'] as const) document.addEventListener(type, (e) => hot(linked(e), true));
   for (const type of ['mouseout', 'focusout'] as const) document.addEventListener(type, (e) => hot(linked(e), false));
 </script>

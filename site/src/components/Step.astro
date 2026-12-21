@@ -1,7 +1,8 @@
 ---
-// One step of a journey: a native <details>, so it opens without JavaScript, by keyboard and for screen readers.
-// Closed it is one line: a small drawing, the name, the command or one short sentence, and "Details". Open it shows
-// what goes in and comes out, "Before" and "After" side by side (stacked on phones), then the commands and details.
+// One step of a journey, one line: a small drawing, the name, the command or a few words, and "Details". With
+// JavaScript the details open in the drawer (StepDrawer.astro), which borrows the body of this step while it is open;
+// without, the step is a native <details> and opens in place. The details show what goes in and comes out, "Before"
+// and "After" side by side (stacked when narrow), then the commands and the rest.
 // The topic gives the step its colour and its category label (src/data/topics.ts), the way cards on larmic.de show
 // their topic.
 import { TOPICS, matClass, type Topic } from '../data/topics';
@@ -25,7 +26,7 @@ const { id, n, title, topic, icon, command, summary, lead, input, output, open =
 const hasBoards = Astro.slots.has('before') || Astro.slots.has('after');
 ---
 
-<li class:list={['step', matClass(topic)]} id={id}>
+<li class:list={['step', matClass(topic)]} id={id} data-kicker={TOPICS[topic].label} data-title={title}>
   <details class="card" open={open}>
     <summary>
       <span class="ic">
@@ -37,11 +38,16 @@ const hasBoards = Astro.slots.has('before') || Astro.slots.has('after');
         </span>
         <span class="title">{title}</span>
         <span class="sum">
-          <span class="topic" aria-hidden="true">
-            {TOPICS[topic].label}
-          </span>
-          {command && <code>{command}</code>}
-          <span>{summary}</span>
+          {command ? (
+            <code>{command}</code>
+          ) : (
+            <>
+              <span class="topic" aria-hidden="true">
+                {TOPICS[topic].label}
+              </span>
+              <span>{summary}</span>
+            </>
+          )}
         </span>
       </span>
       <span class="go" aria-hidden="true">
@@ -49,7 +55,7 @@ const hasBoards = Astro.slots.has('before') || Astro.slots.has('after');
         <span class="chev"></span>
       </span>
     </summary>
-    <div class="body">
+    <div class="body" data-step-body>
       <p class="lead">{lead}</p>
       <p class="io">
         <span class="chip">{input}</span>
@@ -169,8 +175,7 @@ const hasBoards = Astro.slots.has('before') || Astro.slots.has('after');
     font-size: 13.5px;
   }
   .topic {
-    color: var(--mat-ink, var(--ws-ink));
-    font-weight: 800;
+    color: var(--ws-muted);
   }
   .topic::after {
     content: ' ·';
@@ -188,24 +193,21 @@ const hasBoards = Astro.slots.has('before') || Astro.slots.has('after');
   .chev {
     position: relative;
     flex: none;
-    width: 28px;
-    height: 28px;
-    border-radius: 50%;
-    border: 2px solid var(--ws-line);
-    background: var(--ws-surface);
+    width: 18px;
+    height: 18px;
   }
   .chev::before {
     content: '';
     position: absolute;
     inset: 0;
     background: var(--ws-marker);
-    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 6l4 4 4-4' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
-      no-repeat center / 16px;
-    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 6l4 4 4-4' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
-      no-repeat center / 16px;
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M6 4l4 4-4 4' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+      no-repeat center / 18px;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M6 4l4 4-4 4' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+      no-repeat center / 18px;
   }
   .card[open] .chev {
-    transform: rotate(180deg);
+    transform: rotate(90deg);
     border-color: var(--ws-gold);
   }
   .body {
