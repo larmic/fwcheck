@@ -57,7 +57,7 @@ func enter(name string, fn func() error) error {
 	}
 	defer func() { _ = f.Close() }()
 
-	if _, _, errno := syscall.RawSyscall(syscall.SYS_SETNS, f.Fd(), syscall.CLONE_NEWNET, 0); errno != 0 {
+	if _, _, errno := syscall.RawSyscall(sysSetns, f.Fd(), syscall.CLONE_NEWNET, 0); errno != 0 {
 		if errno == syscall.EPERM {
 			return fmt.Errorf("enter network namespace %s: %w (run as root or with CAP_SYS_ADMIN)", name, errno)
 		}
