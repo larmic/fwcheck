@@ -1,0 +1,66 @@
+---
+// The own policies of the example, reduced from the table UniFi shows below the zone matrix.
+import { POLICIES } from '../data/example';
+---
+
+<section class="ws-table pt" aria-label="Own policies of the example network (scrolls sideways)" tabindex="0">
+  <table>
+    <thead>
+      <tr>
+        <th scope="col">Name</th>
+        <th scope="col">Action</th>
+        <th scope="col">Protocol</th>
+        <th scope="col">Src. zone</th>
+        <th scope="col">Src.</th>
+        <th scope="col">Dst. zone</th>
+        <th scope="col">Dst.</th>
+        <th scope="col">Dst. port</th>
+      </tr>
+    </thead>
+    <tbody>
+      {POLICIES.map((p) => (
+        <tr>
+          <th scope="row">{p.name}</th>
+          <td>
+            <span class:list={['act', p.action === 'Allow' ? 'is-allow' : 'is-block']}>{p.action}</span>
+          </td>
+          <td>{p.protocol}</td>
+          <td>
+            <span class="ws-pill">{p.srcZone}</span>
+          </td>
+          <td>{p.src}</td>
+          <td>
+            <span class="ws-pill">{p.dstZone}</span>
+          </td>
+          <td>{p.dst}</td>
+          <td>{p.dstPort}</td>
+        </tr>
+      ))}
+    </tbody>
+  </table>
+</section>
+
+<style>
+  .pt table {
+    font-size: 15px;
+    white-space: nowrap;
+  }
+  .pt tbody th {
+    font-weight: 700;
+  }
+  .act {
+    display: inline-block;
+    padding: 0 8px;
+    border-radius: 4px;
+    font-weight: 700;
+    font-size: 14px;
+  }
+  .act.is-allow {
+    background: var(--fw-allow-bg);
+    border: 1px solid var(--fw-allow-line);
+  }
+  .act.is-block {
+    background: var(--fw-block-bg);
+    border: 1px solid var(--fw-block-line);
+  }
+</style>

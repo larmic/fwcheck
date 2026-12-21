@@ -1,0 +1,67 @@
+[
+  {
+    "id": "zone-internal",
+    "name": "Internal",
+    "networkIds": [
+      "net-home"
+    ],
+    "metadata": {
+      "origin": "SYSTEM_DEFINED"
+    }
+  },
+  {
+    "id": "zone-external",
+    "name": "External",
+    "networkIds": [],
+    "metadata": {
+      "origin": "SYSTEM_DEFINED"
+    }
+  },
+  {
+    "id": "zone-gateway",
+    "name": "Gateway",
+    "networkIds": [],
+    "metadata": {
+      "origin": "SYSTEM_DEFINED"
+    }
+  },
+  {
+    "id": "zone-vpn",
+    "name": "Vpn",
+    "networkIds": [],
+    "metadata": {
+      "origin": "SYSTEM_DEFINED"
+    }
+  },
+  {
+    "id": "zone-hotspot",
+    "name": "Hotspot",
+    "networkIds": [
+      "net-guest"
+    ],
+    "metadata": {
+      "origin": "SYSTEM_DEFINED"
+    }
+  },
+  {
+    "id": "zone-iot",
+    "name": "IoT",
+    "networkIds": [
+      "net-smart",
+      "net-media"
+    ],
+    "metadata": {
+      "origin": "SYSTEM_DEFINED"
+    }
+  },
+  {
+    "id": "zone-management",
+    "name": "Management",
+    "networkIds": [
+      "net-mgmt"
+    ],
+    "metadata": {
+      "origin": "SYSTEM_DEFINED"
+    }
+  }
+]

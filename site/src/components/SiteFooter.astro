@@ -1,0 +1,41 @@
+---
+// Footer of every page: what this is, the project links, and the legal notice and privacy statement of larmic.de
+// (absolute links: the subdomain has no pages of its own for them; both pages are in German).
+import { LEGAL, REPO } from '../data/site';
+
+const year = new Date().getFullYear();
+---
+
+<footer class="ws-foot">
+  <div class="ws-wrap ws-foot__grid">
+    <p class="ws-foot__me">
+      <strong>fwcheck</strong>
+      <br />
+      An open-source side project by Lars Michaelis, <a href={LEGAL.home}>larmic.de</a>
+    </p>
+    <nav aria-label="Project">
+      <ul class="ws-foot__links">
+        <li>
+          <a href={REPO.url}>Source code</a>
+        </li>
+        <li>
+          <a href={REPO.issues}>Issues</a>
+        </li>
+        <li>
+          <a href={REPO.releases}>Releases</a>
+        </li>
+      </ul>
+    </nav>
+  </div>
+  <div class="ws-wrap">
+    <p class="ws-foot__legal">
+      <a href={LEGAL.imprint} hreflang="de">
+        Legal notice (Impressum)
+      </a>
+      <a href={LEGAL.privacy} hreflang="de">
+        Privacy (Datenschutz)
+      </a>
+      <span>© {year} larmic.de</span>
+    </p>
+  </div>
+</footer>

@@ -1,0 +1,53 @@
+---
+// Frame of every page: head data (canonical, Open Graph), header, content, footer.
+// Nunito is bundled locally (no request to font servers, Latin only). No client router: full page loads.
+import '@fontsource/nunito/latin-400.css';
+import '@fontsource/nunito/latin-600.css';
+import '@fontsource/nunito/latin-700.css';
+import '@fontsource/nunito/latin-800.css';
+import '../styles/werkstatt.css';
+import SiteFooter from '../components/SiteFooter.astro';
+import SiteHeader from '../components/SiteHeader.astro';
+import { SITE } from '../data/site';
+
+interface Props {
+  title?: string;
+  description?: string;
+  noindex?: boolean; // e.g. 404: not indexed, no canonical
+}
+const { title, description = SITE.description, noindex = false } = Astro.props;
+const fullTitle = title ? `${title} – ${SITE.title}` : `${SITE.title} – test your UniFi firewall from every VLAN`;
+const canonical = new URL(Astro.url.pathname, Astro.site);
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{fullTitle}</title>
+    <meta name="description" content={description} />
+    {noindex ? <meta name="robots" content="noindex" /> : <link rel="canonical" href={canonical} />}
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <meta name="color-scheme" content="light dark" />
+    {/* theme-color must match --ws-board (werkstatt.css, section 1/2) */}
+    <meta name="theme-color" content="#f7f8f5" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#141a24" media="(prefers-color-scheme: dark)" />
+    <meta property="og:title" content={fullTitle} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content={SITE.title} />
+    <meta property="og:locale" content="en_US" />
+  </head>
+  <body class="ws">
+    <a class="ws-skip" href="#content">
+      Skip to content
+    </a>
+    <SiteHeader />
+    <main id="content" tabindex="-1" class="ws-main">
+      <slot />
+    </main>
+    <SiteFooter />
+  </body>
+</html>

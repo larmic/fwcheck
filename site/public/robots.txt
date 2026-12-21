@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://fwcheck.larmic.de/sitemap-index.xml

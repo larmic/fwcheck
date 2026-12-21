@@ -27,3 +27,11 @@ go.work.sum
 # fwcheck export snapshots and the desired state: they describe your network, never commit them
 /export/
 /fwcheck.yaml
+
+# The guide (site/): dependencies, build output, test reports
+/site/node_modules/
+/site/dist/
+/site/.astro/
+/site/coverage/
+/site/test-results/
+/site/playwright-report/

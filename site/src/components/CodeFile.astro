@@ -1,0 +1,131 @@
+---
+// A file or a terminal, line by line: line numbers, anchors (#draft-L42) the zone matrix links to, marks for added,
+// removed, failed or highlighted lines and a small note per line (e.g. the matrix cell a YAML line comes from).
+// The text stays real text in a <pre>; colours come from the tokenizers in lib/highlight.
+import { outputTokens, yamlTokens, type Token } from '../lib/highlight';
+
+export type Line = {
+  n?: number; // line number in the file; none for output
+  text: string;
+  mark?: 'add' | 'del' | 'hot' | 'fail' | 'ok';
+  note?: string; // shown at the end of the line
+  cell?: string; // id of the matrix cell this line belongs to (hover highlights it)
+};
+
+interface Props {
+  name: string; // file name or command, shown in the bar
+  lines: Line[];
+  kind?: 'yaml' | 'output' | 'sh';
+  terminal?: boolean; // the bar shows a terminal and the first line is the command
+  prefix?: string; // id prefix for line anchors
+  label?: string; // accessible name of the scrollable block
+}
+const { name, lines, kind = 'yaml', terminal = false, prefix, label } = Astro.props;
+const tokens = (text: string): Token[] =>
+  kind === 'yaml' ? yamlTokens(text) : kind === 'output' ? outputTokens(text) : [{ kind: 'text', text }];
+const MARK_LABEL = { add: 'added: ', del: 'removed: ', fail: 'failed: ', hot: '', ok: '' } as const;
+const numbered = lines.some((l) => l.n !== undefined);
+---
+
+<figure class:list={['code', 'cf', { 'is-terminal': terminal }]}>
+  <figcaption>{name}</figcaption>
+  <pre tabindex="0" aria-label={label ?? name} class:list={{ numbered }}><code>{lines.map((l) => (
+    <span
+      class:list={['cl', l.mark && `m-${l.mark}`]}
+      id={prefix && l.n !== undefined && l.mark !== 'del' ? `${prefix}-L${l.n}` : undefined}
+      data-cell={l.cell}
+    >{numbered && <span class="ln" aria-hidden="true">{l.mark === 'del' ? '-' : l.mark === 'add' ? '+' : l.n ?? ''}</span>}{l.mark && MARK_LABEL[l.mark] && <span class="ws-sr">{MARK_LABEL[l.mark]}</span>}{tokens(l.text).map((t) => t.kind === 'text' ? t.text : <span class={`t-${t.kind}`}>{t.text}</span>)}{l.note && <span class="cl-note">{l.note}</span>}{'\n'}</span>
+  ))}</code></pre>
+</figure>
+
+<style>
+  .cf {
+    min-width: 0;
+  }
+  pre {
+    font-size: 13.5px;
+    line-height: 1.65;
+  }
+  code {
+    display: block;
+    width: max-content;
+    min-width: 100%;
+  }
+  .cl {
+    display: block;
+    padding-inline: 4px 10px;
+    border-radius: 3px;
+    scroll-margin-block: 80px;
+  }
+  .ln {
+    display: inline-block;
+    width: 2.6em;
+    padding-right: 1em;
+    text-align: right;
+    color: var(--ws-code-line);
+    user-select: none;
+  }
+  .t-key {
+    color: #7fd1f5;
+  }
+  .t-bool {
+    color: #ffb454;
+  }
+  .t-name {
+    color: #a5d86e;
+  }
+  .t-comment,
+  .t-muted {
+    color: #9aa4b6;
+  }
+  .t-ok {
+    color: #8fdc7c;
+    font-weight: 700;
+  }
+  .t-fail {
+    color: #ff9e95;
+    font-weight: 700;
+  }
+  .t-skip {
+    color: #c9d1dd;
+    font-weight: 700;
+  }
+  .m-add {
+    background: rgba(143, 220, 124, 0.16);
+    box-shadow: inset 3px 0 0 #8fdc7c;
+  }
+  .m-del {
+    background: rgba(255, 158, 149, 0.14);
+    box-shadow: inset 3px 0 0 #ff9e95;
+    text-decoration: line-through;
+    text-decoration-color: rgba(255, 158, 149, 0.6);
+  }
+  .m-hot,
+  .cl:target,
+  .cl:global(.is-hot) {
+    background: rgba(240, 165, 49, 0.18);
+    box-shadow: inset 3px 0 0 var(--ws-gold);
+  }
+  .m-fail {
+    background: rgba(255, 158, 149, 0.16);
+    box-shadow: inset 3px 0 0 #ff9e95;
+  }
+  .m-ok {
+    background: rgba(143, 220, 124, 0.12);
+  }
+  .cl-note {
+    margin-left: 1.5em;
+    padding: 0 7px;
+    border-radius: 999px;
+    background: rgba(232, 236, 242, 0.12);
+    color: #c9d1dd;
+    font-family: var(--ws-font);
+    font-size: 12px;
+    font-weight: 700;
+    white-space: nowrap;
+    user-select: none;
+  }
+  .cl[data-cell] {
+    cursor: default;
+  }
+</style>

@@ -1,0 +1,1676 @@
+[
+  {
+    "id": "p1",
+    "enabled": true,
+    "name": "Allow All Traffic",
+    "index": 2147483647,
+    "action": {
+      "type": "ALLOW",
+      "allowReturnTraffic": false
+    },
+    "source": {
+      "zoneId": "zone-internal"
+    },
+    "destination": {
+      "zoneId": "zone-internal"
+    },
+    "ipProtocolScope": {
+      "ipVersion": "IPV4_AND_IPV6"
+    },
+    "loggingEnabled": false,
+    "reportFlowEnabled": false,
+    "metadata": {
+      "origin": "SYSTEM_DEFINED"
+    }
+  },
+  {
+    "id": "p2",
+    "enabled": true,
+    "name": "Allow Return Traffic",
+    "index": 30000,
+    "action": {
+      "type": "ALLOW",
+      "allowReturnTraffic": false
+    },
+    "source": {
+      "zoneId": "zone-internal"
+    },
+    "destination": {
+      "zoneId": "zone-internal"
+    },
+    "ipProtocolScope": {
+      "ipVersion": "IPV4_AND_IPV6"
+    },
+    "loggingEnabled": false,
+    "reportFlowEnabled": false,
+    "metadata": {
+      "origin": "SYSTEM_DEFINED"
+    },
+    "connectionStateFilter": [
+      "ESTABLISHED",
+      "RELATED"
+    ]
+  },
+  {
+    "id": "p3",
+    "enabled": true,
+    "name": "Allow All Traffic",
+    "index": 2147483647,
+    "action": {
+      "type": "ALLOW",
+      "allowReturnTraffic": false
+    },
+    "source": {
+      "zoneId": "zone-internal"
+    },
+    "destination": {
+      "zoneId": "zone-external"
+    },
+    "ipProtocolScope": {
+      "ipVersion": "IPV4_AND_IPV6"
+    },
+    "loggingEnabled": false,
+    "reportFlowEnabled": false,
+    "metadata": {
+      "origin": "SYSTEM_DEFINED"
+    }
+  },
+  {
+    "id": "p4",
+    "enabled": true,
+    "name": "Allow Return Traffic",
+    "index": 30000,
+    "action": {
+      "type": "ALLOW",
+      "allowReturnTraffic": false
+    },
+    "source": {
+      "zoneId": "zone-internal"
+    },
+    "destination": {
+      "zoneId": "zone-external"
+    },
+    "ipProtocolScope": {
+      "ipVersion": "IPV4_AND_IPV6"
+    },
+    "loggingEnabled": false,
+    "reportFlowEnabled": false,
+    "metadata": {
+      "origin": "SYSTEM_DEFINED"
+    },
+    "connectionStateFilter": [
+      "ESTABLISHED",
+      "RELATED"
+    ]
+  },
+  {
+    "id": "p5",
+    "enabled": true,
+    "name": "Allow All Traffic",
+    "index": 2147483647,
+    "action": {
+      "type": "ALLOW",
+      "allowReturnTraffic": false
+    },
+    "source": {
+      "zoneId": "zone-internal"
+    },
+    "destination": {
+      "zoneId": "zone-gateway"
+    },
+    "ipProtocolScope": {
+      "ipVersion": "IPV4_AND_IPV6"
+    },
+    "loggingEnabled": false,
+    "reportFlowEnabled": false,
+    "metadata": {
+      "origin": "SYSTEM_DEFINED"
+    }
+  },
+  {
+    "id": "p6",
+    "enabled": true,
+    "name": "Allow Return Traffic",
+    "index": 30000,
+    "action": {
+      "type": "ALLOW",
+      "allowReturnTraffic": false
+    },
+    "source": {
+      "zoneId": "zone-internal"
+    },
+    "destination": {
+      "zoneId": "zone-gateway"
+    },
+    "ipProtocolScope": {
+      "ipVersion": "IPV4_AND_IPV6"
+    },
+    "loggingEnabled": false,
+    "reportFlowEnabled": false,
+    "metadata": {
+      "origin": "SYSTEM_DEFINED"
+    },
+    "connectionStateFilter": [
+      "ESTABLISHED",
+      "RELATED"
+    ]
+  },
+  {
+    "id": "p7",
+    "enabled": true,
+    "name": "Block All Traffic",
+    "index": 2147483647,
+    "action": {
+      "type": "BLOCK"
+    },
+    "source": {
+      "zoneId": "zone-internal"
+    },
+    "destination": {
+      "zoneId": "zone-hotspot"
+    },
+    "ipProtocolScope": {
+      "ipVersion": "IPV4_AND_IPV6"
+    },
+    "loggingEnabled": false,
+    "reportFlowEnabled": false,
+    "metadata": {
+      "origin": "SYSTEM_DEFINED"
+    }
+  },
+  {
+    "id": "p8",
+    "enabled": true,
+    "name": "Allow All Traffic",
+    "index": 2147483647,
+    "action": {
+      "type": "ALLOW",
+      "allowReturnTraffic": false
+    },
+    "source": {
+      "zoneId": "zone-internal"
+    },
+    "destination": {
+      "zoneId": "zone-iot"
+    },
+    "ipProtocolScope": {
+      "ipVersion": "IPV4_AND_IPV6"
+    },
+    "loggingEnabled": false,
+    "reportFlowEnabled": false,
+    "metadata": {
+      "origin": "SYSTEM_DEFINED"
+    }
+  },
+  {
+    "id": "p9",
+    "enabled": true,
+    "name": "Allow Return Traffic",
+    "index": 30000,
+    "action": {
+      "type": "ALLOW",
+      "allowReturnTraffic": false
+    },
+    "source": {
+      "zoneId": "zone-internal"
+    },
+    "destination": {
+      "zoneId": "zone-iot"
+    },
+    "ipProtocolScope": {
+      "ipVersion": "IPV4_AND_IPV6"
+    },
+    "loggingEnabled": false,
+    "reportFlowEnabled": false,
+    "metadata": {
+      "origin": "SYSTEM_DEFINED"
+    },
+    "connectionStateFilter": [
+      "ESTABLISHED",
+      "RELATED"
+    ]
+  },
+  {
+    "id": "p10",
+    "enabled": true,
+    "name": "Allow All Traffic",
+    "index": 2147483647,
+    "action": {
+      "type": "ALLOW",
+      "allowReturnTraffic": false
+    },
+    "source": {
+      "zoneId": "zone-internal"
+    },
+    "destination": {
+      "zoneId": "zone-management"
+    },
+    "ipProtocolScope": {
+      "ipVersion": "IPV4_AND_IPV6"
+    },
+    "loggingEnabled": false,
+    "reportFlowEnabled": false,
+    "metadata": {
+      "origin": "SYSTEM_DEFINED"
+    }
+  },
+  {
+    "id": "p11",
+    "enabled": true,
+    "name": "Allow Return Traffic",
+    "index": 30000,
+    "action": {
+      "type": "ALLOW",
+      "allowReturnTraffic": false
+    },
+    "source": {
+      "zoneId": "zone-internal"
+    },
+    "destination": {
+      "zoneId": "zone-management"
+    },
+    "ipProtocolScope": {
+      "ipVersion": "IPV4_AND_IPV6"
+    },
+    "loggingEnabled": false,
+    "reportFlowEnabled": false,
+    "metadata": {
+      "origin": "SYSTEM_DEFINED"
+    },
+    "connectionStateFilter": [
+      "ESTABLISHED",
+      "RELATED"
+    ]
+  },
+  {
+    "id": "p12",
+    "enabled": true,
+    "name": "Block All Traffic",
+    "index": 2147483647,
+    "action": {
+      "type": "BLOCK"
+    },
+    "source": {
+      "zoneId": "zone-external"
+    },
+    "destination": {
+      "zoneId": "zone-internal"
+    },
+    "ipProtocolScope": {
+      "ipVersion": "IPV4_AND_IPV6"
+    },
+    "loggingEnabled": false,
+    "reportFlowEnabled": false,
+    "metadata": {
+      "origin": "SYSTEM_DEFINED"
+    }
+  },
+  {
+    "id": "p13",
+    "enabled": true,
+    "name": "Allow Return Traffic",
+    "index": 30000,
+    "action": {
+      "type": "ALLOW",
+      "allowReturnTraffic": false
+    },
+    "source": {
+      "zoneId": "zone-external"
+    },
+    "destination": {
+      "zoneId": "zone-internal"
+    },
+    "ipProtocolScope": {
+      "ipVersion": "IPV4_AND_IPV6"
+    },
+    "loggingEnabled": false,
+    "reportFlowEnabled": false,
+    "metadata": {
+      "origin": "SYSTEM_DEFINED"
+    },
+    "connectionStateFilter": [
+      "ESTABLISHED",
+      "RELATED"
+    ]
+  },
+  {
+    "id": "p14",
+    "enabled": true,
+    "name": "Allow All Traffic",
+    "index": 2147483647,
+    "action": {
+      "type": "ALLOW",
+      "allowReturnTraffic": false
+    },
+    "source": {
+      "zoneId": "zone-external"
+    },
+    "destination": {
+      "zoneId": "zone-external"
+    },
+    "ipProtocolScope": {
+      "ipVersion": "IPV4_AND_IPV6"
+    },
+    "loggingEnabled": false,
+    "reportFlowEnabled": false,
+    "metadata": {
+      "origin": "SYSTEM_DEFINED"
+    }
+  },
+  {
+    "id": "p15",
+    "enabled": true,
+    "name": "Allow Return Traffic",
+    "index": 30000,
+    "action": {
+      "type": "ALLOW",
+      "allowReturnTraffic": false
+    },
+    "source": {
+      "zoneId": "zone-external"
+    },
+    "destination": {
+      "zoneId": "zone-external"
+    },
+    "ipProtocolScope": {
+      "ipVersion": "IPV4_AND_IPV6"
+    },
+    "loggingEnabled": false,
+    "reportFlowEnabled": false,
+    "metadata": {
+      "origin": "SYSTEM_DEFINED"
+    },
+    "connectionStateFilter": [
+      "ESTABLISHED",
+      "RELATED"
+    ]
+  },
+  {
+    "id": "p16",
+    "enabled": true,
+    "name": "Block All Traffic",
+    "index": 2147483647,
+    "action": {
+      "type": "BLOCK"
+    },
+    "source": {
+      "zoneId": "zone-external"
+    },
+    "destination": {
+      "zoneId": "zone-gateway"
+    },
+    "ipProtocolScope": {
+      "ipVersion": "IPV4_AND_IPV6"
+    },
+    "loggingEnabled": false,
+    "reportFlowEnabled": false,
+    "metadata": {
+      "origin": "SYSTEM_DEFINED"
+    }
+  },
+  {
+    "id": "p17",
+    "enabled": true,
+    "name": "Block All Traffic",
+    "index": 2147483647,
+    "action": {
+      "type": "BLOCK"
+    },
+    "source": {
+      "zoneId": "zone-external"
+    },
+    "destination": {
+      "zoneId": "zone-hotspot"
+    },
+    "ipProtocolScope": {
+      "ipVersion": "IPV4_AND_IPV6"
+    },
+    "loggingEnabled": false,
+    "reportFlowEnabled": false,
+    "metadata": {
+      "origin": "SYSTEM_DEFINED"
+    }
+  },
+  {
+    "id": "p18",
+    "enabled": true,
+    "name": "Allow Return Traffic",
+    "index": 30000,
+    "action": {
+      "type": "ALLOW",
+      "allowReturnTraffic": false
+    },
+    "source": {
+      "zoneId": "zone-external"
+    },
+    "destination": {
+      "zoneId": "zone-hotspot"
+    },
+    "ipProtocolScope": {
+      "ipVersion": "IPV4_AND_IPV6"
+    },
+    "loggingEnabled": false,
+    "reportFlowEnabled": false,
+    "metadata": {
+      "origin": "SYSTEM_DEFINED"
+    },
+    "connectionStateFilter": [
+      "ESTABLISHED",
+      "RELATED"
+    ]
+  },
+  {
+    "id": "p19",
+    "enabled": true,
+    "name": "Block All Traffic",
+    "index": 2147483647,
+    "action": {
+      "type": "BLOCK"
+    },
+    "source": {
+      "zoneId": "zone-external"
+    },
+    "destination": {
+      "zoneId": "zone-iot"
+    },
+    "ipProtocolScope": {
+      "ipVersion": "IPV4_AND_IPV6"
+    },
+    "loggingEnabled": false,
+    "reportFlowEnabled": false,
+    "metadata": {
+      "origin": "SYSTEM_DEFINED"
+    }
+  },
+  {
+    "id": "p20",
+    "enabled": true,
+    "name": "Allow Return Traffic",
+    "index": 30000,
+    "action": {
+      "type": "ALLOW",
+      "allowReturnTraffic": false
+    },
+    "source": {
+      "zoneId": "zone-external"
+    },
+    "destination": {
+      "zoneId": "zone-iot"
+    },
+    "ipProtocolScope": {
+      "ipVersion": "IPV4_AND_IPV6"
+    },
+    "loggingEnabled": false,
+    "reportFlowEnabled": false,
+    "metadata": {
+      "origin": "SYSTEM_DEFINED"
+    },
+    "connectionStateFilter": [
+      "ESTABLISHED",
+      "RELATED"
+    ]
+  },
+  {
+    "id": "p21",
+    "enabled": true,
+    "name": "Block All Traffic",
+    "index": 2147483647,
+    "action": {
+      "type": "BLOCK"
+    },
+    "source": {
+      "zoneId": "zone-external"
+    },
+    "destination": {
+      "zoneId": "zone-management"
+    },
+    "ipProtocolScope": {
+      "ipVersion": "IPV4_AND_IPV6"
+    },
+    "loggingEnabled": false,
+    "reportFlowEnabled": false,
+    "metadata": {
+      "origin": "SYSTEM_DEFINED"
+    }
+  },
+  {
+    "id": "p22",
+    "enabled": true,
+    "name": "Allow Return Traffic",
+    "index": 30000,
+    "action": {
+      "type": "ALLOW",
+      "allowReturnTraffic": false
+    },
+    "source": {
+      "zoneId": "zone-external"
+    },
+    "destination": {
+      "zoneId": "zone-management"
+    },
+    "ipProtocolScope": {
+      "ipVersion": "IPV4_AND_IPV6"
+    },
+    "loggingEnabled": false,
+    "reportFlowEnabled": false,
+    "metadata": {
+      "origin": "SYSTEM_DEFINED"
+    },
+    "connectionStateFilter": [
+      "ESTABLISHED",
+      "RELATED"
+    ]
+  },
+  {
+    "id": "p23",
+    "enabled": true,
+    "name": "Allow All Traffic",
+    "index": 2147483647,
+    "action": {
+      "type": "ALLOW",
+      "allowReturnTraffic": false
+    },
+    "source": {
+      "zoneId": "zone-gateway"
+    },
+    "destination": {
+      "zoneId": "zone-internal"
+    },
+    "ipProtocolScope": {
+      "ipVersion": "IPV4_AND_IPV6"
+    },
+    "loggingEnabled": false,
+    "reportFlowEnabled": false,
+    "metadata": {
+      "origin": "SYSTEM_DEFINED"
+    }
+  },
+  {
+    "id": "p24",
+    "enabled": true,
+    "name": "Allow Return Traffic",
+    "index": 30000,
+    "action": {
+      "type": "ALLOW",
+      "allowReturnTraffic": false
+    },
+    "source": {
+      "zoneId": "zone-gateway"
+    },
+    "destination": {
+      "zoneId": "zone-internal"
+    },
+    "ipProtocolScope": {
+      "ipVersion": "IPV4_AND_IPV6"
+    },
+    "loggingEnabled": false,
+    "reportFlowEnabled": false,
+    "metadata": {
+      "origin": "SYSTEM_DEFINED"
+    },
+    "connectionStateFilter": [
+      "ESTABLISHED",
+      "RELATED"
+    ]
+  },
+  {
+    "id": "p25",
+    "enabled": true,
+    "name": "Allow All Traffic",
+    "index": 2147483647,
+    "action": {
+      "type": "ALLOW",
+      "allowReturnTraffic": false
+    },
+    "source": {
+      "zoneId": "zone-gateway"
+    },
+    "destination": {
+      "zoneId": "zone-external"
+    },
+    "ipProtocolScope": {
+      "ipVersion": "IPV4_AND_IPV6"
+    },
+    "loggingEnabled": false,
+    "reportFlowEnabled": false,
+    "metadata": {
+      "origin": "SYSTEM_DEFINED"
+    }
+  },
+  {
+    "id": "p26",
+    "enabled": true,
+    "name": "Allow Return Traffic",
+    "index": 30000,
+    "action": {
+      "type": "ALLOW",
+      "allowReturnTraffic": false
+    },
+    "source": {
+      "zoneId": "zone-gateway"
+    },
+    "destination": {
+      "zoneId": "zone-external"
+    },
+    "ipProtocolScope": {
+      "ipVersion": "IPV4_AND_IPV6"
+    },
+    "loggingEnabled": false,
+    "reportFlowEnabled": false,
+    "metadata": {
+      "origin": "SYSTEM_DEFINED"
+    },
+    "connectionStateFilter": [
+      "ESTABLISHED",
+      "RELATED"
+    ]
+  },
+  {
+    "id": "p27",
+    "enabled": true,
+    "name": "Allow All Traffic",
+    "index": 2147483647,
+    "action": {
+      "type": "ALLOW",
+      "allowReturnTraffic": false
+    },
+    "source": {
+      "zoneId": "zone-gateway"
+    },
+    "destination": {
+      "zoneId": "zone-hotspot"
+    },
+    "ipProtocolScope": {
+      "ipVersion": "IPV4_AND_IPV6"
+    },
+    "loggingEnabled": false,
+    "reportFlowEnabled": false,
+    "metadata": {
+      "origin": "SYSTEM_DEFINED"
+    }
+  },
+  {
+    "id": "p28",
+    "enabled": true,
+    "name": "Allow Return Traffic",
+    "index": 30000,
+    "action": {
+      "type": "ALLOW",
+      "allowReturnTraffic": false
+    },
+    "source": {
+      "zoneId": "zone-gateway"
+    },
+    "destination": {
+      "zoneId": "zone-hotspot"
+    },
+    "ipProtocolScope": {
+      "ipVersion": "IPV4_AND_IPV6"
+    },
+    "loggingEnabled": false,
+    "reportFlowEnabled": false,
+    "metadata": {
+      "origin": "SYSTEM_DEFINED"
+    },
+    "connectionStateFilter": [
+      "ESTABLISHED",
+      "RELATED"
+    ]
+  },
+  {
+    "id": "p29",
+    "enabled": true,
+    "name": "Allow All Traffic",
+    "index": 2147483647,
+    "action": {
+      "type": "ALLOW",
+      "allowReturnTraffic": false
+    },
+    "source": {
+      "zoneId": "zone-gateway"
+    },
+    "destination": {
+      "zoneId": "zone-iot"
+    },
+    "ipProtocolScope": {
+      "ipVersion": "IPV4_AND_IPV6"
+    },
+    "loggingEnabled": false,
+    "reportFlowEnabled": false,
+    "metadata": {
+      "origin": "SYSTEM_DEFINED"
+    }
+  },
+  {
+    "id": "p30",
+    "enabled": true,
+    "name": "Allow Return Traffic",
+    "index": 30000,
+    "action": {
+      "type": "ALLOW",
+      "allowReturnTraffic": false
+    },
+    "source": {
+      "zoneId": "zone-gateway"
+    },
+    "destination": {
+      "zoneId": "zone-iot"
+    },
+    "ipProtocolScope": {
+      "ipVersion": "IPV4_AND_IPV6"
+    },
+    "loggingEnabled": false,
+    "reportFlowEnabled": false,
+    "metadata": {
+      "origin": "SYSTEM_DEFINED"
+    },
+    "connectionStateFilter": [
+      "ESTABLISHED",
+      "RELATED"
+    ]
+  },
+  {
+    "id": "p31",
+    "enabled": true,
+    "name": "Allow All Traffic",
+    "index": 2147483647,
+    "action": {
+      "type": "ALLOW",
+      "allowReturnTraffic": false
+    },
+    "source": {
+      "zoneId": "zone-gateway"
+    },
+    "destination": {
+      "zoneId": "zone-management"
+    },
+    "ipProtocolScope": {
+      "ipVersion": "IPV4_AND_IPV6"
+    },
+    "loggingEnabled": false,
+    "reportFlowEnabled": false,
+    "metadata": {
+      "origin": "SYSTEM_DEFINED"
+    }
+  },
+  {
+    "id": "p32",
+    "enabled": true,
+    "name": "Allow Return Traffic",
+    "index": 30000,
+    "action": {
+      "type": "ALLOW",
+      "allowReturnTraffic": false
+    },
+    "source": {
+      "zoneId": "zone-gateway"
+    },
+    "destination": {
+      "zoneId": "zone-management"
+    },
+    "ipProtocolScope": {
+      "ipVersion": "IPV4_AND_IPV6"
+    },
+    "loggingEnabled": false,
+    "reportFlowEnabled": false,
+    "metadata": {
+      "origin": "SYSTEM_DEFINED"
+    },
+    "connectionStateFilter": [
+      "ESTABLISHED",
+      "RELATED"
+    ]
+  },
+  {
+    "id": "p33",
+    "enabled": true,
+    "name": "Block All Traffic",
+    "index": 2147483647,
+    "action": {
+      "type": "BLOCK"
+    },
+    "source": {
+      "zoneId": "zone-hotspot"
+    },
+    "destination": {
+      "zoneId": "zone-internal"
+    },
+    "ipProtocolScope": {
+      "ipVersion": "IPV4_AND_IPV6"
+    },
+    "loggingEnabled": false,
+    "reportFlowEnabled": false,
+    "metadata": {
+      "origin": "SYSTEM_DEFINED"
+    }
+  },
+  {
+    "id": "p34",
+    "enabled": true,
+    "name": "Allow All Traffic",
+    "index": 2147483647,
+    "action": {
+      "type": "ALLOW",
+      "allowReturnTraffic": false
+    },
+    "source": {
+      "zoneId": "zone-hotspot"
+    },
+    "destination": {
+      "zoneId": "zone-external"
+    },
+    "ipProtocolScope": {
+      "ipVersion": "IPV4_AND_IPV6"
+    },
+    "loggingEnabled": false,
+    "reportFlowEnabled": false,
+    "metadata": {
+      "origin": "SYSTEM_DEFINED"
+    }
+  },
+  {
+    "id": "p35",
+    "enabled": true,
+    "name": "Allow Return Traffic",
+    "index": 30000,
+    "action": {
+      "type": "ALLOW",
+      "allowReturnTraffic": false
+    },
+    "source": {
+      "zoneId": "zone-hotspot"
+    },
+    "destination": {
+      "zoneId": "zone-external"
+    },
+    "ipProtocolScope": {
+      "ipVersion": "IPV4_AND_IPV6"
+    },
+    "loggingEnabled": false,
+    "reportFlowEnabled": false,
+    "metadata": {
+      "origin": "SYSTEM_DEFINED"
+    },
+    "connectionStateFilter": [
+      "ESTABLISHED",
+      "RELATED"
+    ]
+  },
+  {
+    "id": "p36",
+    "enabled": true,
+    "name": "Block All Traffic",
+    "index": 2147483647,
+    "action": {
+      "type": "BLOCK"
+    },
+    "source": {
+      "zoneId": "zone-hotspot"
+    },
+    "destination": {
+      "zoneId": "zone-gateway"
+    },
+    "ipProtocolScope": {
+      "ipVersion": "IPV4_AND_IPV6"
+    },
+    "loggingEnabled": false,
+    "reportFlowEnabled": false,
+    "metadata": {
+      "origin": "SYSTEM_DEFINED"
+    }
+  },
+  {
+    "id": "p37",
+    "enabled": true,
+    "name": "Allow All Traffic",
+    "index": 2147483647,
+    "action": {
+      "type": "ALLOW",
+      "allowReturnTraffic": false
+    },
+    "source": {
+      "zoneId": "zone-hotspot"
+    },
+    "destination": {
+      "zoneId": "zone-hotspot"
+    },
+    "ipProtocolScope": {
+      "ipVersion": "IPV4_AND_IPV6"
+    },
+    "loggingEnabled": false,
+    "reportFlowEnabled": false,
+    "metadata": {
+      "origin": "SYSTEM_DEFINED"
+    }
+  },
+  {
+    "id": "p38",
+    "enabled": true,
+    "name": "Allow Return Traffic",
+    "index": 30000,
+    "action": {
+      "type": "ALLOW",
+      "allowReturnTraffic": false
+    },
+    "source": {
+      "zoneId": "zone-hotspot"
+    },
+    "destination": {
+      "zoneId": "zone-hotspot"
+    },
+    "ipProtocolScope": {
+      "ipVersion": "IPV4_AND_IPV6"
+    },
+    "loggingEnabled": false,
+    "reportFlowEnabled": false,
+    "metadata": {
+      "origin": "SYSTEM_DEFINED"
+    },
+    "connectionStateFilter": [
+      "ESTABLISHED",
+      "RELATED"
+    ]
+  },
+  {
+    "id": "p39",
+    "enabled": true,
+    "name": "Block All Traffic",
+    "index": 2147483647,
+    "action": {
+      "type": "BLOCK"
+    },
+    "source": {
+      "zoneId": "zone-hotspot"
+    },
+    "destination": {
+      "zoneId": "zone-iot"
+    },
+    "ipProtocolScope": {
+      "ipVersion": "IPV4_AND_IPV6"
+    },
+    "loggingEnabled": false,
+    "reportFlowEnabled": false,
+    "metadata": {
+      "origin": "SYSTEM_DEFINED"
+    }
+  },
+  {
+    "id": "p40",
+    "enabled": true,
+    "name": "Block All Traffic",
+    "index": 2147483647,
+    "action": {
+      "type": "BLOCK"
+    },
+    "source": {
+      "zoneId": "zone-hotspot"
+    },
+    "destination": {
+      "zoneId": "zone-management"
+    },
+    "ipProtocolScope": {
+      "ipVersion": "IPV4_AND_IPV6"
+    },
+    "loggingEnabled": false,
+    "reportFlowEnabled": false,
+    "metadata": {
+      "origin": "SYSTEM_DEFINED"
+    }
+  },
+  {
+    "id": "p41",
+    "enabled": true,
+    "name": "Block All Traffic",
+    "index": 2147483647,
+    "action": {
+      "type": "BLOCK"
+    },
+    "source": {
+      "zoneId": "zone-iot"
+    },
+    "destination": {
+      "zoneId": "zone-internal"
+    },
+    "ipProtocolScope": {
+      "ipVersion": "IPV4_AND_IPV6"
+    },
+    "loggingEnabled": false,
+    "reportFlowEnabled": false,
+    "metadata": {
+      "origin": "SYSTEM_DEFINED"
+    }
+  },
+  {
+    "id": "p42",
+    "enabled": true,
+    "name": "Allow Return Traffic",
+    "index": 30000,
+    "action": {
+      "type": "ALLOW",
+      "allowReturnTraffic": false
+    },
+    "source": {
+      "zoneId": "zone-iot"
+    },
+    "destination": {
+      "zoneId": "zone-internal"
+    },
+    "ipProtocolScope": {
+      "ipVersion": "IPV4_AND_IPV6"
+    },
+    "loggingEnabled": false,
+    "reportFlowEnabled": false,
+    "metadata": {
+      "origin": "SYSTEM_DEFINED"
+    },
+    "connectionStateFilter": [
+      "ESTABLISHED",
+      "RELATED"
+    ]
+  },
+  {
+    "id": "p43",
+    "enabled": true,
+    "name": "Allow All Traffic",
+    "index": 2147483647,
+    "action": {
+      "type": "ALLOW",
+      "allowReturnTraffic": false
+    },
+    "source": {
+      "zoneId": "zone-iot"
+    },
+    "destination": {
+      "zoneId": "zone-external"
+    },
+    "ipProtocolScope": {
+      "ipVersion": "IPV4_AND_IPV6"
+    },
+    "loggingEnabled": false,
+    "reportFlowEnabled": false,
+    "metadata": {
+      "origin": "SYSTEM_DEFINED"
+    }
+  },
+  {
+    "id": "p44",
+    "enabled": true,
+    "name": "Allow Return Traffic",
+    "index": 30000,
+    "action": {
+      "type": "ALLOW",
+      "allowReturnTraffic": false
+    },
+    "source": {
+      "zoneId": "zone-iot"
+    },
+    "destination": {
+      "zoneId": "zone-external"
+    },
+    "ipProtocolScope": {
+      "ipVersion": "IPV4_AND_IPV6"
+    },
+    "loggingEnabled": false,
+    "reportFlowEnabled": false,
+    "metadata": {
+      "origin": "SYSTEM_DEFINED"
+    },
+    "connectionStateFilter": [
+      "ESTABLISHED",
+      "RELATED"
+    ]
+  },
+  {
+    "id": "p45",
+    "enabled": true,
+    "name": "Block All Traffic",
+    "index": 2147483647,
+    "action": {
+      "type": "BLOCK"
+    },
+    "source": {
+      "zoneId": "zone-iot"
+    },
+    "destination": {
+      "zoneId": "zone-gateway"
+    },
+    "ipProtocolScope": {
+      "ipVersion": "IPV4_AND_IPV6"
+    },
+    "loggingEnabled": false,
+    "reportFlowEnabled": false,
+    "metadata": {
+      "origin": "SYSTEM_DEFINED"
+    }
+  },
+  {
+    "id": "p46",
+    "enabled": true,
+    "name": "Block All Traffic",
+    "index": 2147483647,
+    "action": {
+      "type": "BLOCK"
+    },
+    "source": {
+      "zoneId": "zone-iot"
+    },
+    "destination": {
+      "zoneId": "zone-hotspot"
+    },
+    "ipProtocolScope": {
+      "ipVersion": "IPV4_AND_IPV6"
+    },
+    "loggingEnabled": false,
+    "reportFlowEnabled": false,
+    "metadata": {
+      "origin": "SYSTEM_DEFINED"
+    }
+  },
+  {
+    "id": "p47",
+    "enabled": true,
+    "name": "Allow All Traffic",
+    "index": 2147483647,
+    "action": {
+      "type": "ALLOW",
+      "allowReturnTraffic": false
+    },
+    "source": {
+      "zoneId": "zone-iot"
+    },
+    "destination": {
+      "zoneId": "zone-iot"
+    },
+    "ipProtocolScope": {
+      "ipVersion": "IPV4_AND_IPV6"
+    },
+    "loggingEnabled": false,
+    "reportFlowEnabled": false,
+    "metadata": {
+      "origin": "SYSTEM_DEFINED"
+    }
+  },
+  {
+    "id": "p48",
+    "enabled": true,
+    "name": "Allow Return Traffic",
+    "index": 30000,
+    "action": {
+      "type": "ALLOW",
+      "allowReturnTraffic": false
+    },
+    "source": {
+      "zoneId": "zone-iot"
+    },
+    "destination": {
+      "zoneId": "zone-iot"
+    },
+    "ipProtocolScope": {
+      "ipVersion": "IPV4_AND_IPV6"
+    },
+    "loggingEnabled": false,
+    "reportFlowEnabled": false,
+    "metadata": {
+      "origin": "SYSTEM_DEFINED"
+    },
+    "connectionStateFilter": [
+      "ESTABLISHED",
+      "RELATED"
+    ]
+  },
+  {
+    "id": "p49",
+    "enabled": true,
+    "name": "Block All Traffic",
+    "index": 2147483647,
+    "action": {
+      "type": "BLOCK"
+    },
+    "source": {
+      "zoneId": "zone-iot"
+    },
+    "destination": {
+      "zoneId": "zone-management"
+    },
+    "ipProtocolScope": {
+      "ipVersion": "IPV4_AND_IPV6"
+    },
+    "loggingEnabled": false,
+    "reportFlowEnabled": false,
+    "metadata": {
+      "origin": "SYSTEM_DEFINED"
+    }
+  },
+  {
+    "id": "p50",
+    "enabled": true,
+    "name": "Allow All Traffic",
+    "index": 2147483647,
+    "action": {
+      "type": "ALLOW",
+      "allowReturnTraffic": false
+    },
+    "source": {
+      "zoneId": "zone-management"
+    },
+    "destination": {
+      "zoneId": "zone-internal"
+    },
+    "ipProtocolScope": {
+      "ipVersion": "IPV4_AND_IPV6"
+    },
+    "loggingEnabled": false,
+    "reportFlowEnabled": false,
+    "metadata": {
+      "origin": "SYSTEM_DEFINED"
+    }
+  },
+  {
+    "id": "p51",
+    "enabled": true,
+    "name": "Allow Return Traffic",
+    "index": 30000,
+    "action": {
+      "type": "ALLOW",
+      "allowReturnTraffic": false
+    },
+    "source": {
+      "zoneId": "zone-management"
+    },
+    "destination": {
+      "zoneId": "zone-internal"
+    },
+    "ipProtocolScope": {
+      "ipVersion": "IPV4_AND_IPV6"
+    },
+    "loggingEnabled": false,
+    "reportFlowEnabled": false,
+    "metadata": {
+      "origin": "SYSTEM_DEFINED"
+    },
+    "connectionStateFilter": [
+      "ESTABLISHED",
+      "RELATED"
+    ]
+  },
+  {
+    "id": "p52",
+    "enabled": true,
+    "name": "Allow All Traffic",
+    "index": 2147483647,
+    "action": {
+      "type": "ALLOW",
+      "allowReturnTraffic": false
+    },
+    "source": {
+      "zoneId": "zone-management"
+    },
+    "destination": {
+      "zoneId": "zone-external"
+    },
+    "ipProtocolScope": {
+      "ipVersion": "IPV4_AND_IPV6"
+    },
+    "loggingEnabled": false,
+    "reportFlowEnabled": false,
+    "metadata": {
+      "origin": "SYSTEM_DEFINED"
+    }
+  },
+  {
+    "id": "p53",
+    "enabled": true,
+    "name": "Allow Return Traffic",
+    "index": 30000,
+    "action": {
+      "type": "ALLOW",
+      "allowReturnTraffic": false
+    },
+    "source": {
+      "zoneId": "zone-management"
+    },
+    "destination": {
+      "zoneId": "zone-external"
+    },
+    "ipProtocolScope": {
+      "ipVersion": "IPV4_AND_IPV6"
+    },
+    "loggingEnabled": false,
+    "reportFlowEnabled": false,
+    "metadata": {
+      "origin": "SYSTEM_DEFINED"
+    },
+    "connectionStateFilter": [
+      "ESTABLISHED",
+      "RELATED"
+    ]
+  },
+  {
+    "id": "p54",
+    "enabled": true,
+    "name": "Allow All Traffic",
+    "index": 2147483647,
+    "action": {
+      "type": "ALLOW",
+      "allowReturnTraffic": false
+    },
+    "source": {
+      "zoneId": "zone-management"
+    },
+    "destination": {
+      "zoneId": "zone-gateway"
+    },
+    "ipProtocolScope": {
+      "ipVersion": "IPV4_AND_IPV6"
+    },
+    "loggingEnabled": false,
+    "reportFlowEnabled": false,
+    "metadata": {
+      "origin": "SYSTEM_DEFINED"
+    }
+  },
+  {
+    "id": "p55",
+    "enabled": true,
+    "name": "Allow Return Traffic",
+    "index": 30000,
+    "action": {
+      "type": "ALLOW",
+      "allowReturnTraffic": false
+    },
+    "source": {
+      "zoneId": "zone-management"
+    },
+    "destination": {
+      "zoneId": "zone-gateway"
+    },
+    "ipProtocolScope": {
+      "ipVersion": "IPV4_AND_IPV6"
+    },
+    "loggingEnabled": false,
+    "reportFlowEnabled": false,
+    "metadata": {
+      "origin": "SYSTEM_DEFINED"
+    },
+    "connectionStateFilter": [
+      "ESTABLISHED",
+      "RELATED"
+    ]
+  },
+  {
+    "id": "p56",
+    "enabled": true,
+    "name": "Block All Traffic",
+    "index": 2147483647,
+    "action": {
+      "type": "BLOCK"
+    },
+    "source": {
+      "zoneId": "zone-management"
+    },
+    "destination": {
+      "zoneId": "zone-hotspot"
+    },
+    "ipProtocolScope": {
+      "ipVersion": "IPV4_AND_IPV6"
+    },
+    "loggingEnabled": false,
+    "reportFlowEnabled": false,
+    "metadata": {
+      "origin": "SYSTEM_DEFINED"
+    }
+  },
+  {
+    "id": "p57",
+    "enabled": true,
+    "name": "Allow All Traffic",
+    "index": 2147483647,
+    "action": {
+      "type": "ALLOW",
+      "allowReturnTraffic": false
+    },
+    "source": {
+      "zoneId": "zone-management"
+    },
+    "destination": {
+      "zoneId": "zone-iot"
+    },
+    "ipProtocolScope": {
+      "ipVersion": "IPV4_AND_IPV6"
+    },
+    "loggingEnabled": false,
+    "reportFlowEnabled": false,
+    "metadata": {
+      "origin": "SYSTEM_DEFINED"
+    }
+  },
+  {
+    "id": "p58",
+    "enabled": true,
+    "name": "Allow Return Traffic",
+    "index": 30000,
+    "action": {
+      "type": "ALLOW",
+      "allowReturnTraffic": false
+    },
+    "source": {
+      "zoneId": "zone-management"
+    },
+    "destination": {
+      "zoneId": "zone-iot"
+    },
+    "ipProtocolScope": {
+      "ipVersion": "IPV4_AND_IPV6"
+    },
+    "loggingEnabled": false,
+    "reportFlowEnabled": false,
+    "metadata": {
+      "origin": "SYSTEM_DEFINED"
+    },
+    "connectionStateFilter": [
+      "ESTABLISHED",
+      "RELATED"
+    ]
+  },
+  {
+    "id": "p59",
+    "enabled": true,
+    "name": "Allow All Traffic",
+    "index": 2147483647,
+    "action": {
+      "type": "ALLOW",
+      "allowReturnTraffic": false
+    },
+    "source": {
+      "zoneId": "zone-management"
+    },
+    "destination": {
+      "zoneId": "zone-management"
+    },
+    "ipProtocolScope": {
+      "ipVersion": "IPV4_AND_IPV6"
+    },
+    "loggingEnabled": false,
+    "reportFlowEnabled": false,
+    "metadata": {
+      "origin": "SYSTEM_DEFINED"
+    }
+  },
+  {
+    "id": "p60",
+    "enabled": true,
+    "name": "Allow Return Traffic",
+    "index": 30000,
+    "action": {
+      "type": "ALLOW",
+      "allowReturnTraffic": false
+    },
+    "source": {
+      "zoneId": "zone-management"
+    },
+    "destination": {
+      "zoneId": "zone-management"
+    },
+    "ipProtocolScope": {
+      "ipVersion": "IPV4_AND_IPV6"
+    },
+    "loggingEnabled": false,
+    "reportFlowEnabled": false,
+    "metadata": {
+      "origin": "SYSTEM_DEFINED"
+    },
+    "connectionStateFilter": [
+      "ESTABLISHED",
+      "RELATED"
+    ]
+  },
+  {
+    "id": "p61",
+    "enabled": true,
+    "name": "TV to NAS",
+    "index": 10000,
+    "action": {
+      "type": "ALLOW",
+      "allowReturnTraffic": false
+    },
+    "source": {
+      "zoneId": "zone-iot",
+      "trafficFilter": {
+        "type": "NETWORK",
+        "networkFilter": {
+          "networkIds": [
+            "net-media"
+          ],
+          "matchOpposite": false
+        }
+      }
+    },
+    "destination": {
+      "zoneId": "zone-internal",
+      "trafficFilter": {
+        "type": "IP_ADDRESS",
+        "ipAddressFilter": {
+          "type": "IP_ADDRESSES",
+          "matchOpposite": false,
+          "items": [
+            {
+              "type": "IP_ADDRESS",
+              "value": "10.0.10.20"
+            }
+          ]
+        },
+        "portFilter": {
+          "type": "PORTS",
+          "matchOpposite": false,
+          "items": [
+            {
+              "type": "PORT_NUMBER",
+              "value": 32400
+            }
+          ]
+        }
+      }
+    },
+    "ipProtocolScope": {
+      "ipVersion": "IPV4_AND_IPV6",
+      "protocolFilter": {
+        "type": "NAMED_PROTOCOL",
+        "protocol": {
+          "name": "TCP"
+        },
+        "matchOpposite": false
+      }
+    },
+    "loggingEnabled": false,
+    "reportFlowEnabled": false,
+    "metadata": {
+      "origin": "USER_DEFINED"
+    }
+  },
+  {
+    "id": "p62",
+    "enabled": true,
+    "name": "IoT DNS",
+    "index": 10001,
+    "action": {
+      "type": "ALLOW",
+      "allowReturnTraffic": false
+    },
+    "source": {
+      "zoneId": "zone-iot"
+    },
+    "destination": {
+      "zoneId": "zone-gateway",
+      "trafficFilter": {
+        "type": "PORT",
+        "portFilter": {
+          "type": "PORTS",
+          "matchOpposite": false,
+          "items": [
+            {
+              "type": "PORT_NUMBER",
+              "value": 53
+            }
+          ]
+        }
+      }
+    },
+    "ipProtocolScope": {
+      "ipVersion": "IPV4_AND_IPV6",
+      "protocolFilter": {
+        "type": "PRESET",
+        "preset": {
+          "name": "TCP_UDP"
+        }
+      }
+    },
+    "loggingEnabled": false,
+    "reportFlowEnabled": false,
+    "metadata": {
+      "origin": "USER_DEFINED"
+    }
+  },
+  {
+    "id": "p63",
+    "enabled": true,
+    "name": "Guest DNS",
+    "index": 10002,
+    "action": {
+      "type": "ALLOW",
+      "allowReturnTraffic": false
+    },
+    "source": {
+      "zoneId": "zone-hotspot"
+    },
+    "destination": {
+      "zoneId": "zone-gateway",
+      "trafficFilter": {
+        "type": "PORT",
+        "portFilter": {
+          "type": "PORTS",
+          "matchOpposite": false,
+          "items": [
+            {
+              "type": "PORT_NUMBER",
+              "value": 53
+            }
+          ]
+        }
+      }
+    },
+    "ipProtocolScope": {
+      "ipVersion": "IPV4_AND_IPV6",
+      "protocolFilter": {
+        "type": "PRESET",
+        "preset": {
+          "name": "TCP_UDP"
+        }
+      }
+    },
+    "loggingEnabled": false,
+    "reportFlowEnabled": false,
+    "metadata": {
+      "origin": "USER_DEFINED"
+    }
+  }
+]

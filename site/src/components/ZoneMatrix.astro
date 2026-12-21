@@ -1,0 +1,483 @@
+---
+// The red thread of the guide: the zone matrix of the example network, recreated after the UniFi firewall view
+// (rows: source zone, columns: destination zone). Each step shows it in its own mode:
+//   unifi  what UniFi shows: Allow All / Allow Return / Block All and the number of own policies
+//   draft  the lines of the draft each cell became (links to the YAML, highlighted on hover with JS)
+//   plan   how many tests each cell results in
+//   run    what the run found there: ok, FAIL or skip
+// Everything is text in a real table; colour only repeats what the text says.
+import { linesOfCell } from '../lib/matrix';
+import {
+  ACTION_LABEL,
+  MATRIX,
+  POLICIES,
+  RESULTS,
+  TESTS,
+  ZONES,
+  ZONING,
+  cellKey,
+  draft,
+  plan,
+  run,
+  type Zone,
+} from '../data/example';
+
+interface Props {
+  mode: 'unifi' | 'draft' | 'plan' | 'run';
+  label: string; // accessible name and caption
+  linePrefix?: string; // draft: id prefix of the YAML lines the cells link to
+  focus?: string; // a cell to point at, e.g. "IoT → Internal"
+}
+const { mode, label, linePrefix = 'draft', focus } = Astro.props;
+
+const policyCount = (from: Zone, to: Zone) => POLICIES.filter((p) => p.srcZone === from && p.dstZone === to).length;
+const draftLines = (from: Zone, to: Zone) => linesOfCell(draft.expect, from, to, ZONING).map((e) => e.line);
+const corner = {
+  unifi: `All Policies (${POLICIES.length})`,
+  draft: 'fwcheck.draft.yaml',
+  plan: `${plan.tests} tests`,
+  run: `${run.passed} ok · ${run.failed} FAIL · ${run.skipped} skip`,
+}[mode];
+
+function cell(from: Zone, to: Zone) {
+  const key = cellKey(from, to);
+  const action = MATRIX[from][to];
+  const lines = draftLines(from, to);
+  const tests = TESTS.get(key)?.tests ?? 0;
+  const result = RESULTS.get(key);
+  const tested = mode === 'draft' ? lines.length > 0 : tests > 0;
+  const status = mode === 'run' && result ? result.status : null;
+  const classes = [
+    'zm-cell',
+    `is-${action}`,
+    mode !== 'unifi' && !tested ? 'is-off' : '',
+    status ? `run-${status.toLowerCase()}` : '',
+    focus === key ? 'is-focus' : '',
+  ];
+  return { key, action, lines, tests, result, tested, status, classes: classes.filter(Boolean).join(' ') };
+}
+// On phones a long zone name gives way to a short one, so three destination columns fit next to the row headers
+const SHORT: Partial<Record<Zone, string>> = { Management: 'Mgmt' };
+const id = (from: Zone, to: Zone) => `${mode}-${from}-${to}`.toLowerCase();
+---
+
+<figure class="zm" data-mode={mode}>
+  <section class="zm-scroll" aria-label={`${label} (scrolls sideways)`} tabindex="0">
+    <table>
+      <caption class="ws-sr">{label}. Rows are source zones, columns destination zones.</caption>
+      <thead>
+        <tr>
+          <td class="zm-corner" colspan="2" rowspan="2">
+            {corner}
+          </td>
+          <th class="zm-axis-x" colspan={ZONES.length} scope="colgroup">
+            Destination
+          </th>
+        </tr>
+        <tr>
+          {ZONES.map((z) => (
+            <th scope="col" class="zm-col">
+              {SHORT[z] ? (
+                <>
+                  <span class="zm-long">{z}</span>
+                  <span class="zm-short" aria-hidden="true">
+                    {SHORT[z]}
+                  </span>
+                </>
+              ) : (
+                z
+              )}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {ZONES.map((from, row) => (
+          <tr>
+            {row === 0 && (
+              <td class="zm-axis-y" rowspan={ZONES.length} aria-hidden="true">
+                <span>Source</span>
+              </td>
+            )}
+            <th scope="row" class="zm-row">
+              {SHORT[from] ? (
+                <>
+                  <span class="zm-long">{from}</span>
+                  <span class="zm-short" aria-hidden="true">
+                    {SHORT[from]}
+                  </span>
+                </>
+              ) : (
+                from
+              )}
+            </th>
+            {ZONES.map((to) => {
+              const c = cell(from, to);
+              const lineIds = c.lines.map((l) => `${linePrefix}-L${l}`).join(' ');
+              return (
+                <td
+                  class={c.classes}
+                  id={mode === 'draft' ? id(from, to) : undefined}
+                  data-lines={mode === 'draft' && lineIds ? lineIds : undefined}
+                >
+                  <span class="ws-sr">
+                    {from} to {to}:{' '}
+                  </span>
+                  <span class="zm-action">{ACTION_LABEL[c.action]}</span>
+                  {mode === 'unifi' && policyCount(from, to) > 0 && (
+                    <span class="zm-count">({policyCount(from, to)})</span>
+                  )}
+                  {mode !== 'unifi' && !c.tested && <span class="zm-note">not tested</span>}
+                  {mode === 'draft' && c.tested && (
+                    <span class="zm-note">
+                      {c.lines.map((l, i) => (
+                        <>
+                          {i === 0 ? (c.lines.length > 1 ? 'lines ' : 'line ') : ', '}
+                          <a href={`#${linePrefix}-L${l}`}>{l}</a>
+                        </>
+                      ))}
+                    </span>
+                  )}
+                  {mode === 'plan' && c.tested && (
+                    <span class="zm-note">
+                      <strong>{c.tests}</strong> {c.tests === 1 ? 'test' : 'tests'}
+                    </span>
+                  )}
+                  {mode === 'run' && c.result && (
+                    <span class="zm-note">
+                      <strong class="zm-status">{c.status}</strong>{' '}
+                      {c.status === 'FAIL'
+                        ? `${c.result.fail} of ${c.tests}`
+                        : c.status === 'skip'
+                          ? `${c.result.skip}`
+                          : `${c.result.ok}${c.result.skip ? `, ${c.result.skip} skip` : ''}`}
+                    </span>
+                  )}
+                </td>
+              );
+            })}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </section>
+  <figcaption>
+    <ul class="zm-legend" role="list">
+      {mode === 'run' ? (
+        <>
+          <li>
+            <span class="sw run-ok" /> ok: as expected
+          </li>
+          <li>
+            <span class="sw run-fail" /> FAIL: the firewall does something else
+          </li>
+          <li>
+            <span class="sw run-skip" /> skip: could not be tested
+          </li>
+        </>
+      ) : (
+        <>
+          <li>
+            <span class="sw is-allow" /> Allow All
+          </li>
+          <li>
+            <span class="sw is-return" /> Allow Return: only answers come back
+          </li>
+          <li>
+            <span class="sw is-block" /> Block All
+          </li>
+          {mode === 'unifi' && <li>(n) own policies, listed below the matrix</li>}
+        </>
+      )}
+    </ul>
+  </figcaption>
+</figure>
+
+<style>
+  .zm {
+    min-width: 0;
+  }
+  .zm-scroll {
+    max-width: 100%;
+    overflow-x: auto;
+    border: 1px solid var(--ws-line);
+    border-radius: 10px;
+    background: var(--ws-surface);
+    box-shadow: var(--ws-shadow);
+    overscroll-behavior-x: contain;
+  }
+  table {
+    border-collapse: separate;
+    border-spacing: 6px;
+    font-size: 14px;
+    line-height: 1.3;
+    min-width: 100%;
+  }
+  th,
+  td {
+    padding: 0;
+    font-weight: 400;
+    text-align: left;
+  }
+  .zm-corner {
+    position: sticky;
+    left: 0;
+    z-index: 2;
+    background: var(--ws-surface);
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--ws-muted);
+    vertical-align: bottom;
+    padding: 4px 6px;
+    min-width: 116px;
+  }
+  .zm-axis-x {
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ws-muted);
+    text-align: center;
+    padding-bottom: 2px;
+  }
+  .zm-col {
+    font-weight: 800;
+    color: var(--ws-ink);
+    padding: 2px 4px;
+    min-width: 104px;
+  }
+  .zm-axis-y {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    width: 22px;
+    background: var(--ws-surface);
+    vertical-align: middle;
+  }
+  .zm-axis-y span {
+    display: block;
+    writing-mode: vertical-rl;
+    transform: rotate(180deg);
+    margin-inline: auto;
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ws-muted);
+  }
+  .zm-row {
+    position: sticky;
+    left: 28px;
+    z-index: 1;
+    background: var(--ws-surface);
+    font-weight: 800;
+    padding-inline: 4px 8px;
+    white-space: nowrap;
+    box-shadow: 6px 0 0 var(--ws-surface);
+  }
+  .zm-cell {
+    position: relative;
+    min-width: 104px;
+    height: 52px;
+    padding: 6px 9px;
+    border: 1px solid var(--ws-line);
+    border-radius: 6px;
+    vertical-align: top;
+    transition: box-shadow 0.15s;
+  }
+  .zm-cell.is-allow {
+    background: var(--fw-allow-bg);
+    border-color: var(--fw-allow-line);
+  }
+  .zm-cell.is-return {
+    background: var(--fw-return-bg);
+    border-color: var(--fw-return-line);
+  }
+  .zm-cell.is-block {
+    background: var(--fw-block-bg);
+    border-color: var(--fw-block-line);
+  }
+  .zm-cell.is-none {
+    background: var(--ws-surface-2);
+  }
+  .zm-action {
+    display: block;
+    font-weight: 700;
+    color: var(--ws-ink);
+  }
+  .zm-count {
+    position: absolute;
+    right: 8px;
+    bottom: 5px;
+    color: var(--fw-count);
+    font-weight: 800;
+  }
+  .zm-note {
+    display: block;
+    margin-top: 2px;
+    font-size: 13px;
+    color: var(--ws-ink);
+  }
+  .zm-note a {
+    font-weight: 800;
+  }
+  /* Cells fwcheck does not test: the colour steps back, the text says why */
+  .zm-cell.is-off {
+    background: var(--ws-surface);
+    border: 1px dashed var(--ws-line);
+  }
+  .zm-cell.is-off .zm-action {
+    font-weight: 600;
+    color: var(--ws-muted);
+  }
+  .zm-cell.is-off .zm-note {
+    color: var(--ws-muted);
+    font-style: italic;
+  }
+  /* Run: the result colours the cell */
+  .zm-cell.run-ok {
+    background: var(--fw-allow-bg);
+    border-color: var(--fw-allow-line);
+  }
+  .zm-cell.run-skip {
+    background: var(--ws-surface-2);
+    border: 1px dashed var(--ws-muted);
+  }
+  .zm-cell.run-fail {
+    background: var(--fw-block-bg);
+    border: 2px solid var(--fw-block-ink);
+  }
+  [data-mode='run'] .zm-cell:not(.is-off) .zm-action {
+    font-weight: 600;
+    color: var(--ws-muted);
+  }
+  .zm-status {
+    font-weight: 800;
+  }
+  .run-fail .zm-status {
+    color: var(--fw-block-ink);
+  }
+  .run-ok .zm-status {
+    color: var(--fw-allow-ink);
+  }
+  .zm-cell.is-focus {
+    box-shadow:
+      0 0 0 3px var(--ws-surface),
+      0 0 0 6px var(--ws-gold);
+  }
+  .zm-cell:global(.is-hot) {
+    box-shadow:
+      0 0 0 2px var(--ws-surface),
+      0 0 0 5px var(--ws-marker);
+  }
+  .zm-cell:target {
+    box-shadow:
+      0 0 0 2px var(--ws-surface),
+      0 0 0 5px var(--ws-marker);
+  }
+  figcaption {
+    margin-top: 10px;
+  }
+  .zm-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 16px;
+    font-size: 14px;
+    color: var(--ws-muted);
+  }
+  .zm-legend li {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .sw {
+    display: inline-block;
+    width: 16px;
+    height: 12px;
+    border-radius: 3px;
+    border: 1px solid var(--ws-line);
+  }
+  .sw.is-allow,
+  .sw.run-ok {
+    background: var(--fw-allow-bg);
+    border-color: var(--fw-allow-line);
+  }
+  .sw.is-return {
+    background: var(--fw-return-bg);
+    border-color: var(--fw-return-line);
+  }
+  .sw.is-block {
+    background: var(--fw-block-bg);
+    border-color: var(--fw-block-line);
+  }
+  .sw.run-fail {
+    background: var(--fw-block-bg);
+    border: 2px solid var(--fw-block-ink);
+  }
+  .sw.run-skip {
+    background: var(--ws-surface-2);
+    border: 1px dashed var(--ws-muted);
+  }
+  .zm-short {
+    display: none;
+  }
+  /* Phones: smaller sticky headers and cells, so the row headers and at least three columns fit side by side */
+  @container ws (max-width: 599px) {
+    table {
+      border-spacing: 3px;
+      font-size: 12.5px;
+    }
+    .zm-corner {
+      min-width: 0;
+      max-width: 84px;
+      padding: 2px 3px;
+      font-size: 11.5px;
+      line-height: 1.25;
+    }
+    .zm-axis-y {
+      width: 14px;
+    }
+    .zm-axis-y span {
+      font-size: 10.5px;
+      letter-spacing: 0.04em;
+    }
+    .zm-axis-x {
+      font-size: 11px;
+    }
+    .zm-row {
+      left: 17px;
+      padding-inline: 2px 4px;
+      box-shadow: 3px 0 0 var(--ws-surface);
+    }
+    .zm-col {
+      position: relative;
+      min-width: 0;
+      padding: 2px;
+    }
+    .zm-long {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+    .zm-short {
+      display: inline;
+    }
+    .zm-cell {
+      min-width: 64px;
+      height: 46px;
+      padding: 4px 5px;
+    }
+    .zm-count {
+      right: 4px;
+      bottom: 3px;
+    }
+    .zm-note {
+      font-size: 12px;
+    }
+  }
+</style>

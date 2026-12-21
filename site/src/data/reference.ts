@@ -1,0 +1,86 @@
+// The configuration reference and the command list of the guide. reference.test.ts compares both with the Go code
+// (../config.go, ../commands.go): a variable or command that is added, removed or renamed there fails the gate
+// until the guide is updated.
+
+export type EnvVar = {
+  name: string;
+  command: 'export' | 'export, draft' | 'run';
+  default?: string;
+  required?: boolean;
+  description: string;
+};
+
+export const ENV_VARS: EnvVar[] = [
+  {
+    name: 'FWCHECK_UNIFI_URL',
+    command: 'export',
+    required: true,
+    description: 'URL of the UniFi console, https only, e.g. https://10.0.1.1. A path prefix is kept.',
+  },
+  {
+    name: 'FWCHECK_UNIFI_API_KEY',
+    command: 'export',
+    required: true,
+    description: 'API key of the Network Integration API, created by a view-only user. Sent as X-API-KEY header.',
+  },
+  {
+    name: 'FWCHECK_UNIFI_CERT_FINGERPRINT',
+    command: 'export',
+    description:
+      'SHA-256 fingerprint of the console certificate to trust (64 hex digits, colons allowed). Needed for the factory self-signed certificate when no terminal can ask.',
+  },
+  {
+    name: 'FWCHECK_UNIFI_SITE',
+    command: 'export',
+    default: 'default',
+    description: 'Site ID, internal reference (the short name in UniFi URLs) or name.',
+  },
+  {
+    name: 'FWCHECK_UNIFI_TIMEOUT',
+    command: 'export',
+    default: '30s',
+    description: 'Timeout per API request, a Go duration like 30s or 1m.',
+  },
+  {
+    name: 'FWCHECK_EXPORT_DIR',
+    command: 'export, draft',
+    default: 'export',
+    description: 'Directory the snapshots are written to; draft reads the newest one from here.',
+  },
+  {
+    name: 'FWCHECK_NETNS_PREFIX',
+    command: 'run',
+    default: 'fwcheck-vlan',
+    description: 'Prefix of the network namespace per VLAN: fwcheck-vlan + 30 = fwcheck-vlan30.',
+  },
+  {
+    name: 'FWCHECK_INTERNET_HOST',
+    command: 'run',
+    description:
+      'Host for the tests to internet. Unset skips them: by default nothing is sent to third parties. Resolved once, on the checker itself. It must answer on every port tested to internet, by accepting or refusing; a port it silently drops makes an allow test fail.',
+  },
+  {
+    name: 'FWCHECK_RUN_TIMEOUT',
+    command: 'run',
+    default: '3s',
+    description: 'Timeout per connection attempt. A blocked test waits this long, so keep it short.',
+  },
+  {
+    name: 'FWCHECK_RUN_PARALLEL',
+    command: 'run',
+    default: '16',
+    description: 'Connection attempts at the same time, 1 to 256. Lower it if an IPS reacts to the checker.',
+  },
+];
+
+export type Command = { name: string; args?: string; summary: string };
+
+export const COMMANDS: Command[] = [
+  { name: 'export', summary: 'Reads the firewall of the console and writes it as a dated JSON snapshot.' },
+  { name: 'draft', summary: 'Derives a desired state (YAML) from the newest snapshot. Offline.' },
+  { name: 'validate', args: '[file]', summary: 'Checks a desired state and reports problems as file:line.' },
+  { name: 'plan', args: '[file]', summary: 'Shows every test the desired state results in. A dry run.' },
+  { name: 'run', args: '[file]', summary: 'Runs every test once on the checker. Exit code 1 if one failed.' },
+  { name: 'version', summary: 'Prints the version.' },
+  { name: 'help', args: '[command]', summary: 'Shows the help, or the help of one command.' },
+];

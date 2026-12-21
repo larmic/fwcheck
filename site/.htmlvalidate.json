@@ -1,0 +1,9 @@
+{
+  "extends": ["html-validate:recommended"],
+  "rules": {
+    "no-inline-style": "off",
+    "doctype-style": "off",
+    "no-redundant-role": ["error", { "exclude": ["list"] }],
+    "wcag/h37": ["error", { "allowEmpty": false }]
+  }
+}

@@ -1,0 +1,22 @@
+---
+// A code block (shell, ini, YAML) with Shiki and the site's own colours, optionally with a file name bar.
+import { Code } from 'astro:components';
+
+interface Props {
+  code: string;
+  lang?: 'sh' | 'ini' | 'yaml' | 'text';
+  title?: string; // file name or "terminal"
+}
+const { code, lang = 'sh', title } = Astro.props;
+---
+
+{title ? (
+  <figure class:list={['code', { 'is-terminal': title === 'terminal' }]}>
+    <figcaption>{title}</figcaption>
+    <Code code={code.trimEnd()} lang={lang} theme="css-variables" />
+  </figure>
+) : (
+  <figure class="code">
+    <Code code={code.trimEnd()} lang={lang} theme="css-variables" />
+  </figure>
+)}

@@ -30,6 +30,18 @@
       "groupName": "Go toolchain"
     },
     {
+      "description": "One PR for all non-major npm updates of the guide (site/)",
+      "matchManagers": ["npm"],
+      "matchUpdateTypes": ["minor", "patch", "digest"],
+      "groupName": "Guide npm packages"
+    },
+    {
+      "description": "@astrojs/check supports TypeScript 5 and 6 only",
+      "matchManagers": ["npm"],
+      "matchPackageNames": ["typescript"],
+      "allowedVersions": "<7"
+    },
+    {
       "description": "One PR for GitHub Actions and CI tool versions. Not automerged: .github/ is protected by CODEOWNERS",
       "matchFileNames": [".github/workflows/**"],
       "groupName": "GitHub Actions",

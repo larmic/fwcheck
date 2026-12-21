@@ -23,6 +23,12 @@ fwcheck, a CLI that checks a UniFi firewall against a desired state. Go; the onl
 - Anything sent to Docker must not contain `.env`, `export/` or `fwcheck.yaml`: build contexts are
   made from `git ls-files`, see the `integration` target
 - `internal/specfile`: writes and reads the desired state as YAML
+- `site/`: the guide at https://fwcheck.larmic.de (Astro, English, design of larmic.de), deployed by
+  `.github/workflows/pages.yml`; `site/go.mod` only fences it off from `./...` (npm packages ship `.go` files)
+- `site/src/example/`: the made-up example network of the guide. `snapshot/` is hand-made input in the format of
+  `fwcheck export`; `fwcheck.draft.yaml` (written by `fwcheck draft`), `fwcheck.yaml` (the draft plus one why) and
+  the `*.txt` outputs are golden files written by `go test -run TestSiteExample -update-site-example`
+  (`site_example_test.go`); never edit them by hand, never put real network data there
 - A desired state (`fwcheck.yaml`) and snapshots (`export/`) describe a real network and never go into
   this repository; both are git-ignored
 
@@ -35,6 +41,13 @@ Run `make check`. It runs exactly what CI runs:
 3. `go test -race -shuffle=on` with a total coverage of at least `MIN_COVERAGE` (80 %)
 
 Do not commit if `make check` fails. Fix the cause instead of the symptom.
+
+## Before every change to the guide (`site/`)
+
+Run `make site-gates` (what the `gates` job of `pages.yml` runs). The same rules apply: do not loosen a gate
+(coverage thresholds in `site/vitest.config.ts`, the JS budget, ESLint, html-validate, axe), fix the cause.
+When a command or `FWCHECK_*` variable changes, update `site/src/data/reference.ts`; when output formats change,
+regenerate the golden files of the example and check the guide still tells the truth.
 
 ## Rules
 
@@ -61,6 +74,7 @@ make export     # run fwcheck export locally
 make draft      # run fwcheck draft on the newest snapshot
 make validate-draft # draft from the newest snapshot and validate that draft
 make plan-draft   # draft from the newest snapshot and plan that draft
+make site-gates # every gate of the guide (site/)
 make run-draft    # draft from the newest snapshot and run that draft (Linux, sudo)
 make vuln       # govulncheck
 ```

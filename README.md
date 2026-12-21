@@ -10,6 +10,9 @@ Home Assistant via MQTT. Exporting the UniFi firewall configuration regularly sh
 fwcheck is a single Go binary. Its only dependency is [go.yaml.in/yaml/v3](https://github.com/yaml/go-yaml) to read
 the desired state.
 
+**Setup guide: [fwcheck.larmic.de](https://fwcheck.larmic.de)**, from UniFi and the checker to the first test run, along a
+made-up example network. Its source is in [site/](site/), see [The guide](#the-guide).
+
 ## Status
 
 | Command            | Status          | Purpose                                                                   |
@@ -355,7 +358,7 @@ from IoT (VLAN 3, zone IoT)
 * **Linux, root** (or `CAP_SYS_ADMIN` and `CAP_NET_ADMIN`).
 * **One network namespace per VLAN**, named `fwcheck-vlan<VLAN ID>` (e.g. `fwcheck-vlan5`), each with
   an interface in that VLAN, an IPv4 address and a default route to the UniFi gateway. The system
-  sets them up, fwcheck only enters them; a step-by-step setup follows.
+  sets them up, fwcheck only enters them; an example setup is in the [guide](https://fwcheck.larmic.de/#step-checker).
 * fwcheck changes nothing in UniFi and nothing in the network setup.
 
 ### Configuration
@@ -413,12 +416,37 @@ make integration  # test fwcheck run against real network namespaces (privileged
 Code layout:
 
 * `main.go`: command dispatch; `config.go`: configuration from environment variables
+* `site/`: the guide at [fwcheck.larmic.de](https://fwcheck.larmic.de) (Astro, see [The guide](#the-guide))
 * `internal/unifi`: read-only client for the UniFi Network Integration API (pagination, API key, no redirects)
 * `internal/export`: writes the snapshot; `internal/snapshot`: its file format, reads it back
 * `internal/spec`: the desired state (core, no I/O); `internal/draft`: snapshot → desired state;
   `internal/specfile`: writes and reads it as YAML; `spec.Validate`: the checks of `fwcheck validate`;
   `internal/plan`: the tests of `fwcheck plan`; `internal/run`: executes them (`fwcheck run`),
   the Linux namespace access in `internal/run/linux.go`
+
+## The guide
+
+[fwcheck.larmic.de](https://fwcheck.larmic.de) is a static [Astro](https://astro.build) site in `site/`, built and
+deployed to GitHub Pages by [.github/workflows/pages.yml](.github/workflows/pages.yml) when `site/` or Go code
+changes. Requirements: Node (version in `site/.nvmrc`).
+
+```sh
+make site-install # npm ci and the Chromium of the browser test
+make site-dev     # dev server on http://localhost:4321
+make site-gates   # every gate of the guide's CI job: format, lint, architecture, types, unit tests,
+                  # build, HTML/links/JS budget/no external resources, browser test with accessibility
+```
+
+The guide cannot drift from the code unnoticed:
+
+- Its example (`site/src/example/`) starts from a made-up snapshot. `TestSiteExample` (`site_example_test.go`, part
+  of `make check`) runs `fwcheck draft` on it, adds the one why of the review, validates, plans and runs the result
+  against a simulated network, and compares every file and output the guide prints with what fwcheck writes; after
+  changing the snapshot or an output format run `go test -run TestSiteExample -update-site-example` and review the
+  diff.
+- A unit test of the site compares its configuration reference and command list with the Go code and
+  `commands.go`, another one checks that the UniFi zone matrix of the example, its snapshot and its YAML say the same.
+- Pages settings (once): Settings → Pages → Source "GitHub Actions", custom domain `fwcheck.larmic.de`, Enforce HTTPS.
 
 ## Guardrails for humans and AI agents
 
@@ -430,6 +458,7 @@ The repository is set up so that neither a person nor an AI agent can break `mai
 | golangci-lint v2              | CI `test`, `make check`                   | Bugs, unhandled errors, insecure code, formatting    |
 | Race tests + coverage ≥ 80 %  | CI `test`, `make check`                   | Regressions, data races, untested code               |
 | govulncheck                   | CI `test`                                 | Known vulnerabilities in reachable code              |
+| Guide gates (`make site-gates`) | CI `pages.yml` `gates`                  | Guide out of sync with the code, broken links, a11y  |
 | Cross-compile + smoke test    | CI `build` (amd64, arm64, arm/v7)         | Binary does not build for the Pi or crashes on start |
 | CODEOWNERS                    | [.github/CODEOWNERS](.github/CODEOWNERS)  | Weakening tests, lint rules, CI or agent rules       |
 | [AGENTS.md](AGENTS.md)        | read by AI agents (`CLAUDE.md` imports it) | Tells agents how to verify and what not to touch     |

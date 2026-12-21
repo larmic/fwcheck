@@ -1,0 +1,210 @@
+---
+// Why fwcheck needs one network namespace per VLAN: a test from Smart Home to Home leaves the checker tagged with
+// VLAN 30, is routed by the UniFi gateway (where the zone firewall decides) and comes back tagged with VLAN 10.
+// Without namespaces the kernel would deliver it internally, and the firewall would never be asked.
+import { CHECKER_HOST, desired, hostIn } from '../data/example';
+
+const from = desired.networks.find((n) => n.name === 'Smart Home')!;
+const to = desired.networks.find((n) => n.name === 'Home')!;
+const others = desired.networks.filter((n) => n !== from && n !== to);
+---
+
+<figure class="ns">
+  <div class="pi" role="group" aria-label="The checker with one network namespace per VLAN">
+    <p class="box-title">Checker (Raspberry Pi or any Linux)</p>
+    <div class="spaces">
+      <div class="space from">
+        <code>fwcheck-vlan{from.vlan}</code>
+        <span>
+          {from.name}, {hostIn(from.name, CHECKER_HOST)}
+        </span>
+        <span class="act">fwcheck connects to {hostIn(to.name, CHECKER_HOST)}:443</span>
+      </div>
+      <div class="space to">
+        <code>fwcheck-vlan{to.vlan}</code>
+        <span>
+          {to.name}, {hostIn(to.name, CHECKER_HOST)}
+        </span>
+        <span class="act">fwcheck listens on port 443</span>
+      </div>
+    </div>
+    <p class="also">and {others.map((n) => `fwcheck-vlan${n.vlan}`).join(', ')}</p>
+  </div>
+  <div class="path" aria-hidden="true">
+    <span class="down">
+      <svg viewBox="0 0 24 40" focusable="false">
+        <path
+          d="M12 3v32M5 27l7 8 7-8"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="3"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        ></path>
+      </svg>{' '}
+      VLAN {from.vlan}
+    </span>
+    <span class="up">
+      VLAN {to.vlan}
+      <svg viewBox="0 0 24 40" focusable="false">
+        <path
+          d="M12 37V5M5 13l7-8 7 8"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="3"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        ></path>
+      </svg>
+    </span>
+  </div>
+  <div class="trunk-bar">
+    trunk: <code>eth0</code> and the switch
+  </div>
+  <div class="path path--short" aria-hidden="true">
+    <span class="down">
+      <svg viewBox="0 0 24 28" focusable="false">
+        <path
+          d="M12 3v20M5 16l7 7 7-7"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="3"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        ></path>
+      </svg>
+    </span>
+    <span class="up">
+      <svg viewBox="0 0 24 28" focusable="false">
+        <path
+          d="M12 25V5M5 12l7-7 7 7"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="3"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        ></path>
+      </svg>
+    </span>
+  </div>
+  <div class="gw" role="group" aria-label="UniFi gateway">
+    <p class="box-title">UniFi gateway</p>
+    <p>
+      routes {from.zone} → {to.zone}: the zone firewall decides, like for every other device.
+    </p>
+  </div>
+  <figcaption>
+    <ol>
+      <li>
+        fwcheck enters <code>fwcheck-vlan{from.vlan}</code> and connects to the checker's own address in {to.name}.
+      </li>
+      <li>
+        The packet leaves tagged with VLAN {from.vlan}, as if it came from any device in {from.name}.
+      </li>
+      <li>
+        The gateway routes it from zone {from.zone} to zone {to.zone}. Here the firewall allows or blocks.
+      </li>
+      <li>
+        If allowed, it comes back tagged with VLAN {to.vlan} into <code>fwcheck-vlan{to.vlan}</code>, where fwcheck
+        answers.
+      </li>
+    </ol>
+  </figcaption>
+</figure>
+
+<style>
+  .ns {
+    display: grid;
+    font-size: 15px;
+  }
+  .pi,
+  .gw {
+    background: var(--ws-surface);
+    border: 1px solid var(--ws-line);
+    border-radius: 8px;
+    padding: 12px 14px;
+  }
+  .gw {
+    border: 2px solid var(--ws-marker);
+  }
+  .box-title {
+    font-weight: 800;
+    margin-bottom: 8px;
+  }
+  .spaces {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .space {
+    display: grid;
+    gap: 2px;
+    padding: 8px 10px;
+    border-radius: 6px;
+    border: 2px dashed var(--ws-line);
+    background: var(--ws-surface-2);
+    line-height: 1.35;
+  }
+  .space.from {
+    border-color: var(--fw-return-line);
+  }
+  .space.to {
+    border-color: var(--fw-allow-line);
+  }
+  .space code {
+    justify-self: start;
+    font-weight: 700;
+  }
+  .act {
+    font-size: 13.5px;
+    color: var(--ws-muted);
+  }
+  .also {
+    margin-top: 8px;
+    font-size: 13.5px;
+    color: var(--ws-muted);
+  }
+  .path {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding-inline: 12px;
+    color: var(--ws-marker);
+    font-size: 13px;
+    font-weight: 800;
+  }
+  .path span {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+  }
+  .path svg {
+    width: 18px;
+    height: 36px;
+  }
+  .path--short svg {
+    height: 24px;
+  }
+  .trunk-bar {
+    text-align: center;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: var(--ws-surface-2);
+    border: 1px solid var(--ws-line);
+    font-size: 14px;
+    font-weight: 700;
+  }
+  figcaption {
+    margin-top: 14px;
+  }
+  ol {
+    list-style: decimal;
+    padding-left: 1.4em;
+    display: grid;
+    gap: 4px;
+  }
+  ol li::marker {
+    color: var(--ws-marker);
+    font-weight: 800;
+  }
+</style>

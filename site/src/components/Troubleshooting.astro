@@ -1,0 +1,89 @@
+---
+// What goes wrong most often, as questions that open.
+const items: { q: string; a: string }[] = [
+  {
+    q: 'run stops with "cannot use every network"',
+    a: 'A namespace of a network in your file is missing or has no IPv4 address. Check ip netns list and sudo ip -n fwcheck-vlan<VLAN> addr show, start fwcheck-netns.service, and check that FWCHECK_NETNS_PREFIX matches the names. run stops before sending anything, so nothing was tested.',
+  },
+  {
+    q: 'Everything from one network times out',
+    a: 'Usually the path, not the firewall: a wrong default route in that namespace, the VLAN not tagged on the checker port, a hotspot portal that has not authorized the checker, isolation or 802.1X on the port, or intrusion prevention blocking the checker. Try sudo ip netns exec fwcheck-vlan<VLAN> ping <gateway>.',
+  },
+  {
+    q: 'Tests to the gateway are skipped',
+    a: 'The namespace has no default route, so fwcheck does not know the gateway. Add the default route in the setup script.',
+  },
+  {
+    q: 'Tests to the internet are skipped',
+    a: 'FWCHECK_INTERNET_HOST is not set, on purpose by default. With sudo, pass it on with --preserve-env, or set it in the environment file of the systemd service.',
+  },
+  {
+    q: 'run fails with a permission error or "needs Linux"',
+    a: 'run enters network namespaces: it needs Linux and root. export, draft, validate and plan run anywhere without root.',
+  },
+  {
+    q: '"open test port … address already in use"',
+    a: 'Another program listens on that port inside the namespace of the target network. Nothing else should run in the fwcheck namespaces.',
+  },
+  {
+    q: 'export asks about the certificate, or stops',
+    a: 'The console uses its factory self-signed certificate. Check the fingerprint and set FWCHECK_UNIFI_CERT_FINGERPRINT. If export stops because the pinned certificate changed, update the line only if you changed the certificate yourself.',
+  },
+  {
+    q: 'export gets an HTTP error from the API',
+    a: 'Unauthorized or forbidden: the API key is wrong, or its user lacks access to the Network application. Not found: the API path differs in your Network version; the error names the path. A wrong FWCHECK_UNIFI_SITE lists the sites that exist.',
+  },
+  {
+    q: 'An allow test to a device fails',
+    a: 'The device may be offline or drop packets itself: a silent device looks blocked. Run the tests while your devices are on.',
+  },
+];
+---
+
+<section class="ws-sec" id="troubleshooting" aria-labelledby="troubleshooting-title">
+  <div class="ws-wrap">
+    <div class="ws-sec-head">
+      <p class="ws-kicker">When something is off</p>
+      <h2 class="ws-scribble" id="troubleshooting-title">
+        Troubleshooting
+      </h2>
+    </div>
+    <div class="faq">
+      {items.map((i) => (
+        <details>
+          <summary>{i.q}</summary>
+          <p>{i.a}</p>
+        </details>
+      ))}
+    </div>
+  </div>
+</section>
+
+<style>
+  .faq {
+    display: grid;
+    gap: 8px;
+    max-width: 52em;
+  }
+  details {
+    background: var(--ws-surface);
+    border: 1px solid var(--ws-line);
+    border-radius: 8px;
+  }
+  summary {
+    display: flex;
+    align-items: center;
+    min-height: 48px;
+    padding: 10px 16px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  details[open] summary {
+    border-bottom: 1px dashed var(--ws-line);
+  }
+  p {
+    padding: 12px 16px 14px;
+    color: var(--ws-muted);
+    font-size: 16.5px;
+  }
+</style>

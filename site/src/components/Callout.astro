@@ -1,0 +1,15 @@
+---
+// A callout with a text label (never colour alone): tip, important, or an example that must be adapted.
+interface Props {
+  kind: 'tip' | 'important' | 'example' | 'note';
+  label?: string;
+}
+const { kind, label } = Astro.props;
+const LABEL = { tip: 'Tip', important: 'Important', example: 'Example, adapt it', note: 'Note' };
+const text = label ?? LABEL[kind];
+---
+
+<div class:list={['ws-callout', `ws-callout--${kind}`]} role="note" aria-label={text}>
+  <span class="ws-callout__kind">{text}</span>
+  <slot />
+</div>

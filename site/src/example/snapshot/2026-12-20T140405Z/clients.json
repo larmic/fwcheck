@@ -1,0 +1,22 @@
+[
+  {
+    "type": "WIRED",
+    "id": "client-1",
+    "name": "NAS",
+    "connectedAt": "2026-12-01T00:00:00Z",
+    "ipAddress": "10.0.10.20",
+    "macAddress": "02:00:00:00:10:20",
+    "uplinkDeviceId": "device-1",
+    "access": {}
+  },
+  {
+    "type": "WIRELESS",
+    "id": "client-2",
+    "name": "Living Room TV",
+    "connectedAt": "2026-12-01T00:00:00Z",
+    "ipAddress": "10.0.31.40",
+    "macAddress": "02:00:00:00:31:40",
+    "uplinkDeviceId": "device-2",
+    "access": {}
+  }
+]

@@ -1,0 +1,52 @@
+---
+// Header of every page: brand, the jumps into the guide and the repository.
+// The guide is one page: the section links are plain anchors, so no item is marked as current.
+import { REPO } from '../data/site';
+
+const items = [
+  { label: 'Set up', href: '/#setup' },
+  { label: 'Check', href: '/#check' },
+  { label: 'Reference', href: '/#reference' },
+  { label: 'GitHub', href: REPO.url },
+];
+---
+
+<header class="ws-top">
+  <div class="ws-wrap">
+    <a class="ws-brand" href="/">
+      <svg class="mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+        <path d="M16 3 5 7v8c0 7 4.6 12 11 14 6.4-2 11-7 11-14V7Z" fill="currentColor"></path>
+        <path
+          d="m10.5 16 4 4 7.5-8"
+          fill="none"
+          stroke="#f0a531"
+          stroke-width="3.2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        ></path>
+      </svg>
+      <span>
+        fwcheck
+        <small>UniFi firewall checker</small>
+      </span>
+    </a>
+    <nav class="ws-nav" aria-label="Main">
+      <ul>
+        {items.map((item) => (
+          <li>
+            <a href={item.href}>{item.label}</a>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<style>
+  .mark {
+    width: 34px;
+    height: 34px;
+    flex: none;
+    color: var(--ws-marker);
+  }
+</style>

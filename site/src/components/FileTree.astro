@@ -1,0 +1,59 @@
+---
+// The snapshot fwcheck export writes, as a small file tree.
+import { SNAPSHOT_DIR, SNAPSHOT_FILES } from '../data/example';
+
+interface Props {
+  draft?: boolean; // also show the draft that fwcheck draft adds
+}
+const { draft = false } = Astro.props;
+---
+
+<div class="tree" role="group" aria-label={`Snapshot directory ${SNAPSHOT_DIR}`}>
+  <p class="dir">{SNAPSHOT_DIR}/</p>
+  <ul role="list">
+    {SNAPSHOT_FILES.map((f) => (
+      <li>
+        <code>{f.name}</code> <span>{f.what}</span>
+      </li>
+    ))}
+    {draft && (
+      <li class="new">
+        <code>fwcheck.draft.yaml</code> <span>new: the draft of your desired state</span>
+      </li>
+    )}
+  </ul>
+</div>
+
+<style>
+  .tree {
+    font-size: 15px;
+    background: var(--ws-surface);
+    border: 1px solid var(--ws-line);
+    border-radius: 8px;
+    padding: 12px 14px;
+  }
+  .dir {
+    font-family: var(--ws-mono);
+    font-weight: 700;
+    font-size: 14px;
+  }
+  ul {
+    margin-top: 6px;
+    border-left: 2px solid var(--ws-line);
+    margin-left: 6px;
+    padding-left: 14px;
+    display: grid;
+    gap: 6px;
+  }
+  li {
+    line-height: 1.35;
+  }
+  li span {
+    display: block;
+    color: var(--ws-muted);
+    font-size: 14px;
+  }
+  .new code {
+    border-color: var(--ws-marker);
+  }
+</style>

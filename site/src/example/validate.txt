@@ -1,0 +1,1 @@
+fwcheck.yaml: ok (5 networks, 1 devices, 24 expectations)

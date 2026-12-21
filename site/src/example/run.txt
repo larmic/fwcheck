@@ -1,0 +1,46 @@
+fwcheck.yaml: 127 tests: 106 passed, 1 failed, 20 skipped
+
+from Management (VLAN 1, zone Management)
+  ok    → Home        allow  tcp/22, tcp/80, tcp/443, tcp/41237
+  ok    → Smart Home  allow  tcp/22, tcp/80, tcp/443, tcp/41237
+  ok    → Media       allow  tcp/22, tcp/80, tcp/443, tcp/41237
+  ok    → Guest       block  tcp/22, tcp/80, tcp/443, tcp/41237
+  ok    → gateway     allow  tcp/22, tcp/80, tcp/443, tcp/41237
+  skip  → internet    allow  tcp/22, tcp/80, tcp/443, tcp/41237: no internet target configured (FWCHECK_INTERNET_HOST) (line 33)
+
+from Home (VLAN 10, zone Internal)
+  ok    → Management  allow  tcp/22, tcp/80, tcp/443, tcp/41237
+  ok    → Smart Home  allow  tcp/22, tcp/80, tcp/443, tcp/41237
+  ok    → Media       allow  tcp/22, tcp/80, tcp/443, tcp/41237
+  ok    → Guest       block  tcp/22, tcp/80, tcp/443, tcp/41237
+  ok    → gateway     allow  tcp/22, tcp/80, tcp/443, tcp/41237
+  skip  → internet    allow  tcp/22, tcp/80, tcp/443, tcp/41237: no internet target configured (FWCHECK_INTERNET_HOST) (line 40)
+
+from Smart Home (VLAN 30, zone IoT)
+  ok    → Management  block  tcp/22, tcp/80, tcp/443, tcp/41237
+  ok    → Home        block  tcp/22, tcp/80, tcp/41237
+  FAIL  → Home        block  tcp/443: expected block, got connected (line 44)
+  ok    → Media       allow  tcp/22, tcp/80, tcp/443, tcp/41237
+  ok    → Guest       block  tcp/22, tcp/80, tcp/443, tcp/41237
+  ok    → gateway     block  tcp/22, tcp/80, tcp/443, tcp/41237
+  ok    → gateway     allow  tcp/53, udp/53
+  skip  → internet    allow  tcp/22, tcp/80, tcp/443, tcp/41237: no internet target configured (FWCHECK_INTERNET_HOST) (line 51)
+
+from Media (VLAN 31, zone IoT)
+  ok    → Management  block  tcp/22, tcp/80, tcp/443, tcp/41237
+  ok    → Home        block  tcp/22, tcp/80, tcp/443, tcp/41237
+  ok    → Smart Home  allow  tcp/22, tcp/80, tcp/443, tcp/41237
+  ok    → Guest       block  tcp/22, tcp/80, tcp/443, tcp/41237
+  ok    → nas         allow  tcp/32400
+  ok    → gateway     block  tcp/22, tcp/80, tcp/443, tcp/41237
+  ok    → gateway     allow  tcp/53, udp/53
+  skip  → internet    allow  tcp/22, tcp/80, tcp/443, tcp/41237: no internet target configured (FWCHECK_INTERNET_HOST) (line 51)
+
+from Guest (VLAN 50, zone Hotspot)
+  ok    → Management  block  tcp/22, tcp/80, tcp/443, tcp/41237
+  ok    → Home        block  tcp/22, tcp/80, tcp/443, tcp/41237
+  ok    → Smart Home  block  tcp/22, tcp/80, tcp/443, tcp/41237
+  ok    → Media       block  tcp/22, tcp/80, tcp/443, tcp/41237
+  ok    → gateway     block  tcp/22, tcp/80, tcp/443, tcp/41237
+  ok    → gateway     allow  tcp/53, udp/53
+  skip  → internet    allow  tcp/22, tcp/80, tcp/443, tcp/41237: no internet target configured (FWCHECK_INTERNET_HOST) (line 59)

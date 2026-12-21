@@ -1,0 +1,18 @@
+{
+  "exportedAt": "2026-12-20T14:04:05Z",
+  "fwcheckVersion": "v1.2.3",
+  "console": "https://10.0.1.1",
+  "applicationVersion": "10.1.84",
+  "site": {
+    "id": "site-1",
+    "internalReference": "default",
+    "name": "Default"
+  },
+  "counts": {
+    "zones.json": 7,
+    "networks.json": 5,
+    "policies.json": 63,
+    "traffic-matching-lists.json": 0,
+    "clients.json": 2
+  }
+}

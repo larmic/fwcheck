@@ -1,0 +1,135 @@
+---
+// The configuration reference and the command list, from src/data/reference.ts (compared with the Go code by
+// reference.test.ts), and the exit codes.
+import { COMMANDS, ENV_VARS } from '../data/reference';
+---
+
+<section class="ws-sec" id="reference" aria-labelledby="reference-title">
+  <div class="ws-wrap">
+    <div class="ws-sec-head">
+      <p class="ws-kicker">Reference</p>
+      <h2 class="ws-scribble" id="reference-title">
+        Configuration and commands
+      </h2>
+      <p>
+        fwcheck reads its configuration from environment variables only; an empty value counts as unset. All problems of
+        one command are reported together. validate and plan read none of them.
+      </p>
+    </div>
+    <h3 class="sub" id="variables">
+      Environment variables
+    </h3>
+    <section class="ws-table" aria-label="Environment variables (scrolls sideways)" tabindex="0">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Variable</th>
+            <th scope="col">Used by</th>
+            <th scope="col">Default</th>
+            <th scope="col">Meaning</th>
+          </tr>
+        </thead>
+        <tbody>
+          {ENV_VARS.map((v) => (
+            <tr>
+              <th scope="row">
+                <code>{v.name}</code>
+              </th>
+              <td>{v.command}</td>
+              <td>{v.required ? <strong>required</strong> : v.default ? <code>{v.default}</code> : 'unset'}</td>
+              <td>{v.description}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+    <div class="two">
+      <div>
+        <h3 class="sub" id="commands">
+          Commands
+        </h3>
+        <dl class="cmds">
+          {COMMANDS.map((c) => (
+            <div>
+              <dt>
+                <code>
+                  fwcheck {c.name}
+                  {c.args ? ` ${c.args}` : ''}
+                </code>
+              </dt>
+              <dd>{c.summary}</dd>
+            </div>
+          ))}
+        </dl>
+        <p class="ws-muted small">
+          <code>[file]</code> defaults to <code>fwcheck.yaml</code>. <code>fwcheck &lt;command&gt; --help</code> shows
+          the details.
+        </p>
+      </div>
+      <div>
+        <h3 class="sub" id="exit-codes">
+          Exit codes
+        </h3>
+        <dl class="cmds">
+          <div>
+            <dt>
+              <code>0</code>
+            </dt>
+            <dd>Done: valid, no conflicts, every test passed (skipped ones count as passed).</dd>
+          </div>
+          <div>
+            <dt>
+              <code>1</code>
+            </dt>
+            <dd>An error, a problem in the file, a conflict or a failed test.</dd>
+          </div>
+          <div>
+            <dt>
+              <code>2</code>
+            </dt>
+            <dd>Wrong command line, e.g. an unknown command.</dd>
+          </div>
+        </dl>
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+  .sub {
+    margin: 28px 0 12px;
+  }
+  .ws-table table {
+    min-width: 640px;
+  }
+  .ws-table th code {
+    font-size: 14px;
+    white-space: nowrap;
+  }
+  .two {
+    display: grid;
+    gap: 8px 40px;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  @container ws (min-width: 860px) {
+    .two {
+      grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+    }
+  }
+  .cmds {
+    display: grid;
+    gap: 10px;
+    font-size: 16.5px;
+  }
+  .cmds div {
+    display: grid;
+    gap: 2px;
+  }
+  .cmds dd {
+    color: var(--ws-muted);
+  }
+  .small {
+    font-size: 15px;
+    margin-top: 12px;
+  }
+</style>
