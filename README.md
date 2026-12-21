@@ -334,7 +334,12 @@ checker, a Linux machine connected to every VLAN.
 ```sh
 sudo fwcheck run                     # runs ./fwcheck.yaml
 sudo fwcheck run path/to/file.yaml
+make run                             # from a checkout: builds ./bin/fwcheck, loads .env, runs with sudo
+make run-draft                       # drafts from the newest snapshot and runs that draft
 ```
+
+`make run` passes only the `FWCHECK_*` variables of `run` on to `sudo`, never the API key. As root
+already, use `make run SUDO=`.
 
 ```
 fwcheck.yaml: 403 tests: 399 passed, 2 failed, 2 skipped
@@ -399,6 +404,8 @@ make validate     # run `fwcheck validate` on ./fwcheck.yaml
 make validate-draft # draft from the newest snapshot and validate that draft
 make plan         # run `fwcheck plan` on ./fwcheck.yaml
 make plan-draft   # draft from the newest snapshot and plan that draft
+make run          # build ./bin/fwcheck and run ./fwcheck.yaml once with sudo
+make run-draft    # draft from the newest snapshot and run that draft once with sudo
 make fwcheck-help # the help of fwcheck; CMD=plan for the help of one command
 make integration  # test fwcheck run against real network namespaces (privileged Docker)
 ```

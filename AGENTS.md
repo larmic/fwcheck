@@ -61,5 +61,6 @@ make export     # run fwcheck export locally
 make draft      # run fwcheck draft on the newest snapshot
 make validate-draft # draft from the newest snapshot and validate that draft
 make plan-draft   # draft from the newest snapshot and plan that draft
+make run-draft    # draft from the newest snapshot and run that draft (Linux, sudo)
 make vuln       # govulncheck
 ```
