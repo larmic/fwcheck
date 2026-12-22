@@ -188,51 +188,9 @@ const sources = desired.networks.length;
         </Step>
 
         <Step
-          id="step-key"
-          topic="unifi"
-          n="2"
-          title="Create a view-only API key"
-          icon="key"
-          summary="read, never change"
-          lead="A view-only user and its API key let fwcheck read the firewall and nothing else."
-          input="no key"
-          output="a read-only API key"
-        >
-          <Fragment slot="before">
-            <p>No API key yet, so nothing can read the firewall.</p>
-          </Fragment>
-          <Fragment slot="after">
-            <p>A key that can read, but never change anything.</p>
-          </Fragment>
-
-          <div class="ws-prose">
-            <h3>A view-only user and its API key</h3>
-            <ol>
-              <li>
-                In UniFi OS under Admins &amp; Users, create a user with the role View Only for the Network application.
-              </li>
-              <li>
-                Log in as that user. In the Network application, open Settings, Control Plane, Integrations and create
-                an API key (that is where it lives in Network 9 and 10; it may move). It is shown once: copy it.
-              </li>
-            </ol>
-            <p>
-              The key has the permissions of the user who created it, so it can read but never change anything. Only{' '}
-              <code>fwcheck export</code> needs it. Some UniFi versions show the Integrations page only to owners or
-              super admins; if your view-only user cannot create a key, think twice before using an admin key instead:
-              anyone with that key could change your network.
-            </p>
-            <p>
-              fwcheck needs a UniFi gateway with the zone-based firewall and the Network application with its
-              Integration API. It uses the API paths of Network 10.1 and is used with Network 11.1.
-            </p>
-          </div>
-        </Step>
-
-        <Step
           id="step-install"
           topic="checker"
-          n="3"
+          n="2"
           title="Install fwcheck"
           icon="terminal"
           summary="one binary, checksum verified"
@@ -298,11 +256,96 @@ const sources = desired.networks.length;
           </div>
           <div class="ws-prose">
             <p>
-              fwcheck is configured with environment variables only, there are no flags and no config file besides the
-              desired state. The binary does not read a <code>.env</code> file: export the variables in your shell or
-              give them to systemd. All of them are in the <a href="/reference/">reference</a>.
+              <code>arping</code> checks every address of the checker before it is used (step 9). fwcheck keeps its
+              settings in <code>/etc/fwcheck/fwcheck.env</code>, written by <code>fwcheck config</code>; an{' '}
+              <code>FWCHECK_*</code> variable in your shell wins over it. All of them are in the{' '}
+              <a href="/reference/">reference</a>.
             </p>
           </div>
+        </Step>
+
+        <Step
+          id="step-key"
+          topic="unifi"
+          n="3"
+          title="Connect it to UniFi"
+          icon="key"
+          command="fwcheck config unifi"
+          summary="read, never change"
+          lead="A view-only user and its API key let fwcheck read the firewall and nothing else. fwcheck config unifi checks and saves them."
+          input="no key"
+          output="a read-only API key"
+        >
+          <Fragment slot="before">
+            <p>No API key yet, so nothing can read the firewall.</p>
+          </Fragment>
+          <Fragment slot="after">
+            <p>A key that can read, but never change anything.</p>
+          </Fragment>
+
+          <div class="ws-prose">
+            <h3>A view-only user and its API key</h3>
+            <ol>
+              <li>
+                In UniFi OS under Admins &amp; Users, create a user with the role View Only for the Network application.
+              </li>
+              <li>
+                Log in as that user. In the Network application, open Settings, Control Plane, Integrations and create
+                an API key (that is where it lives in Network 9 and 10; it may move). It is shown once: copy it.
+              </li>
+            </ol>
+            <p>
+              The key has the permissions of the user who created it, so it can read but never change anything. Only{' '}
+              <code>fwcheck export</code> needs it. Some UniFi versions show the Integrations page only to owners or
+              super admins; if your view-only user cannot create a key, think twice before using an admin key instead:
+              anyone with that key could change your network.
+            </p>
+            <p>
+              fwcheck needs a UniFi gateway with the zone-based firewall and the Network application with its
+              Integration API. It uses the API paths of Network 10.1 and is used with Network 11.1.
+            </p>
+          </div>
+          <Snippet code="sudo fwcheck config unifi" title="terminal" />
+          <div class="ws-prose">
+            <h3>Save it on the checker</h3>
+            <p>
+              <code>fwcheck config unifi</code> asks once for the console and the API key, checks both and saves them in{' '}
+              <code>/etc/fwcheck/fwcheck.env</code>, readable by root and by you. Every later command reads its settings
+              from there; an <code>FWCHECK_*</code> variable in your shell still wins, e.g. on a laptop.
+            </p>
+          </div>
+          <CodeFile
+            name="terminal"
+            terminal
+            kind="output"
+            label="fwcheck config unifi asks, checks and saves"
+            lines={CONFIG_UNIFI.split('\n').map((text) => ({ text }))}
+          />
+          <div class="ws-prose">
+            <h3>The certificate of the console</h3>
+            <p>
+              The API key is sent with every request, so fwcheck only talks to a certificate it trusts. A console with
+              the factory self-signed certificate is not trusted by your system. In a terminal, fwcheck shows its
+              fingerprint and asks; nothing has been sent at that point. Compare it with the fingerprint in your browser
+              while in your own network and answer <kbd>y</kbd>. <code>config unifi</code> then saves it. Without the
+              configuration file, e.g. on a laptop, export asks the same and prints the line to keep:
+            </p>
+          </div>
+          <Snippet
+            code="FWCHECK_UNIFI_CERT_FINGERPRINT=<64 hex digits>"
+            lang="text"
+            title="add to your configuration"
+          />
+          <div class="ws-prose">
+            <p>
+              Without a terminal (systemd, cron) it never asks: it stops and prints that line. With the fingerprint set,
+              exactly that certificate is accepted. If it changes, fwcheck stops and does not ask, because a habitual
+              "y" must not wave through a changed certificate. Update the line only if you changed the certificate
+              yourself. You can also read the fingerprint yourself; the variable takes the 64 hex digits after{' '}
+              <code>Fingerprint=</code>, with or without colons:
+            </p>
+          </div>
+          <Snippet code={FINGERPRINT} title="terminal" />
         </Step>
       </Journey>
 
@@ -338,50 +381,13 @@ const sources = desired.networks.length;
           <Snippet code={EXPORT} title="terminal" />
           <div class="ws-prose">
             <p>
-              <code>fwcheck config unifi</code> asks once for the console and the API key, checks both and saves them in{' '}
-              <code>/etc/fwcheck/fwcheck.env</code>, readable by root and by you. Every later command reads its settings
-              from there; an <code>FWCHECK_*</code> variable in your shell still wins, e.g. on a laptop.
-            </p>
-          </div>
-          <CodeFile
-            name="terminal"
-            terminal
-            kind="output"
-            label="fwcheck config unifi asks, checks and saves"
-            lines={CONFIG_UNIFI.split('\n').map((text) => ({ text }))}
-          />
-          <div class="ws-prose">
-            <p>
               export prints the new directory, <code>{SNAPSHOT_DIR}</code>. fwcheck only sends GET requests to the
               Network Integration API and never changes anything on the console. Every export is a new directory named
               after the time (UTC); existing snapshots are never overwritten, and the files are readable by you only.
               export needs no root and does not have to run on the checker: any machine that reaches the console will
               do. The same holds for draft, validate and plan, also on macOS when built from source.
             </p>
-            <h3>The certificate of the console</h3>
-            <p>
-              The API key is sent with every request, so fwcheck only talks to a certificate it trusts. A console with
-              the factory self-signed certificate is not trusted by your system. In a terminal, fwcheck shows its
-              fingerprint and asks; nothing has been sent at that point. Compare it with the fingerprint in your browser
-              while in your own network and answer <kbd>y</kbd>. <code>config unifi</code> then saves it; export prints
-              the line to keep:
-            </p>
           </div>
-          <Snippet
-            code="FWCHECK_UNIFI_CERT_FINGERPRINT=<64 hex digits>"
-            lang="text"
-            title="add to your configuration"
-          />
-          <div class="ws-prose">
-            <p>
-              Without a terminal (systemd, cron) it never asks: it stops and prints that line. With the fingerprint set,
-              exactly that certificate is accepted. If it changes, fwcheck stops and does not ask, because a habitual
-              "y" must not wave through a changed certificate. Update the line only if you changed the certificate
-              yourself. You can also read the fingerprint yourself; the variable takes the 64 hex digits after{' '}
-              <code>Fingerprint=</code>, with or without colons:
-            </p>
-          </div>
-          <Snippet code={FINGERPRINT} title="terminal" />
           <details class="out">
             <summary>The example network: its networks and own policies</summary>
             <div class="example">

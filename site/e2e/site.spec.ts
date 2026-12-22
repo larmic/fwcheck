@@ -118,8 +118,8 @@ test.describe('the journeys', () => {
     await expect(page.locator('#check .step')).toHaveCount(8);
     await expect(page.locator('.step .title')).toHaveText([
       'Give the checker a trunk port',
-      'Create a view-only API key',
       'Install fwcheck',
+      'Connect it to UniFi',
       'Read the firewall',
       'Draft what you want',
       'Review it, add a why',
@@ -155,12 +155,12 @@ test.describe('the journeys', () => {
 
   test('previous and next walk through every step', async ({ page }) => {
     await page.goto('/');
-    await page.locator('#step-install details.card > summary').click();
+    await page.locator('#step-key details.card > summary').click();
     const drawer = page.locator('#drawer');
-    await expect(drawer.locator('h2')).toHaveText('Install fwcheck');
+    await expect(drawer.locator('h2')).toHaveText('Connect it to UniFi');
     await page.locator('#drawer-next').click();
     await expect(drawer.locator('h2')).toHaveText('Read the firewall');
-    await expect(page.locator('#drawer-prev')).toHaveText('← Install fwcheck');
+    await expect(page.locator('#drawer-prev')).toHaveText('← Connect it to UniFi');
     await page.locator('#drawer-prev').click();
     await page.locator('#drawer-prev').click();
     await page.locator('#drawer-prev').click();

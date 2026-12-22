@@ -4,9 +4,8 @@
 import { GATEWAY_HOST, hostIn } from './example.ts';
 import { REPO } from './site.ts';
 
-export const NETNS = `sudo apt install iputils-arping   # once: arping checks every address before it is used
-less install-netns.sh             # review it
-sudo sh install-netns.sh          # undo: sudo sh install-netns.sh remove`;
+export const NETNS = `less install-netns.sh      # review it
+sudo sh install-netns.sh   # undo: sudo sh install-netns.sh remove`;
 
 export const INSTALL = `uname -m                 # aarch64: arm64, armv7l: armv7, x86_64: amd64
 ASSET=fwcheck-linux-arm64
@@ -14,10 +13,10 @@ curl -fLO "${REPO.latest}/$ASSET"
 curl -fLO "${REPO.latest}/checksums.txt"
 sha256sum --check --ignore-missing checksums.txt
 sudo install -m 0755 "$ASSET" /usr/local/bin/fwcheck
+sudo apt install iputils-arping   # used by the namespace setup of step 9
 fwcheck version`;
 
-export const EXPORT = `sudo fwcheck config unifi    # asks for console and API key, checks both, saves them
-fwcheck export`;
+export const EXPORT = `fwcheck export`;
 
 export const CONFIG_UNIFI = `$ sudo fwcheck config unifi
 UniFi console, e.g. https://192.168.1.1: https://${hostIn('Management', GATEWAY_HOST)}

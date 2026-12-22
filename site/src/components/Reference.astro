@@ -11,8 +11,9 @@ import { COMMANDS, ENV_VARS } from '../data/reference';
         Configuration and commands
       </h2>
       <p>
-        fwcheck reads its configuration from environment variables only; an empty value counts as unset. All problems of
-        one command are reported together. validate and plan read none of them.
+        fwcheck reads its configuration from environment variables and, for those not set, from its configuration file (
+        <code>FWCHECK_CONFIG</code>); an empty value counts as unset. All problems of one command are reported together.
+        validate and plan read none of them.
       </p>
     </div>
     <h3 class="sub" id="variables">
