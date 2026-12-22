@@ -22,6 +22,14 @@ var newSystem = testrun.NewSystem
 // publish sends messages to an MQTT broker; tests replace it.
 var publish = mqtt.Publish
 
+// runLockDir is locked by every run, so two never use the namespaces at once: the directory of
+// the named network namespaces (ip netns, fwcheck-netns.service). Tests replace it.
+var runLockDir = "/run/netns"
+
+// runLockWait is how long a run of the timer waits for another run, e.g. one by hand; a person
+// at a terminal is told right away instead.
+var runLockWait = 15 * time.Minute
+
 // runRun executes every test of the desired state once and prints the results. Failed tests
 // make it fail, so a scheduler can see the outcome in the exit code.
 func runRun(ctx context.Context, args []string, getenv func(string) string, con console) error {
@@ -37,6 +45,22 @@ func runRun(ctx context.Context, args []string, getenv func(string) string, con 
 	if len(p.Conflicts) > 0 {
 		return fmt.Errorf("run: %s has %d conflict(s), see fwcheck plan", file, len(p.Conflicts))
 	}
+	wait := runLockWait
+	if con.ErrTerminal {
+		wait = 0
+	}
+	unlock, err := testrun.Lock(runLockDir, wait, func() {
+		_, _ = fmt.Fprintln(con.Err, "waiting for another fwcheck run to finish")
+	})
+	if errors.Is(err, testrun.ErrBusy) {
+		return errors.New("run: another fwcheck run is running, e.g. the one of the timer " +
+			"(systemctl status fwcheck.service); try again when it is done")
+	}
+	if err != nil {
+		return fmt.Errorf("run: %w", err)
+	}
+	defer unlock()
+
 	sys, err := newSystem(cfg.NetnsPrefix)
 	if err != nil {
 		return fmt.Errorf("run: %w", err)

@@ -464,6 +464,13 @@ finished, the failures so far and the time; it is gone before the results. Witho
 under the systemd timer, there is only the line `running <n> tests from <m> networks`, so the
 journal is not filled with progress.
 
+Only one run at a time uses the namespaces: two would open the same test ports there. A run locks
+`/run/netns` (flock; read access is enough). If another run holds it, a run at a terminal stops at
+once with "another fwcheck run is running, e.g. the one of the timer (systemctl status
+fwcheck.service); try again when it is done". A run without terminal, e.g. the timer's, says
+`waiting for another fwcheck run to finish` and waits up to 15 minutes, so a run by hand does not
+cost the timer its hourly result.
+
 `make run` passes only the `FWCHECK_*` variables of `run` on to `sudo`, never the API key. As root
 already, use `make run SUDO=`.
 

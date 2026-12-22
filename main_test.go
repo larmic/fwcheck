@@ -882,3 +882,36 @@ func TestLoadNetnsConfig(t *testing.T) {
 		t.Errorf("cfg = %+v", cfg)
 	}
 }
+
+// TestRunCommandBusy: a second run does not collide with the one running (their test ports would):
+// at a terminal it says so at once, under systemd it waits and says it waits.
+func TestRunCommandBusy(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "fwcheck.yaml")
+	spec := "version: 1\nports: [tcp/443]\nnetworks:\n  Home: { vlan: 10, zone: Internal }\n  IoT:  { vlan: 30, zone: IoT }\nexpect:\n" +
+		"  - { from: Home, to: IoT, allow: true }\n"
+	if err := os.WriteFile(file, []byte(spec), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	originalDir, originalWait, originalSystem := runLockDir, runLockWait, newSystem
+	t.Cleanup(func() { runLockDir, runLockWait, newSystem = originalDir, originalWait, originalSystem })
+	runLockDir, runLockWait = t.TempDir(), 50*time.Millisecond
+	started := false
+	newSystem = func(string) (testrun.System, error) { started = true; return fakeNetworks{}, nil }
+
+	unlock, err := testrun.Lock(runLockDir, 0, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unlock()
+	for _, terminal := range []bool{true, false} {
+		var stderr bytes.Buffer
+		err := run(context.Background(), []string{"run", file}, env(nil),
+			console{In: strings.NewReader(""), ErrTerminal: terminal, Out: &bytes.Buffer{}, Err: &stderr}, time.Now)
+		if err == nil || !strings.Contains(err.Error(), "another fwcheck run is running, e.g. the one of the timer (systemctl status fwcheck.service)") || started {
+			t.Errorf("terminal %v: err = %v, started %v; want the busy message before any network is touched", terminal, err, started)
+		}
+		if waits := strings.Contains(stderr.String(), "waiting for another fwcheck run to finish"); waits == terminal {
+			t.Errorf("terminal %v: stderr = %q; only a run without terminal waits", terminal, stderr.String())
+		}
+	}
+}

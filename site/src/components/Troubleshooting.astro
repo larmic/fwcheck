@@ -42,6 +42,10 @@ const items: { q: string; a: string }[] = [
     a: 'run enters network namespaces: it needs Linux and root. export, draft, validate and plan run anywhere without root.',
   },
   {
+    q: '"another fwcheck run is running"',
+    a: 'The timer started a run, or one by hand is still going: only one run at a time uses the namespaces. systemctl status fwcheck.service shows "activating" while the timer\'s run is busy; try again when it is done. The timer\'s run itself waits for a run by hand instead.',
+  },
+  {
     q: '"open test port … address already in use"',
     a: 'Another program listens on that port inside the namespace of the target network. Nothing else should run in the fwcheck namespaces.',
   },
