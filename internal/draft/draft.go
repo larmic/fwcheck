@@ -69,6 +69,7 @@ func Build(s *snapshot.Snapshot) *spec.Spec {
 	b.header()
 	sources := b.networksAndSourceZones()
 	b.expectations(sources)
+	b.answers()
 	b.unusedLists()
 	return b.spec
 }

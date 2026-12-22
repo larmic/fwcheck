@@ -251,6 +251,12 @@ A complete draft of an example network is in
   Networks* blocks its subnet, and the draft turns it into lines like
   `{ from: Guest Flat, to: zone:Internal, allow: false }  # system rule "Isolated Networks"`.
   This needs a snapshot with the subnets of the networks (`fwcheck export` since `netns`).
+* A connection needs its answers. For every pair of networks a line allows, the draft looks at the
+  other direction, where UniFi applies its rules in order to the answers too. If the first rule that
+  matches them blocks, the draft expects block, e.g.
+  `{ from: zone:Internal, to: Guests, allow: false }  # answers blocked by system rule "Post-Authorization Restrictions" (Hotspot → Internal)`.
+  UniFi's own rules do this for guest networks and isolated networks, while the matrix still shows
+  *Allow All*; **Notes** then says that the matrix allows but the firewall blocks.
 * Return traffic rules and system rules that change nothing for a new connection are left out.
 * A policy for a single source device (by MAC or IP) becomes a line `from: <device>`. It belongs to
   the desired state, but the checker cannot send as that device, so the line is marked

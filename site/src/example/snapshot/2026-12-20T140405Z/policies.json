@@ -1219,6 +1219,34 @@
     ]
   },
   {
+    "id": "p11-iot",
+    "enabled": true,
+    "name": "Allow Return Traffic",
+    "index": 30000,
+    "action": {
+      "type": "ALLOW",
+      "allowReturnTraffic": false
+    },
+    "source": {
+      "zoneId": "zone-iot"
+    },
+    "destination": {
+      "zoneId": "zone-management"
+    },
+    "ipProtocolScope": {
+      "ipVersion": "IPV4_AND_IPV6"
+    },
+    "loggingEnabled": false,
+    "reportFlowEnabled": false,
+    "metadata": {
+      "origin": "SYSTEM_DEFINED"
+    },
+    "connectionStateFilter": [
+      "ESTABLISHED",
+      "RELATED"
+    ]
+  },
+  {
     "id": "p49",
     "enabled": true,
     "name": "Block All Traffic",

@@ -63,7 +63,14 @@ export const MATRIX: Record<Zone, Record<Zone, Action>> = {
     IoT: 'block',
     Management: 'block',
   },
-  IoT: { Internal: 'return', External: 'allow', Gateway: 'block', Hotspot: 'block', IoT: 'allow', Management: 'block' },
+  IoT: {
+    Internal: 'return',
+    External: 'allow',
+    Gateway: 'block',
+    Hotspot: 'block',
+    IoT: 'allow',
+    Management: 'return',
+  },
   Management: {
     Internal: 'allow',
     External: 'allow',

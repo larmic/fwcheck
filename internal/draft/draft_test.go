@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -108,7 +109,19 @@ func base() *snapshot.Snapshot {
 			Metadata:        snapshot.Metadata{Origin: snapshot.OriginSystem},
 		})
 	}
+	// as UniFi does for an allowed zone pair: the answers may come back
+	s.Policies = append(s.Policies, returnTraffic("z-iot", "z-int"))
 	return s
+}
+
+func returnTraffic(src, dst string) snapshot.Policy {
+	return snapshot.Policy{
+		ID: "return-" + src + "-" + dst, Name: "Allow Return Traffic", Enabled: true, Index: 30002, Action: snapshot.Action{Type: "ALLOW"},
+		Source: snapshot.Endpoint{ZoneID: src}, Destination: snapshot.Endpoint{ZoneID: dst},
+		IPProtocolScope:       snapshot.Scope{IPVersion: "IPV4_AND_IPV6"},
+		ConnectionStateFilter: []string{"ESTABLISHED", "RELATED"},
+		Metadata:              snapshot.Metadata{Origin: snapshot.OriginSystem},
+	}
 }
 
 func items(raw ...string) []snapshot.Item {
@@ -447,5 +460,115 @@ func TestSlug(t *testing.T) {
 		if got := slug(in); got != want {
 			t.Errorf("slug(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+// TestAnswers: a connection needs its answers. A rule of the other direction that blocks them
+// before any rule allows them makes the draft expect block, with the rule named.
+func TestAnswers(t *testing.T) {
+	const restricted = `{"ipAddressFilter":{"items":[{"type":"SUBNET","value":"192.168.0.0/16"},{"type":"SUBNET","value":"10.0.0.0/8"}]}}`
+	block := func(id, name string, index int64, src, dst *snapshot.TrafficFilter, states ...string) snapshot.Policy {
+		return snapshot.Policy{
+			ID: id, Name: name, Enabled: true, Index: index, Action: snapshot.Action{Type: "BLOCK"},
+			Source: snapshot.Endpoint{ZoneID: "z-iot", TrafficFilter: src}, Destination: snapshot.Endpoint{ZoneID: "z-int", TrafficFilter: dst},
+			IPProtocolScope: snapshot.Scope{IPVersion: "IPV4_AND_IPV6"}, ConnectionStateFilter: states,
+			Metadata: snapshot.Metadata{Origin: snapshot.OriginSystem},
+		}
+	}
+	tests := []struct {
+		name   string
+		change func(*snapshot.Snapshot)
+		want   []string
+		absent []string
+	}{
+		{
+			name:   "the return traffic rule lets the answers through",
+			change: func(*snapshot.Snapshot) {},
+			absent: []string{"answers blocked", "matrix allows"},
+		},
+		{
+			name: "a rule before it blocks the answers, like the guest restrictions",
+			change: func(s *snapshot.Snapshot) {
+				s.Policies = append(s.Policies, block("p-post", "Post-Authorization Restrictions", 30001, nil, filter(restricted)))
+			},
+			want: []string{
+				`# answers blocked by system rule "Post-Authorization Restrictions" (IoT → Internal)`,
+				"{ from: zone:Internal, to: Smart Home, allow: false }",
+				`Internal → IoT: UniFi's matrix allows, but system rule "Post-Authorization Restrictions" blocks the answers`,
+			},
+		},
+		{
+			name: "a rule for new connections only does not touch the answers",
+			change: func(s *snapshot.Snapshot) {
+				s.Policies = append(s.Policies, block("p-new", "rule", 30001, nil, filter(restricted), "NEW"))
+			},
+			absent: []string{"answers blocked"},
+		},
+		{
+			name: "a rule for some ports does not touch the answers",
+			change: func(s *snapshot.Snapshot) {
+				s.Policies = append(s.Policies, block("p-port", "rule", 30001, nil, filter(`{"portFilter":{"items":[{"type":"PORT_NUMBER","value":53}]}}`)))
+			},
+			absent: []string{"answers blocked"},
+		},
+		{
+			name: "a rule for a part of the network does not block it as a whole",
+			change: func(s *snapshot.Snapshot) {
+				s.Policies = append(s.Policies, block("p-part", "rule", 30001, nil, filter(`{"ipAddressFilter":{"items":[{"type":"SUBNET","value":"192.168.10.0/25"}]}}`)))
+			},
+			absent: []string{"answers blocked"},
+		},
+		{
+			name: "a rule for the source network blocks the answers, like an isolated network",
+			change: func(s *snapshot.Snapshot) {
+				s.Policies = append(s.Policies, block("p-iso", "Isolated Networks", 30000, filter(`{"ipAddressFilter":{"items":[{"type":"SUBNET","value":"192.168.30.0/24"}]}}`), nil))
+			},
+			want: []string{
+				`# answers blocked by system rule "Isolated Networks" (IoT → Internal)`,
+				"{ from: zone:Internal, to: Smart Home, allow: false }",
+			},
+		},
+		{
+			name: "a rule for another source network does not block these answers",
+			change: func(s *snapshot.Snapshot) {
+				s.Policies = append(s.Policies, block("p-iso", "Isolated Networks", 30000, filter(`{"networkFilter":{"networkIds":["gone"]}}`), nil))
+			},
+			absent: []string{"answers blocked"},
+		},
+		{
+			name: "an IPv6 or UDP rule does not touch the answers",
+			change: func(s *snapshot.Snapshot) {
+				v6 := block("p-v6", "rule", 30000, nil, nil)
+				v6.IPProtocolScope.IPVersion = "IPV6"
+				udp := block("p-udp", "rule", 30001, nil, nil)
+				udp.IPProtocolScope.ProtocolFilter = &snapshot.ProtocolFilter{Protocol: &snapshot.Name{Name: "UDP"}}
+				s.Policies = append(s.Policies, v6, udp)
+			},
+			absent: []string{"answers blocked"},
+		},
+		{
+			name: "without the return traffic rule the zone default blocks the answers",
+			change: func(s *snapshot.Snapshot) {
+				s.Policies = slices.DeleteFunc(s.Policies, func(p snapshot.Policy) bool { return p.Name == "Allow Return Traffic" })
+			},
+			want: []string{`# answers blocked by system rule "All Traffic" (IoT → Internal)`},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := base()
+			tt.change(s)
+			got := render(t, s)
+			for _, w := range tt.want {
+				if !strings.Contains(got, w) {
+					t.Errorf("draft lacks %q:\n%s", w, got)
+				}
+			}
+			for _, a := range tt.absent {
+				if strings.Contains(got, a) {
+					t.Errorf("draft has %q:\n%s", a, got)
+				}
+			}
+		})
 	}
 }
