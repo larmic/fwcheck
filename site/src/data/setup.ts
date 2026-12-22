@@ -101,6 +101,34 @@ WantedBy=timers.target
 export const SCHEDULE = `sudo install -d /etc/fwcheck
 sudo cp fwcheck.yaml /etc/fwcheck/fwcheck.yaml
 sudo systemctl daemon-reload
-sudo systemctl enable --now fwcheck.timer
-journalctl -u fwcheck.service           # the results of every run
-systemctl --failed                      # fwcheck.service shows up here after a failed test`;
+sudo systemctl enable --now fwcheck.timer`;
+
+export const TRY_NOW = `sudo systemctl start fwcheck.service        # one run now instead of waiting for the timer
+systemctl status fwcheck.service --no-pager   # status=0/SUCCESS: every test passed
+systemctl list-timers fwcheck.timer           # when the next run is`;
+
+export const RESULTS = `journalctl -u fwcheck.service --since yesterday   # the output of every run
+journalctl -u fwcheck.service -g FAIL            # only the failed tests
+systemctl --failed                               # fwcheck.service shows up here after a failed test`;
+
+// A Home Assistant automation that sends a message when fwcheck finds a problem or stops reporting.
+export const HA_AUTOMATION = `alias: fwcheck found a problem
+triggers:
+  - trigger: state
+    entity_id: binary_sensor.fwcheck_firewall
+    to: "on"
+  - trigger: state
+    entity_id: binary_sensor.fwcheck_firewall
+    to: unavailable
+    for: "00:10:00"
+actions:
+  - action: notify.mobile_app_your_phone   # your phone in the Home Assistant app
+    data:
+      title: fwcheck
+      message: >
+        {% if is_state('binary_sensor.fwcheck_firewall', 'unavailable') %}
+          No result for two hours: is the checker still running?
+        {% else %}
+          {{ states('sensor.fwcheck_failed_tests') }} tests failed:
+          {{ state_attr('binary_sensor.fwcheck_firewall', 'failures') | join(', ') }}
+        {% endif %}`;

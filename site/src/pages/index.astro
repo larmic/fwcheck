@@ -25,12 +25,15 @@ import {
   EXPORT,
   FWCHECK_TIMER,
   FWCHECK_UNIT,
+  HA_AUTOMATION,
   INSTALL,
   NETNS,
   NOTIFY,
   NOTIFY_UNIT,
+  RESULTS,
   RUN,
   SCHEDULE,
+  TRY_NOW,
 } from '../data/setup';
 import { REPO } from '../data/site';
 import { matClass } from '../data/topics';
@@ -994,6 +997,7 @@ const sources = desired.networks.length;
                 a failed test fails the unit: it shows up in <code>systemctl --failed</code>
               </li>
               <li>Home Assistant or a push message tells you</li>
+              <li>the journal keeps the output of every run</li>
             </ol>
           </Fragment>
           <div class="ws-prose">
@@ -1013,12 +1017,37 @@ const sources = desired.networks.length;
             </p>
           </Callout>
           <div class="ws-prose">
-            <h3>Tell someone</h3>
             <p>
-              With <a href="#step-ha">Home Assistant</a> set up, the line <code>FWCHECK_MQTT_REPORT=on</code> of the
-              service makes every scheduled run report there; nothing else to do. Without it, let systemd tell you: when
-              the service fails, it starts a second one that sends a message. The example uses ntfy; a mail or any
-              webhook works the same way.
+              That is all: from now on the timer runs by itself. To see a first run right away, without waiting for the
+              timer:
+            </p>
+          </div>
+          <Snippet code={TRY_NOW} title="terminal" />
+          <div class="ws-prose">
+            <p>
+              Change your fwcheck.yaml later? Copy it to <code>/etc/fwcheck</code> again: the timer tests that copy.
+            </p>
+            <h3>Where the results are</h3>
+            <p>
+              Every run writes its whole output to the journal. Look there when a run failed and you want to know which
+              test:
+            </p>
+          </div>
+          <Snippet code={RESULTS} title="terminal" />
+          <div class="ws-prose">
+            <h3>Get a message when a test fails</h3>
+            <p>
+              The timer runs quietly; without a message nobody notices a failed test. With{' '}
+              <a href="#step-ha">Home Assistant</a>, the line <code>FWCHECK_MQTT_REPORT=on</code> of the service makes
+              every scheduled run report there, and the device shows OK or Problem. A message to your phone needs an
+              automation, for example:
+            </p>
+          </div>
+          <Snippet code={HA_AUTOMATION} lang="yaml" title="Home Assistant automation (YAML mode)" />
+          <div class="ws-prose">
+            <p>
+              Without Home Assistant, let systemd tell you: when the service fails, it starts a second one that sends a
+              message. The example uses ntfy; a mail or any webhook works the same way.
             </p>
           </div>
           <Snippet code={NOTIFY_UNIT} lang="ini" title="/etc/systemd/system/fwcheck-notify.service" />
