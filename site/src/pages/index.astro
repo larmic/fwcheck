@@ -17,7 +17,6 @@ import PortSettings from '../components/PortSettings.astro';
 import ZoneMatrix from '../components/ZoneMatrix.astro';
 import { CHECKER_HOST, POLICIES, RANDOM_PORT, SNAPSHOT_DIR, SUBNET, desired, plan, run } from '../data/example';
 import {
-  BUILD,
   EXPORT,
   FINGERPRINT,
   FWCHECK_ENV,
@@ -286,18 +285,15 @@ const sources = desired.networks.length;
               label="fwcheck version prints the release"
               lines={[{ text: '$ fwcheck version' }, { text: 'v1.2.3' }]}
             />
-            <p class="ws-muted small">
-              It prints the release tag; <code>dev</code> if you built it with plain go build.
-            </p>
+            <p class="ws-muted small">It prints the release tag.</p>
           </Fragment>
           <Snippet code={INSTALL} title="terminal" />
           <div class="ws-prose">
             <p>
-              The link always points to the <a href={REPO.releases}>latest release</a>. No release yet, or another
-              platform? Build it with Go (the version in <code>go.mod</code>):
+              The link always points to the <a href={REPO.releases}>latest release</a>; pre-releases and older versions
+              are listed there too. To build fwcheck yourself, see <a href={REPO.readme}>the README</a>.
             </p>
           </div>
-          <Snippet code={BUILD} title="terminal" />
           <div class="ws-prose">
             <p>
               fwcheck is configured with environment variables only, there are no flags and no config file besides the

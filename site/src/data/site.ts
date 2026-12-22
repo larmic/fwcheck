@@ -11,6 +11,7 @@ export const REPO = {
   issues: 'https://github.com/larmic/fwcheck/issues',
   releases: 'https://github.com/larmic/fwcheck/releases',
   latest: 'https://github.com/larmic/fwcheck/releases/latest/download',
+  readme: 'https://github.com/larmic/fwcheck#build-it-yourself',
 };
 
 /** Legal pages of larmic.de, which also covers this subdomain; they are in German */

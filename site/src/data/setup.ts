@@ -16,10 +16,6 @@ sha256sum --check --ignore-missing checksums.txt
 sudo install -m 0755 "$ASSET" /usr/local/bin/fwcheck
 fwcheck version`;
 
-export const BUILD = `git clone ${REPO.url}.git && cd fwcheck
-make go-build-dist        # dist/fwcheck-linux-{amd64,arm64,armv7} and checksums.txt
-make go-build-binary      # or ./bin/fwcheck for this machine, e.g. macOS for export and plan`;
-
 export const EXPORT = `export FWCHECK_UNIFI_URL=https://${hostIn('Management', GATEWAY_HOST)}
 export FWCHECK_UNIFI_API_KEY=...          # the key of the view-only user
 fwcheck export`;

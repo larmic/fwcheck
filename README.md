@@ -555,6 +555,22 @@ sudo install -m 0755 fwcheck-linux-arm64 /usr/local/bin/fwcheck
 fwcheck version
 ```
 
+`releases/latest/download/<file>` always gets the newest release; a pre-release (`v1.2.3-rc.1`) only by its
+version, as above.
+
+### Build it yourself
+
+For another platform, or before there is a release: with [Go](https://go.dev/doc/install) (version from
+[go.mod](go.mod)).
+
+```sh
+git clone https://github.com/larmic/fwcheck.git && cd fwcheck
+make go-build-dist        # dist/fwcheck-linux-{amd64,arm64,armv7} and checksums.txt
+make go-build-binary      # or ./bin/fwcheck for this machine, e.g. macOS for export, draft and plan
+```
+
+A binary built with plain `go build` reports its version as `dev`.
+
 ## Releases
 
 The version comes from git, there is no version file; `fwcheck version` prints it.
