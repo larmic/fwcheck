@@ -20,6 +20,10 @@ import (
 	"github.com/larmic/fwcheck/internal/spec"
 )
 
+// autoScaleNote is the note of a network whose subnet UniFi may grow. UniFi turns that on by
+// default, so the summary says it once when every network has it.
+const autoScaleNote = "UniFi may grow this subnet (auto scale): run fwcheck netns again when it changes"
+
 // DefaultHost is the host part the checker gets in every network, e.g. .5 in 10.0.30.0/24.
 const DefaultHost = 5
 
@@ -177,7 +181,7 @@ func namespace(in Input, want spec.Network, hostNum int) (Namespace, error) {
 		ns.Notes = append(ns.Notes, "the network is disabled in UniFi")
 	}
 	if n.IPv4.AutoScaleEnabled {
-		ns.Notes = append(ns.Notes, "UniFi may grow this subnet (auto scale): run fwcheck netns again when it changes")
+		ns.Notes = append(ns.Notes, autoScaleNote)
 	}
 
 	var dhcp *[2]netip.Addr

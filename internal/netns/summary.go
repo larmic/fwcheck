@@ -3,6 +3,7 @@ package netns
 import (
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 )
 
@@ -15,6 +16,10 @@ func WriteSummary(w io.Writer, s *Setup, src Source, native string) error {
 	fmt.Fprintf(&b, "Read %s and %s: %d networks to test.\n", src.Snapshot, src.Spec, len(s.Namespaces))
 	fmt.Fprintf(&b, "Native network: %s (VLAN %d), %s.\n\n", s.Native, s.NativeVLAN, native)
 
+	// a note every network has is said once, below the table
+	allAutoScale := len(s.Namespaces) > 1 && !slices.ContainsFunc(s.Namespaces, func(n Namespace) bool {
+		return !slices.Contains(n.Notes, autoScaleNote)
+	})
 	fmt.Fprintf(&b, "  %4s  %-16s  %-18s  %-15s  %-11s  %s\n", "VLAN", "network", "checker address", "gateway", "DHCP", "MAC")
 	for _, n := range s.Namespaces {
 		fmt.Fprintf(&b, "  %4d  %-16s  %-18s  %-15s  %-11s  %s\n", n.VLAN, oneLine(n.Network), n.Addr, n.Gateway, n.DHCP, n.MAC)
@@ -22,8 +27,13 @@ func WriteSummary(w io.Writer, s *Setup, src Source, native string) error {
 			fmt.Fprintf(&b, "        untagged on %s: a macvlan next to %s's own address\n", s.Parent, s.Parent)
 		}
 		for _, note := range n.Notes {
-			fmt.Fprintf(&b, "        %s\n", note)
+			if !allAutoScale || note != autoScaleNote {
+				fmt.Fprintf(&b, "        %s\n", note)
+			}
 		}
+	}
+	if allAutoScale {
+		b.WriteString("\nUniFi may grow these subnets (auto scale, on by default): run fwcheck netns again when one changes.\n")
 	}
 
 	fmt.Fprintf(&b, "\nWrote %s. Run as root, it will:\n", ScriptFile)
