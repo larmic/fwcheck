@@ -28,8 +28,8 @@ Saved FWCHECK_UNIFI_API_KEY, FWCHECK_UNIFI_CERT_FINGERPRINT, FWCHECK_UNIFI_URL i
 
 export const RUN = `sudo fwcheck run fwcheck.yaml`;
 
-export const CONFIG_RUN = `sudo fwcheck config set FWCHECK_INTERNET_HOST www.example.com   # optional, see the box above
-sudo fwcheck config show                                          # every setting and where it comes from`;
+export const CONFIG_RUN = `sudo fwcheck config set FWCHECK_INTERNET_HOST www.example.com   # optional: read the box of step 11 first
+sudo fwcheck config show                                                # every setting and where it comes from`;
 
 export const CONFIG_MQTT_CMD = `sudo fwcheck config mqtt`;
 
