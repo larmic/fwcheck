@@ -51,6 +51,7 @@ func TestLoadRunConfigMQTT(t *testing.T) {
 		name    string
 		vars    map[string]string
 		want    *mqttConfig
+		report  bool
 		wantErr string
 	}{
 		{name: "not set: nothing is reported", vars: nil},
@@ -68,6 +69,18 @@ func TestLoadRunConfigMQTT(t *testing.T) {
 		{name: "a user name in the URL", vars: map[string]string{"FWCHECK_MQTT_URL": "mqtt://fwcheck@ha"}, wantErr: "have their own variables"},
 		{name: "password without user", vars: map[string]string{"FWCHECK_MQTT_URL": "mqtt://ha", "FWCHECK_MQTT_PASSWORD": "pw"}, wantErr: "needs FWCHECK_MQTT_USERNAME"},
 		{name: "wildcard topic", vars: map[string]string{"FWCHECK_MQTT_URL": "mqtt://ha", "FWCHECK_MQTT_TOPIC": "fw/#"}, wantErr: "must not contain + or #"},
+		{
+			name: "report on",
+			vars: map[string]string{"FWCHECK_MQTT_URL": "mqtt://ha", "FWCHECK_MQTT_REPORT": "on"},
+			want: &mqttConfig{Addr: "ha:1883", Topic: "fwcheck"}, report: true,
+		},
+		{
+			name: "report off",
+			vars: map[string]string{"FWCHECK_MQTT_URL": "mqtt://ha", "FWCHECK_MQTT_REPORT": "off"},
+			want: &mqttConfig{Addr: "ha:1883", Topic: "fwcheck"},
+		},
+		{name: "report without broker", vars: map[string]string{"FWCHECK_MQTT_REPORT": "on"}, wantErr: "FWCHECK_MQTT_URL is not set"},
+		{name: "report yes", vars: map[string]string{"FWCHECK_MQTT_URL": "mqtt://ha", "FWCHECK_MQTT_REPORT": "yes"}, wantErr: `"yes" is neither on nor off`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -83,6 +96,9 @@ func TestLoadRunConfigMQTT(t *testing.T) {
 			}
 			if (cfg.MQTT == nil) != (tt.want == nil) || (cfg.MQTT != nil && *cfg.MQTT != *tt.want) {
 				t.Errorf("MQTT = %+v, want %+v", cfg.MQTT, tt.want)
+			}
+			if cfg.Report != tt.report {
+				t.Errorf("Report = %v, want %v", cfg.Report, tt.report)
 			}
 		})
 	}
@@ -116,8 +132,20 @@ func TestRunReportsToMQTT(t *testing.T) {
 	newSystem = func(string) (testrun.System, error) { return fakeNetworks{}, nil }
 	vars := map[string]string{"FWCHECK_MQTT_URL": "mqtt://ha", "FWCHECK_MQTT_USERNAME": "fwcheck"}
 
+	// a run by hand: nothing is sent, and it says so
 	sent := fakePublish(t, nil)
-	err := run(context.Background(), []string{"run", file}, env(vars), console{In: strings.NewReader(""), Out: &bytes.Buffer{}, Err: &bytes.Buffer{}}, time.Now)
+	var stderr bytes.Buffer
+	err := run(context.Background(), []string{"run", file}, env(vars), console{In: strings.NewReader(""), Out: &bytes.Buffer{}, Err: &stderr}, time.Now)
+	if err == nil || strings.Contains(err.Error(), "MQTT") {
+		t.Fatalf("err = %v, want only the failed test", err)
+	}
+	if len(*sent) != 0 || !strings.Contains(stderr.String(), "not reported to Home Assistant: only runs with FWCHECK_MQTT_REPORT=on report") {
+		t.Fatalf("sent %d messages; stderr %q", len(*sent), stderr.String())
+	}
+
+	// the timer: FWCHECK_MQTT_REPORT=on
+	vars["FWCHECK_MQTT_REPORT"] = "on"
+	err = run(context.Background(), []string{"run", file}, env(vars), console{In: strings.NewReader(""), Out: &bytes.Buffer{}, Err: &bytes.Buffer{}}, time.Now)
 	if err == nil || !strings.Contains(err.Error(), "1 test(s) failed") {
 		t.Fatalf("err = %v, want the failed test", err)
 	}
@@ -197,8 +225,9 @@ func TestConfigMQTT(t *testing.T) {
 	if err != nil {
 		t.Fatalf("%v\n%s", err, stderr)
 	}
-	if len(*sent) != 0 || !strings.Contains(stderr, "Testing the connection to ha:1883 … ok") {
-		t.Errorf("want a connection test without messages: %v\n%s", *sent, stderr)
+	if len(*sent) != 5 || !strings.HasSuffix((*sent)[0].Topic, "/config") || !strings.HasSuffix((*sent)[4].Topic, "/config") ||
+		!strings.Contains(stderr, "Testing the connection to ha:1883 … ok") || !strings.Contains(stderr, "shows the device fwcheck") {
+		t.Errorf("want the discovery messages and no state: %v\n%s", *sent, stderr)
 	}
 	values, err := configfile.Read(path)
 	if err != nil || values["FWCHECK_MQTT_URL"] != "mqtt://ha" || values["FWCHECK_MQTT_USERNAME"] != "fwcheck" || values["FWCHECK_MQTT_PASSWORD"] != "secret" {

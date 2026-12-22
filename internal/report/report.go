@@ -58,6 +58,34 @@ func NodeID(topic string) string { return unsafe.ReplaceAllString(topic, "_") }
 // Messages returns the discovery messages and the state message, all to be retained. topic is
 // the base topic: the state goes to <topic>/state.
 func Messages(topic string, s Summary) ([]mqtt.Message, error) {
+	msgs, err := Discovery(topic, s.Version)
+	if err != nil {
+		return nil, err
+	}
+	st := state{
+		Status: "ok", Passed: s.Passed, Failed: s.Failed, Skipped: s.Skipped, Failures: s.Failures,
+		Finished: s.Finished.UTC().Format(time.RFC3339), DurationS: int(s.Duration.Round(time.Second).Seconds()),
+	}
+	if st.Failures == nil {
+		st.Failures = []string{}
+	}
+	if len(st.Failures) > maxFailures {
+		st.More = len(st.Failures) - maxFailures
+		st.Failures = st.Failures[:maxFailures]
+	}
+	if s.Failed > 0 {
+		st.Status = "failed"
+	}
+	payload, err := json.Marshal(st)
+	if err != nil {
+		return nil, fmt.Errorf("state: %w", err)
+	}
+	return append(msgs, mqtt.Message{Topic: topic + "/state", Payload: payload, Retain: true}), nil
+}
+
+// Discovery returns the retained discovery messages alone: they create the device and its
+// entities in Home Assistant, which show no value until the first state message.
+func Discovery(topic, version string) ([]mqtt.Message, error) {
 	node := NodeID(topic)
 	stateTopic := topic + "/state"
 	device := map[string]any{
@@ -65,7 +93,7 @@ func Messages(topic string, s Summary) ([]mqtt.Message, error) {
 		"name":         "fwcheck",
 		"model":        "fwcheck",
 		"manufacturer": "fwcheck",
-		"sw_version":   s.Version,
+		"sw_version":   version,
 	}
 	expire := int(ExpireAfter.Seconds())
 	entities := []entity{
@@ -108,24 +136,5 @@ func Messages(topic string, s Summary) ([]mqtt.Message, error) {
 			Topic: fmt.Sprintf("%s/%s/%s/%s/config", DiscoveryPrefix, e.component, node, e.object), Payload: payload, Retain: true,
 		})
 	}
-
-	st := state{
-		Status: "ok", Passed: s.Passed, Failed: s.Failed, Skipped: s.Skipped, Failures: s.Failures,
-		Finished: s.Finished.UTC().Format(time.RFC3339), DurationS: int(s.Duration.Round(time.Second).Seconds()),
-	}
-	if st.Failures == nil {
-		st.Failures = []string{}
-	}
-	if len(st.Failures) > maxFailures {
-		st.More = len(st.Failures) - maxFailures
-		st.Failures = st.Failures[:maxFailures]
-	}
-	if s.Failed > 0 {
-		st.Status = "failed"
-	}
-	payload, err := json.Marshal(st)
-	if err != nil {
-		return nil, fmt.Errorf("state: %w", err)
-	}
-	return append(msgs, mqtt.Message{Topic: stateTopic, Payload: payload, Retain: true}), nil
+	return msgs, nil
 }

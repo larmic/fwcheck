@@ -4,18 +4,15 @@ import (
 	"bufio"
 	"cmp"
 	"context"
-	"crypto/tls"
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/larmic/fwcheck/internal/configfile"
-	"github.com/larmic/fwcheck/internal/mqtt"
 	"github.com/larmic/fwcheck/internal/report"
 	"github.com/larmic/fwcheck/internal/unifi"
 )
@@ -42,6 +39,7 @@ var variables = []variable{
 	{"FWCHECK_MQTT_USERNAME", false},
 	{"FWCHECK_MQTT_PASSWORD", true},
 	{"FWCHECK_MQTT_TOPIC", false},
+	{"FWCHECK_MQTT_REPORT", false},
 }
 
 // runConfigCmd shows or changes the configuration file: show (the default), mqtt and unifi ask
@@ -183,7 +181,8 @@ func (p *prompter) ask(question, current string, secret bool) (string, error) {
 	return current, nil
 }
 
-// configMQTT asks for the broker, tests the connection and saves the settings.
+// configMQTT asks for the broker, tests the connection and saves the settings. The test sends the
+// discovery messages, so the device appears in Home Assistant right away; results come from the timer.
 func configMQTT(ctx context.Context, path string, gid int, con console) error {
 	current, err := configfile.Read(path)
 	if err != nil {
@@ -220,15 +219,14 @@ func configMQTT(ctx context.Context, path string, gid int, con console) error {
 		return fmt.Errorf("config: %w", err)
 	}
 
+	discovery, err := report.Discovery(cfg.Topic, version)
+	if err != nil {
+		return fmt.Errorf("config: %w", err)
+	}
 	if _, err := fmt.Fprintf(con.Err, "Testing the connection to %s … ", cfg.Addr); err != nil {
 		return fmt.Errorf("config: %w", err)
 	}
-	opts := mqtt.Options{Addr: cfg.Addr, Username: cfg.Username, Password: cfg.Password, ClientID: "fwcheck-" + report.NodeID(cfg.Topic), Timeout: 10 * time.Second}
-	if cfg.TLS {
-		host, _, _ := net.SplitHostPort(cfg.Addr)
-		opts.TLS = &tls.Config{ServerName: host, MinVersion: tls.VersionTLS12}
-	}
-	if err := publish(ctx, opts, nil); err != nil {
+	if err := publish(ctx, cfg.options(10*time.Second), discovery); err != nil {
 		_, _ = fmt.Fprintln(con.Err, "failed")
 		return fmt.Errorf("config: %w; nothing was saved", err)
 	}
@@ -243,7 +241,7 @@ func configMQTT(ctx context.Context, path string, gid int, con console) error {
 			unset = append(unset, name)
 		}
 	}
-	return save(path, gid, set, unset, con, "Every fwcheck run now reports to Home Assistant; its device fwcheck appears after the next run.")
+	return save(path, gid, set, unset, con, "Home Assistant now shows the device fwcheck, without values yet: the timer of fwcheck run reports them.")
 }
 
 // configUniFi asks for the console, checks its certificate and the API key, and saves them.

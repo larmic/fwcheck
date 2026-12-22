@@ -474,16 +474,19 @@ from IoT (VLAN 3, zone IoT)
 | `FWCHECK_INTERNET_HOST` | –              | Host for tests to the internet. Unset: these tests are skipped, so nothing is sent to a third party you did not choose |
 | `FWCHECK_RUN_TIMEOUT`   | `3s`           | Timeout per connection attempt                                     |
 | `FWCHECK_RUN_PARALLEL`  | `16`           | Connection attempts at the same time                               |
-| `FWCHECK_MQTT_URL`      | –              | MQTT broker to report every run to: `mqtt://host` (port 1883) or `mqtts://host` (port 8883, TLS). Unset: nothing is sent |
+| `FWCHECK_MQTT_URL`      | –              | MQTT broker for Home Assistant: `mqtt://host` (port 1883) or `mqtts://host` (port 8883, TLS). Unset: nothing is sent |
 | `FWCHECK_MQTT_USERNAME` | –              | User name at the broker                                            |
 | `FWCHECK_MQTT_PASSWORD` | –              | Password at the broker                                             |
 | `FWCHECK_MQTT_TOPIC`    | `fwcheck`      | Base topic; the result goes to `<topic>/state`. Also names the device in Home Assistant |
+| `FWCHECK_MQTT_REPORT`   | –              | `on`: report this run to the broker. The systemd unit of the guide sets it, so a run by hand does not report |
 
 ### Report to Home Assistant
 
-With `FWCHECK_MQTT_URL` set (`sudo fwcheck config mqtt` asks for it and tests the connection), every
-run reports its result after the output. Home Assistant finds it by MQTT discovery: a device
-**fwcheck** with
+`sudo fwcheck config mqtt` asks for the broker, tests the connection and sends the discovery
+messages, so Home Assistant shows the device right away, without values. A run reports its result
+only with `FWCHECK_MQTT_REPORT=on`, which the systemd unit of the guide sets: runs by hand, e.g. while the desired
+state is still being worked on, raise no alarm, and say "not reported to Home Assistant". Home
+Assistant finds the result by MQTT discovery: a device **fwcheck** with
 
 | Entity        | Type                     | Value                                               |
 |---------------|--------------------------|-----------------------------------------------------|

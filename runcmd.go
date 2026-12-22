@@ -80,9 +80,15 @@ func runRun(ctx context.Context, args []string, getenv func(string) string, con 
 	if _, failed, _ := testrun.Counts(results); failed > 0 {
 		errs = append(errs, fmt.Errorf("run: %d test(s) failed", failed))
 	}
-	if cfg.MQTT != nil {
+	switch {
+	case cfg.MQTT != nil && cfg.Report:
 		if err := reportMQTT(ctx, cfg.MQTT, results, started); err != nil {
 			errs = append(errs, fmt.Errorf("run: report to MQTT: %w", err))
+		}
+	case cfg.MQTT != nil:
+		// a run by hand, e.g. while the desired state is still being worked on: no alarm in Home Assistant
+		if _, err := fmt.Fprintln(con.Err, "not reported to Home Assistant: only runs with FWCHECK_MQTT_REPORT=on report, as the timer does"); err != nil {
+			errs = append(errs, fmt.Errorf("run: %w", err))
 		}
 	}
 	return errors.Join(errs...)
@@ -105,15 +111,20 @@ func reportMQTT(ctx context.Context, cfg *mqttConfig, results []testrun.Result, 
 	if err != nil {
 		return err
 	}
+	return publish(ctx, cfg.options(15*time.Second), msgs)
+}
+
+// options are the connection options of the broker.
+func (cfg *mqttConfig) options(timeout time.Duration) mqtt.Options {
 	opts := mqtt.Options{
 		Addr: cfg.Addr, Username: cfg.Username, Password: cfg.Password,
-		ClientID: "fwcheck-" + report.NodeID(cfg.Topic), Timeout: 15 * time.Second,
+		ClientID: "fwcheck-" + report.NodeID(cfg.Topic), Timeout: timeout,
 	}
 	if cfg.TLS {
 		host, _, _ := net.SplitHostPort(cfg.Addr)
 		opts.TLS = &tls.Config{ServerName: host, MinVersion: tls.VersionTLS12}
 	}
-	return publish(ctx, opts, msgs)
+	return opts
 }
 
 // randomPort picks the port for tcp/random and udp/random, once per run, from 20000-59999:

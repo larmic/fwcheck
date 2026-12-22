@@ -32,8 +32,8 @@ environment are read from the configuration file FWCHECK_CONFIG (default
 /etc/fwcheck/fwcheck.env), one FWCHECK_NAME=value per line. The environment wins.
 
   show            the settings and where they come from; secrets are not shown (default)
-  mqtt            asks for the MQTT broker, tests the connection and saves it: every run then
-                  reports its result to Home Assistant
+  mqtt            asks for the MQTT broker, tests the connection and saves it; the device fwcheck
+                  appears in Home Assistant, runs with FWCHECK_MQTT_REPORT=on report to it
   unifi           asks for the console and the API key, checks the certificate and the key and
                   saves them, the fingerprint of a self-signed certificate included
   set NAME VALUE  sets one setting
@@ -148,7 +148,13 @@ Environment:
   FWCHECK_NETNS_PREFIX   prefix of the namespace per VLAN (default "fwcheck-vlan")
   FWCHECK_INTERNET_HOST  host for tests to the internet; unset skips them
   FWCHECK_RUN_TIMEOUT    timeout per connection attempt (default "3s")
-  FWCHECK_RUN_PARALLEL   connection attempts at the same time (default 16)`,
+  FWCHECK_RUN_PARALLEL   connection attempts at the same time (default 16)
+  FWCHECK_MQTT_URL       MQTT broker for Home Assistant, see fwcheck config mqtt
+  FWCHECK_MQTT_USERNAME  user name at the broker
+  FWCHECK_MQTT_PASSWORD  password at the broker
+  FWCHECK_MQTT_TOPIC     base topic, also names the device (default "fwcheck")
+  FWCHECK_MQTT_REPORT    "on" reports this run to the broker; set by the systemd unit, so a run
+                         by hand does not report`,
 			run: func(ctx context.Context, args []string, getenv func(string) string, con console, _ func() time.Time) error {
 				return runRun(ctx, args, getenv, con)
 			},

@@ -157,7 +157,8 @@ type runConfig struct {
 	InternetHost string
 	Timeout      time.Duration
 	Parallel     int
-	MQTT         *mqttConfig // nil: nothing is reported
+	MQTT         *mqttConfig // nil: no broker configured
+	Report       bool        // FWCHECK_MQTT_REPORT=on: report this run to the broker
 }
 
 // mqttConfig is where run reports its result.
@@ -175,7 +176,8 @@ type mqttConfig struct {
 //	FWCHECK_INTERNET_HOST  host for tests to the internet; unset skips them (no default: nothing is sent to third parties)
 //	FWCHECK_RUN_TIMEOUT    timeout per connection attempt (default "3s")
 //	FWCHECK_RUN_PARALLEL   connection attempts at the same time (default 16)
-//	FWCHECK_MQTT_URL       MQTT broker to report every run to, mqtt://host[:1883] or mqtts://host[:8883]; unset reports nothing
+//	FWCHECK_MQTT_URL       MQTT broker for Home Assistant, mqtt://host[:1883] or mqtts://host[:8883]; unset reports nothing
+//	FWCHECK_MQTT_REPORT    "on" reports the run to the broker; the systemd unit sets it, so a run by hand does not report
 //	FWCHECK_MQTT_USERNAME  user name at the broker
 //	FWCHECK_MQTT_PASSWORD  password at the broker
 //	FWCHECK_MQTT_TOPIC     base topic of the state; also names the device in Home Assistant (default "fwcheck")
@@ -212,6 +214,16 @@ func loadRunConfig(getenv func(string) string) (runConfig, error) {
 		} else {
 			cfg.MQTT = m
 		}
+	}
+	switch raw := getenv("FWCHECK_MQTT_REPORT"); raw {
+	case "", "off":
+	case "on":
+		if cfg.MQTT == nil && getenv("FWCHECK_MQTT_URL") == "" {
+			errs = append(errs, errors.New("FWCHECK_MQTT_REPORT is on, but FWCHECK_MQTT_URL is not set; see fwcheck config mqtt"))
+		}
+		cfg.Report = true
+	default:
+		errs = append(errs, fmt.Errorf("FWCHECK_MQTT_REPORT %q is neither on nor off", raw))
 	}
 	return cfg, errors.Join(errs...)
 }

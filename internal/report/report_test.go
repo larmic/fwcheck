@@ -94,3 +94,25 @@ func TestNodeID(t *testing.T) {
 		t.Errorf("NodeID = %q", got)
 	}
 }
+
+func TestDiscovery(t *testing.T) {
+	msgs, err := Discovery("fwcheck/pi", "v1.2.3")
+	if err != nil {
+		t.Fatal(err)
+	}
+	full, err := Messages("fwcheck/pi", Summary{Version: "v1.2.3", Finished: finished})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(msgs) != 5 || len(full) != 6 {
+		t.Fatalf("discovery %d, messages %d: want the 5 discovery messages, and the state on top", len(msgs), len(full))
+	}
+	for i, m := range msgs {
+		if m.Topic != full[i].Topic || string(m.Payload) != string(full[i].Payload) || !m.Retain {
+			t.Errorf("discovery %d = %s, want %s as in Messages, retained", i, m.Topic, full[i].Topic)
+		}
+		if strings.HasSuffix(m.Topic, "/state") {
+			t.Errorf("discovery must not send a state: %s", m.Topic)
+		}
+	}
+}
