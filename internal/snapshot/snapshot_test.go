@@ -52,6 +52,39 @@ func TestRead(t *testing.T) {
 	}
 }
 
+func TestReadNetworkDetails(t *testing.T) {
+	files := complete()
+	files[NetworksFile] = `[
+		{"id":"n1","name":"Home","vlanId":10,"management":"GATEWAY","ipv4Configuration":{"autoScaleEnabled":true,
+		 "hostIpAddress":"10.0.10.1","prefixLength":24,"dhcpConfiguration":{"mode":"SERVER",
+		 "ipAddressRange":{"start":"10.0.10.100","stop":"10.0.10.254"},"gatewayIpAddressOverride":"10.0.10.2"}}},
+		{"id":"n2","name":"Lab","vlanId":20,"management":"GATEWAY","ipv4Configuration":{"hostIpAddress":"10.0.20.1","prefixLength":24}},
+		{"id":"n3","name":"Old","vlanId":30}]`
+	dir := t.TempDir()
+	writeSnapshot(t, dir, files)
+
+	s, err := Read(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	home, lab, old := s.Networks[0], s.Networks[1], s.Networks[2]
+	want := IPv4Config{HostIPAddress: "10.0.10.1", PrefixLength: 24, AutoScaleEnabled: true, DHCP: &DHCPConfig{
+		Mode: "SERVER", IPAddressRange: &IPRange{Start: "10.0.10.100", Stop: "10.0.10.254"}, GatewayIPAddressOverride: "10.0.10.2",
+	}}
+	if home.Management != "GATEWAY" || home.IPv4 == nil || home.IPv4.DHCP == nil || home.IPv4.DHCP.IPAddressRange == nil ||
+		home.IPv4.HostIPAddress != want.HostIPAddress || home.IPv4.PrefixLength != want.PrefixLength ||
+		!home.IPv4.AutoScaleEnabled || *home.IPv4.DHCP.IPAddressRange != *want.DHCP.IPAddressRange ||
+		home.IPv4.DHCP.Mode != want.DHCP.Mode || home.IPv4.DHCP.GatewayIPAddressOverride != want.DHCP.GatewayIPAddressOverride {
+		t.Errorf("Home = %+v, want IPv4 %+v", home, want)
+	}
+	if lab.IPv4 == nil || lab.IPv4.DHCP != nil {
+		t.Errorf("Lab = %+v, want IPv4 without DHCP", lab)
+	}
+	if old.IPv4 != nil {
+		t.Errorf("Old = %+v, want no IPv4 (a snapshot without details)", old)
+	}
+}
+
 func TestReadErrors(t *testing.T) {
 	tests := []struct {
 		name    string

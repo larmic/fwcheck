@@ -3,6 +3,7 @@ package unifi
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -19,6 +20,7 @@ const testKey = "secret-key"
 // records every request path.
 type fakeAPI struct {
 	collections map[string][]any // path below v1 → items
+	resources   map[string]any   // path below v1 → a single resource
 	maxLimit    int              // server-side page size cap, like the real API
 	paths       []string
 }
@@ -37,6 +39,10 @@ func (f *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if path == "info" {
 		_, _ = fmt.Fprint(w, `{"applicationVersion":"10.1.85"}`)
+		return
+	}
+	if res, ok := f.resources[path]; ok {
+		_ = json.NewEncoder(w).Encode(res)
 		return
 	}
 	items, ok := f.collections[path]
@@ -268,5 +274,50 @@ func TestFindSiteErrors(t *testing.T) {
 	c = newTestClient(t, &fakeAPI{}, testKey)
 	if _, err := c.FindSite(context.Background(), "default"); err == nil {
 		t.Error("want error when sites cannot be listed")
+	}
+}
+
+func TestGet(t *testing.T) {
+	api := &fakeAPI{resources: map[string]any{
+		"sites/s1/networks/n1": map[string]any{"id": "n1", "ipv4Configuration": map[string]any{"prefixLength": 24}},
+	}}
+	c := newTestClient(t, api, testKey)
+
+	raw, err := c.Get(context.Background(), SitePath("s1", "networks", "n1")...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := string(raw), `{"id":"n1","ipv4Configuration":{"prefixLength":24}}`; got != want {
+		t.Errorf("Get = %s, want %s", got, want)
+	}
+}
+
+func TestGetErrors(t *testing.T) {
+	tests := []struct {
+		name     string
+		key      string
+		path     []string
+		wantCode int
+	}{
+		{name: "not found", key: testKey, path: SitePath("s1", "networks", "missing"), wantCode: http.StatusNotFound},
+		{name: "wrong key", key: "wrong", path: SitePath("s1", "networks", "n1"), wantCode: http.StatusUnauthorized},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			api := &fakeAPI{resources: map[string]any{"sites/s1/networks/n1": map[string]any{"id": "n1"}}}
+			c := newTestClient(t, api, tt.key)
+
+			_, err := c.Get(context.Background(), tt.path...)
+			statusErr, ok := errors.AsType[*StatusError](err)
+			if !ok {
+				t.Fatalf("Get error = %v, want a *StatusError", err)
+			}
+			if statusErr.Code != tt.wantCode {
+				t.Errorf("Code = %d, want %d", statusErr.Code, tt.wantCode)
+			}
+			if !strings.Contains(err.Error(), "GET sites/s1/networks/") {
+				t.Errorf("error %q does not name the path", err)
+			}
+		})
 	}
 }

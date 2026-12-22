@@ -83,6 +83,30 @@ fail (exit code 1).`,
 			},
 		},
 		{
+			name:    "netns",
+			args:    "[file]",
+			maxArgs: 1,
+			summary: "Write install-netns.sh: the network namespaces of a desired state file (default fwcheck.yaml) for this checker",
+			help: `Runs on the checker. Works out one network namespace per network of the file, the way
+fwcheck run needs them: an interface in the VLAN, a fixed address outside DHCP (.5 if it is
+free), the gateway as default route and a fixed MAC address. Subnets, gateways, DHCP ranges and
+the addresses clients use come from the newest snapshot, the interface with the default route
+from this machine; the network it is in arrives untagged. If that is not clear, it asks.
+
+Writes install-netns.sh into the current directory and changes nothing itself. Review the
+script, then run it as root: it installs /usr/local/sbin/fwcheck-netns and a systemd unit,
+starts the namespaces, checks every address for conflicts and pings every gateway.
+"sudo sh install-netns.sh remove" undoes it. Writes no script if the snapshot does not tell
+enough about a network.
+
+Environment:
+  FWCHECK_EXPORT_DIR    directory with the snapshots (default "export")
+  FWCHECK_NETNS_PREFIX  prefix of the namespace per VLAN (default "fwcheck-vlan")`,
+			run: func(_ context.Context, args []string, getenv func(string) string, con console, _ func() time.Time) error {
+				return runNetns(args, getenv, con)
+			},
+		},
+		{
 			name:    "run",
 			args:    "[file]",
 			maxArgs: 1,

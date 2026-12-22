@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -17,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/larmic/fwcheck/internal/netns"
 	testrun "github.com/larmic/fwcheck/internal/run"
 )
 
@@ -671,5 +673,175 @@ func TestRandomPort(t *testing.T) {
 		if err != nil || p < 20000 || p >= 60000 {
 			t.Fatalf("randomPort = %d, %v", p, err)
 		}
+	}
+}
+
+// netnsWorkspace is a directory with a desired state (Home, IoT) and an export with one snapshot
+// whose networks carry their details; networks.json can be replaced.
+func netnsWorkspace(t *testing.T, networks string) string {
+	t.Helper()
+	dir := t.TempDir()
+	if networks == "" {
+		networks = `[
+  {"id":"n1","name":"Management","enabled":true,"vlanId":1,"management":"GATEWAY","ipv4Configuration":{"hostIpAddress":"10.0.1.1","prefixLength":24,"dhcpConfiguration":{"mode":"SERVER","ipAddressRange":{"start":"10.0.1.100","stop":"10.0.1.254"}}}},
+  {"id":"n10","name":"Home","enabled":true,"vlanId":10,"management":"GATEWAY","ipv4Configuration":{"hostIpAddress":"10.0.10.1","prefixLength":24,"dhcpConfiguration":{"mode":"SERVER","ipAddressRange":{"start":"10.0.10.100","stop":"10.0.10.254"}}}},
+  {"id":"n30","name":"IoT","enabled":true,"vlanId":30,"management":"GATEWAY","ipv4Configuration":{"hostIpAddress":"10.0.30.1","prefixLength":24}}
+]`
+	}
+	snap := filepath.Join(dir, "export", "2026-12-20T140405Z")
+	if err := os.MkdirAll(snap, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	for name, content := range map[string]string{
+		"snapshot.json": `{"applicationVersion":"11.1.61"}`, "zones.json": `[]`, "policies.json": `[]`,
+		"traffic-matching-lists.json": `[]`, "clients.json": `[{"name":"Printer","ipAddress":"10.0.10.5"}]`,
+		"networks.json": networks,
+	} {
+		if err := os.WriteFile(filepath.Join(snap, name), []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	spec := "version: 1\nnetworks:\n  Home: { vlan: 10, zone: Internal }\n  IoT:  { vlan: 30, zone: IoT }\nexpect:\n  - { from: IoT, to: Home, allow: false }\n"
+	if err := os.WriteFile(filepath.Join(dir, "fwcheck.yaml"), []byte(spec), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+func TestNetnsCommand(t *testing.T) {
+	checker := func(addrs ...string) func() (netns.Host, error) {
+		return func() (netns.Host, error) {
+			h := netns.Host{Parent: "eth0", MAC: net.HardwareAddr{0xb8, 0x27, 0xeb, 0x12, 0x34, 0x56}}
+			for _, a := range addrs {
+				h.Addrs = append(h.Addrs, netip.MustParsePrefix(a))
+			}
+			return h, nil
+		}
+	}
+	original := readHost
+	t.Cleanup(func() { readHost = original })
+
+	tests := []struct {
+		name        string
+		networks    string // networks.json, default netnsWorkspace's
+		host        func() (netns.Host, error)
+		interactive bool
+		input       string
+		noSnapshot  bool
+		args        []string
+		wantErr     string
+		wantStderr  []string
+	}{
+		{
+			name: "writes install-netns.sh", host: checker("10.0.1.100/24"),
+			wantStderr: []string{
+				"Native network: Management (VLAN 1), eth0 has 10.0.1.100/24 in it.",
+				"10  Home              10.0.10.6/24        10.0.10.1        .100-.254    02:12:34:56:00:0a",
+				".5 is used by the client Printer, took .6",
+				"30  IoT               10.0.30.5/24        10.0.30.1        none         02:12:34:56:00:1e",
+				"sudo sh install-netns.sh",
+				"02:12:34:56:00:1e  10.0.30.5        fwcheck IoT",
+			},
+		},
+		{
+			name: "asks when it is not clear", host: checker("192.168.1.20/24"), interactive: true, input: "2\n",
+			wantStderr: []string{
+				"Which network does eth0 get untagged",
+				"eth0 has 192.168.1.20/24, which is in no network of the snapshot.",
+				"   2  Home (VLAN 10, 10.0.10.0/24)",
+				"Native network: Home (VLAN 10), chosen by you.",
+			},
+		},
+		{
+			name: "two networks to choose from", host: checker("10.0.10.9/24", "10.0.30.9/24"), interactive: true, input: "1\n",
+			wantStderr: []string{"eth0 has addresses in Home and IoT."},
+		},
+		{
+			name: "no answer", host: checker("192.168.1.20/24"), interactive: true, input: "",
+			wantErr: `netns: no network chosen (""), nothing was written`,
+		},
+		{
+			name: "not clear and no terminal", host: checker(),
+			wantErr: "netns: cannot tell which network eth0 gets untagged: eth0 has no IPv4 address, which is in no network of the snapshot. Run fwcheck netns on the checker in a terminal",
+		},
+		{
+			name: "nothing to choose from", host: checker("192.168.1.20/24"), interactive: true,
+			networks: `[{"id":"n10","name":"Home","vlanId":10},{"id":"n30","name":"IoT","vlanId":30}]`,
+			wantErr:  "netns: the snapshot has no network with a subnet: export again with this fwcheck",
+		},
+		{
+			name: "a network the snapshot does not describe", host: checker("10.0.1.100/24"),
+			networks: `[{"id":"n1","name":"Management","vlanId":1,"management":"GATEWAY","ipv4Configuration":{"hostIpAddress":"10.0.1.1","prefixLength":24}},{"id":"n10","name":"Home","vlanId":10},{"id":"n30","name":"IoT","vlanId":30}]`,
+			wantErr:  "netns: cannot set up the namespaces, so no script was written:\n  Home (VLAN 10): the snapshot has no IPv4 configuration",
+		},
+		{
+			name: "not on the checker", host: func() (netns.Host, error) { return netns.Host{}, errors.New("no /proc/net/route") },
+			wantErr: "netns: no /proc/net/route",
+		},
+		{name: "no snapshot", host: checker("10.0.1.100/24"), noSnapshot: true, wantErr: "run fwcheck export first"},
+		{name: "no desired state", host: checker("10.0.1.100/24"), args: []string{"missing.yaml"}, wantErr: "netns: open missing.yaml"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := netnsWorkspace(t, tt.networks)
+			if tt.noSnapshot {
+				if err := os.RemoveAll(filepath.Join(dir, "export", "2026-12-20T140405Z")); err != nil {
+					t.Fatal(err)
+				}
+			}
+			t.Chdir(dir)
+			readHost = tt.host
+			var stdout, stderr bytes.Buffer
+			err := run(context.Background(), append([]string{"netns"}, tt.args...), env(nil),
+				console{In: strings.NewReader(tt.input), Interactive: tt.interactive, Out: &stdout, Err: &stderr}, time.Now)
+
+			_, statErr := os.Stat(filepath.Join(dir, "install-netns.sh"))
+			if tt.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+					t.Fatalf("err = %v, want %q\nstderr:\n%s", err, tt.wantErr, stderr.String())
+				}
+				if statErr == nil {
+					t.Error("install-netns.sh was written although netns failed")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("unexpected error: %v\nstderr:\n%s", err, stderr.String())
+			}
+			if stdout.String() != "install-netns.sh\n" {
+				t.Errorf("stdout = %q, want the path of the script", stdout.String())
+			}
+			for _, w := range tt.wantStderr {
+				if !strings.Contains(stderr.String(), w) {
+					t.Errorf("stderr lacks %q:\n%s", w, stderr.String())
+				}
+			}
+			info, err := os.Stat(filepath.Join(dir, "install-netns.sh"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if info.Mode().Perm() != 0o644 {
+				t.Errorf("mode = %v, want 0644", info.Mode().Perm())
+			}
+			entries, err := os.ReadDir(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, e := range entries {
+				if strings.HasPrefix(e.Name(), ".tmp-") {
+					t.Errorf("temporary file %s left behind", e.Name())
+				}
+			}
+		})
+	}
+}
+
+func TestLoadNetnsConfig(t *testing.T) {
+	if cfg := loadNetnsConfig(env(nil)); cfg.ExportDir != "export" || cfg.NetnsPrefix != "fwcheck-vlan" {
+		t.Errorf("defaults = %+v", cfg)
+	}
+	cfg := loadNetnsConfig(env(map[string]string{"FWCHECK_EXPORT_DIR": "/var/lib/fwcheck", "FWCHECK_NETNS_PREFIX": "fw"}))
+	if cfg.ExportDir != "/var/lib/fwcheck" || cfg.NetnsPrefix != "fw" {
+		t.Errorf("cfg = %+v", cfg)
 	}
 }

@@ -1,0 +1,30 @@
+install-netns.sh
+Read export/2026-12-20T140405Z and fwcheck.yaml: 5 networks to test.
+Native network: Management (VLAN 1), eth0 has 10.0.1.100/24 in it.
+
+  VLAN  network           checker address     gateway          DHCP         MAC
+     1  Management        10.0.1.5/24         10.0.1.1         .100-.254    02:12:34:56:00:01
+        untagged on eth0: a macvlan next to eth0's own address
+    10  Home              10.0.10.5/24        10.0.10.1        .100-.254    02:12:34:56:00:0a
+    30  Smart Home        10.0.30.5/24        10.0.30.1        .100-.254    02:12:34:56:00:1e
+    31  Media             10.0.31.5/24        10.0.31.1        .100-.254    02:12:34:56:00:1f
+    50  Guest             10.0.50.5/24        10.0.50.1        .100-.254    02:12:34:56:00:32
+
+Wrote install-netns.sh. Run as root, it will:
+  1. check it runs here: eth0 in Management (10.0.1.0/24), and arping installed
+  2. write /usr/local/sbin/fwcheck-netns: one namespace per network as above,
+     each address checked for conflicts (arping) before it is used
+  3. write /etc/NetworkManager/conf.d/fwcheck.conf and reload NetworkManager, if it runs
+  4. write and enable /etc/systemd/system/fwcheck-netns.service: the namespaces now and at every boot
+  5. ping every gateway from its namespace
+
+Review it before you run it; it changes the network setup of this machine:
+  less install-netns.sh
+  sudo sh install-netns.sh            (undo: sudo sh install-netns.sh remove)
+
+Then name the test clients in UniFi once; they send no name of their own:
+  02:12:34:56:00:01  10.0.1.5         fwcheck Management
+  02:12:34:56:00:0a  10.0.10.5        fwcheck Home
+  02:12:34:56:00:1e  10.0.30.5        fwcheck Smart Home
+  02:12:34:56:00:1f  10.0.31.5        fwcheck Media
+  02:12:34:56:00:32  10.0.50.5        fwcheck Guest

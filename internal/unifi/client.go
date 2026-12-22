@@ -118,6 +118,28 @@ type page struct {
 	Data       []json.RawMessage `json:"data"`
 }
 
+// Get fetches the single resource at the given path segments, e.g. the details of one network,
+// and returns it unchanged.
+func (c *Client) Get(ctx context.Context, path ...string) (json.RawMessage, error) {
+	var raw json.RawMessage
+	if err := c.get(ctx, path, nil, &raw); err != nil {
+		return nil, err
+	}
+	return raw, nil
+}
+
+// StatusError is an answer of the API other than 200 OK.
+type StatusError struct {
+	Path   string
+	Status string
+	Code   int
+	Body   string
+}
+
+func (e *StatusError) Error() string {
+	return fmt.Sprintf("GET %s: %s: %s", e.Path, e.Status, e.Body)
+}
+
 // List fetches all pages of the collection at the given path segments and returns its items
 // unchanged. Each segment is escaped, so a segment can never add or leave a path level.
 func (c *Client) List(ctx context.Context, path ...string) ([]json.RawMessage, error) {
@@ -167,7 +189,7 @@ func (c *Client) get(ctx context.Context, segments []string, query url.Values, i
 
 	if resp.StatusCode != http.StatusOK {
 		msg, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorBody))
-		return fmt.Errorf("GET %s: %s: %s", path, resp.Status, bytes.TrimSpace(msg))
+		return &StatusError{Path: path, Status: resp.Status, Code: resp.StatusCode, Body: string(bytes.TrimSpace(msg))}
 	}
 
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxBodySize+1))

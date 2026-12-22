@@ -54,13 +54,41 @@ type Zone struct {
 	NetworkIDs []string `json:"networkIds"`
 }
 
-// Network is a network (VLAN).
+// Network is a network (VLAN). Management tells who runs it: GATEWAY for a network with its
+// subnet and DHCP on the UniFi gateway. IPv4 is only in the details of such a network, which
+// fwcheck export fetches since it needs them for fwcheck netns; nil for an older snapshot, a
+// network not managed by the gateway or a UniFi Network without the details endpoint.
 type Network struct {
-	ID      string `json:"id"`
-	Name    string `json:"name"`
-	Enabled bool   `json:"enabled"`
-	VLANID  int    `json:"vlanId"`
-	ZoneID  string `json:"zoneId"`
+	ID         string      `json:"id"`
+	Name       string      `json:"name"`
+	Enabled    bool        `json:"enabled"`
+	VLANID     int         `json:"vlanId"`
+	ZoneID     string      `json:"zoneId"`
+	Management string      `json:"management"`
+	IPv4       *IPv4Config `json:"ipv4Configuration"`
+}
+
+// IPv4Config is the IPv4 setup of a network managed by the gateway: the gateway's own address
+// with the prefix length of the subnet, and DHCP.
+type IPv4Config struct {
+	HostIPAddress    string      `json:"hostIpAddress"`
+	PrefixLength     int         `json:"prefixLength"`
+	AutoScaleEnabled bool        `json:"autoScaleEnabled"`
+	DHCP             *DHCPConfig `json:"dhcpConfiguration"`
+}
+
+// DHCPConfig is the DHCP of a network; nil in IPv4Config means no DHCP at all. Mode SERVER is
+// the gateway handing out IPAddressRange.
+type DHCPConfig struct {
+	Mode                     string   `json:"mode"`
+	IPAddressRange           *IPRange `json:"ipAddressRange"`
+	GatewayIPAddressOverride string   `json:"gatewayIpAddressOverride"`
+}
+
+// IPRange is a range of addresses, both ends included.
+type IPRange struct {
+	Start string `json:"start"`
+	Stop  string `json:"stop"`
 }
 
 // Client is a device known to the console.

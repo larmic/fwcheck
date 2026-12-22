@@ -22,6 +22,7 @@ made-up example network. Its source is in [site/](site/), see [The guide](#the-g
 | `fwcheck validate` | **implemented** | Does the YAML match its schema? Can every name be resolved?               |
 | `fwcheck plan`     | **implemented** | Dry run: which tests result from the YAML?                                |
 | `fwcheck drift`    | planned         | New export against the YAML: have rules changed? Static, no root needed   |
+| `fwcheck netns`    | **implemented** | Write `install-netns.sh`: the network namespaces of the YAML for this checker, to review and run |
 | `fwcheck run`      | **implemented** | Run every test once from one network namespace per VLAN, console output (MQTT planned) |
 
 `fwcheck version` prints the version. `fwcheck help` (or `-h`, `--help`) lists the commands;
@@ -86,11 +87,14 @@ export/2026-12-20T140405Z/
 ├── zones.json                   # firewall zones
 ├── policies.json                # firewall policies
 ├── traffic-matching-lists.json  # port and IP lists referenced by policies
-├── networks.json                # networks / VLANs
+├── networks.json                # networks / VLANs, with subnet, gateway and DHCP range
 └── clients.json                 # clients, used later to resolve names to IP addresses
 ```
 
-Each file contains the items exactly as the API returns them (all pages), as an indented JSON array.
+Each file contains the items exactly as the API returns them (all pages), as an indented JSON array. For networks
+`export` also reads the details of every network (one more request each) and stores those instead of the list
+items: only the details carry the IPv4 configuration (subnet, gateway, DHCP range) that `fwcheck netns` needs.
+A UniFi Network without the details endpoint keeps the list items; `netns` then says what is missing.
 
 The snapshot contains IP and MAC addresses and device names of your network. Files are created with mode `0600`.
 `/export/` is git-ignored; do not push snapshots to a public repository.
@@ -328,6 +332,56 @@ Two equally specific lines that disagree are a **conflict**; `plan` then fails w
 The full plan of the example network is in
 [internal/plan/testdata/example.plan.txt](internal/plan/testdata/example.plan.txt).
 
+## `fwcheck netns`
+
+Works out the network namespaces `fwcheck run` needs, one per network of the desired state, and
+writes them as `install-netns.sh` into the current directory. It changes nothing itself: you
+review the script and run it as root.
+
+```sh
+fwcheck netns                        # for ./fwcheck.yaml and the newest snapshot
+fwcheck netns path/to/file.yaml
+less install-netns.sh                # review it
+sudo sh install-netns.sh             # install, start and check; undo: sudo sh install-netns.sh remove
+```
+
+For every network it picks:
+
+* **an interface in the VLAN** on the interface with the default route (e.g. `eth0`). The network
+  that interface is in arrives untagged and gets a macvlan, all others a VLAN interface. Which
+  network that is, `netns` finds from the interface's address; if that is not clear, it asks in a
+  terminal and fails without one.
+* **a fixed address outside DHCP**: `.5` if it is free, otherwise the next free one, avoiding the
+  DHCP range, the gateway, the checker's own address and every address of the client list.
+* **the gateway** of the network as default route, or the gateway DHCP hands out if UniFi overrides it.
+* **a fixed MAC address**, derived from the interface's MAC and the VLAN ID (`02:` + its last three
+  bytes + the VLAN ID), so UniFi shows one client per network, the same after every reboot.
+
+It prints that table, what the script will do and which test clients to name in UniFi once (they
+send no name of their own). The [guide](https://fwcheck.larmic.de/) shows the output for its
+example network: [site/src/example/netns.txt](site/src/example/netns.txt) and
+[install-netns.sh](site/src/example/install-netns.sh).
+
+`install-netns.sh` first checks it runs on the machine it was made for (the interface reaches the
+gateway of its network directly) and that `arping` from iputils is installed. Then it installs
+`/usr/local/sbin/fwcheck-netns` (creates and removes the namespaces), `fwcheck-netns.service`
+(at every boot) and, if NetworkManager runs, `/etc/NetworkManager/conf.d/fwcheck.conf` (leaves the
+test interfaces `fwc*` alone). Before an address is used, `fwcheck-netns` checks with `arping -D`
+that no other device answers for it; a network whose address is taken is left out and reported.
+At the end the script pings every gateway from its namespace. Network names only ever appear in
+comments and quoted data, so a name cannot run anything.
+
+`netns` writes no script if the snapshot does not tell enough about a network: no subnet (an older
+snapshot, or a network not managed by the gateway), DHCP that the gateway does not run itself, or
+no free address. Run it again, and the new script, whenever networks change in UniFi.
+
+### Configuration
+
+| Variable               | Default        | Description                                          |
+|------------------------|----------------|------------------------------------------------------|
+| `FWCHECK_EXPORT_DIR`   | `export`       | Directory with the snapshots; the newest one is used |
+| `FWCHECK_NETNS_PREFIX` | `fwcheck-vlan` | Prefix of the network namespace per VLAN             |
+
 ## `fwcheck run`
 
 Runs every test of the plan once, prints the results and exits: `0` if every test passed, `1`
@@ -358,7 +412,7 @@ from IoT (VLAN 3, zone IoT)
 * **Linux, root** (or `CAP_SYS_ADMIN` and `CAP_NET_ADMIN`).
 * **One network namespace per VLAN**, named `fwcheck-vlan<VLAN ID>` (e.g. `fwcheck-vlan5`), each with
   an interface in that VLAN, an IPv4 address and a default route to the UniFi gateway. The system
-  sets them up, fwcheck only enters them; an example setup is in the [guide](https://fwcheck.larmic.de/#step-checker).
+  sets them up, fwcheck only enters them; [`fwcheck netns`](#fwcheck-netns) writes the script that does it.
 * fwcheck changes nothing in UniFi and nothing in the network setup.
 
 ### Configuration
@@ -387,7 +441,9 @@ from IoT (VLAN 3, zone IoT)
 ### Testing the namespace code
 
 `make integration` tests the Linux part against real network namespaces with an nftables router in
-a privileged Docker container. It sends only files git tracks or would track to Docker, never
+a privileged Docker container, and runs an `install-netns.sh` written by `fwcheck netns` against a
+trunk port whose other end plays switch and gateway: with an address conflict, without, on the
+wrong machine, and `remove`. It sends only files git tracks or would track to Docker, never
 `.env`, `export/` or `fwcheck.yaml`.
 
 ## Local development

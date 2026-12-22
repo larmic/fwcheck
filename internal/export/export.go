@@ -6,8 +6,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/larmic/fwcheck/internal/snapshot"
@@ -18,6 +20,10 @@ import (
 type Resource struct {
 	File string
 	Path []string
+	// Details replaces every item of the list with its details (GET Path/<id>), which carry more
+	// than the list: for networks the IPv4 configuration that fwcheck netns needs. A version of
+	// UniFi Network without the details endpoint keeps the list item.
+	Details bool
 }
 
 // Resources are the collections every snapshot contains.
@@ -25,7 +31,7 @@ var Resources = []Resource{
 	{File: snapshot.ZonesFile, Path: []string{"firewall", "zones"}},
 	{File: snapshot.PoliciesFile, Path: []string{"firewall", "policies"}},
 	{File: snapshot.TrafficMatchingListsFile, Path: []string{"traffic-matching-lists"}},
-	{File: snapshot.NetworksFile, Path: []string{"networks"}},
+	{File: snapshot.NetworksFile, Path: []string{"networks"}, Details: true},
 	{File: snapshot.ClientsFile, Path: []string{"clients"}},
 }
 
@@ -66,6 +72,9 @@ func Run(ctx context.Context, client *unifi.Client, opts Options) (string, error
 	files := make(map[string]any, len(Resources)+1)
 	for _, r := range Resources {
 		items, err := client.List(ctx, unifi.SitePath(site.ID, r.Path...)...)
+		if err == nil && r.Details {
+			err = details(ctx, client, unifi.SitePath(site.ID, r.Path...), items)
+		}
 		if err != nil {
 			return "", fmt.Errorf("export %s: %w", r.File, err)
 		}
@@ -75,6 +84,29 @@ func Run(ctx context.Context, client *unifi.Client, opts Options) (string, error
 	files[ManifestFile] = manifest
 
 	return write(opts.OutDir, exportedAt.Format(snapshot.DirLayout), files)
+}
+
+// details replaces every item of a list with its details from path/<id>. A 404 keeps the list
+// item: that version of UniFi Network has no details endpoint, and the snapshot simply lacks what
+// only the details carry. Every other error fails the export.
+func details(ctx context.Context, client *unifi.Client, path []string, items []json.RawMessage) error {
+	for i, item := range items {
+		var ref struct {
+			ID string `json:"id"`
+		}
+		if err := json.Unmarshal(item, &ref); err != nil || ref.ID == "" {
+			return fmt.Errorf("item %d has no id", i)
+		}
+		detail, err := client.Get(ctx, append(slices.Clone(path), ref.ID)...)
+		if statusErr, ok := errors.AsType[*unifi.StatusError](err); ok && statusErr.Code == http.StatusNotFound {
+			continue
+		}
+		if err != nil {
+			return fmt.Errorf("details of %s: %w", ref.ID, err)
+		}
+		items[i] = detail
+	}
+	return nil
 }
 
 // write creates dir/name atomically: all files go to a temporary directory that is renamed at the end.

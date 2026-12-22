@@ -1,0 +1,10 @@
+#!/bin/sh
+# A stand-in for systemctl in TestInstallScript: the container has no systemd. It does for
+# fwcheck-netns.service what systemd would: restart runs down and up, disable --now runs down.
+case "$*" in
+  "restart fwcheck-netns.service") /usr/local/sbin/fwcheck-netns down && exec /usr/local/sbin/fwcheck-netns up ;;
+  "disable --now fwcheck-netns.service") exec /usr/local/sbin/fwcheck-netns down ;;
+  "is-active --quiet NetworkManager") exit 3 ;;
+  daemon-reload | "enable fwcheck-netns.service") exit 0 ;;
+  *) echo "systemctl stand-in: unexpected call: $*" >&2; exit 1 ;;
+esac

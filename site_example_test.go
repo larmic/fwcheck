@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"io/fs"
+	"net"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -13,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/larmic/fwcheck/internal/netns"
 	"github.com/larmic/fwcheck/internal/plan"
 	testrun "github.com/larmic/fwcheck/internal/run"
 )
@@ -99,9 +101,53 @@ func TestSiteExample(t *testing.T) {
 		}
 		siteExampleGolden(t, dir, "plan.txt", out)
 	})
+	t.Run("netns", func(t *testing.T) {
+		out, script := siteExampleNetns(t, dir)
+		siteExampleGolden(t, dir, "netns.txt", out)
+		siteExampleGolden(t, dir, "install-netns.sh", script)
+	})
 	t.Run("run", func(t *testing.T) {
 		siteExampleGolden(t, dir, "run.txt", siteExampleRun(t, dir))
 	})
+}
+
+// siteExampleChecker is the checker of the example network: eth0 on the trunk port, in
+// Management untagged with an address from DHCP.
+var siteExampleChecker = netns.Host{
+	Parent: "eth0",
+	MAC:    net.HardwareAddr{0xb8, 0x27, 0xeb, 0x12, 0x34, 0x56},
+	Addrs:  []netip.Prefix{netip.MustParsePrefix("10.0.1.100/24")},
+}
+
+// siteExampleNetns runs fwcheck netns on the checker of the example, with the reviewed
+// fwcheck.yaml and the example snapshot under export/, and returns what it printed and the
+// install-netns.sh it wrote.
+func siteExampleNetns(t *testing.T, dir string) (string, string) {
+	t.Helper()
+	work := t.TempDir()
+	if err := os.CopyFS(filepath.Join(work, "export", filepath.Base(siteExampleSnapshot)), os.DirFS(filepath.Join(dir, siteExampleSnapshot))); err != nil {
+		t.Fatal(err)
+	}
+	data, err := fs.ReadFile(os.DirFS(dir), "fwcheck.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(work, "fwcheck.yaml"), data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	original := readHost
+	t.Cleanup(func() { readHost = original })
+	readHost = func() (netns.Host, error) { return siteExampleChecker, nil }
+
+	out, err := siteExampleCommand(t, work, "netns")
+	if err != nil {
+		t.Fatalf("netns of the example: %v\n%s", err, out)
+	}
+	script, err := fs.ReadFile(os.DirFS(work), "install-netns.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out, string(script)
 }
 
 // siteExampleDraft runs fwcheck draft with its default configuration on a copy of the example

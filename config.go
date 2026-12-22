@@ -103,6 +103,24 @@ func loadDraftConfig(getenv func(string) string) draftConfig {
 	return draftConfig{ExportDir: envOr(getenv, "FWCHECK_EXPORT_DIR", "export")}
 }
 
+type netnsConfig struct {
+	ExportDir   string
+	NetnsPrefix string
+}
+
+// loadNetnsConfig reads the configuration of `fwcheck netns` from environment variables:
+//
+//	FWCHECK_EXPORT_DIR    directory with the snapshots; the newest is used (default "export")
+//	FWCHECK_NETNS_PREFIX  prefix of the network namespace per VLAN (default "fwcheck-vlan")
+//
+// Keep README.md in sync with this list.
+func loadNetnsConfig(getenv func(string) string) netnsConfig {
+	return netnsConfig{
+		ExportDir:   envOr(getenv, "FWCHECK_EXPORT_DIR", "export"),
+		NetnsPrefix: envOr(getenv, "FWCHECK_NETNS_PREFIX", "fwcheck-vlan"),
+	}
+}
+
 type runConfig struct {
 	NetnsPrefix  string
 	InternetHost string

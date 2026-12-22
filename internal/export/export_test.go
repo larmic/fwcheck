@@ -28,6 +28,7 @@ func collections() map[string]string {
 		"sites/site-1/firewall/policies":      `[{"id":"p1","name":"Block IoT","action":{"type":"BLOCK"}}]`,
 		"sites/site-1/traffic-matching-lists": `[]`,
 		"sites/site-1/networks":               `[{"id":"n1","name":"IoT","vlanId":30}]`,
+		"sites/site-1/networks/n1":            `{"id":"n1","name":"IoT","vlanId":30,"ipv4Configuration":{"hostIpAddress":"192.0.2.1","prefixLength":24}}`,
 		"sites/site-1/clients":                `[{"id":"c1","name":"nas","ipAddress":"192.0.2.5"}]`,
 	}
 }
@@ -43,6 +44,10 @@ func newClient(t *testing.T, data map[string]string) *unifi.Client {
 		items, ok := data[path]
 		if !ok {
 			http.NotFound(w, r)
+			return
+		}
+		if strings.HasPrefix(items, "{") {
+			_, _ = fmt.Fprint(w, items) // a single resource, e.g. the details of a network
 			return
 		}
 		var list []json.RawMessage
@@ -85,7 +90,7 @@ func TestRun(t *testing.T) {
 		"zones.json":                  `[{"id":"z1","name":"Internal"},{"id":"z2","name":"External"}]`,
 		"policies.json":               `[{"id":"p1","name":"Block IoT","action":{"type":"BLOCK"}}]`,
 		"traffic-matching-lists.json": `[]`,
-		"networks.json":               `[{"id":"n1","name":"IoT","vlanId":30}]`,
+		"networks.json":               `[{"id":"n1","name":"IoT","vlanId":30,"ipv4Configuration":{"hostIpAddress":"192.0.2.1","prefixLength":24}}]`,
 		"clients.json":                `[{"id":"c1","name":"nas","ipAddress":"192.0.2.5"}]`,
 	} {
 		got := readCompact(t, dir, file)
@@ -194,6 +199,65 @@ func TestRunErrors(t *testing.T) {
 			_, err := Run(context.Background(), newClient(t, tt.data), Options{Site: tt.site, OutDir: out, ExportedAt: exportedAt})
 			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
 				t.Fatalf("err = %v, want it to contain %q", err, tt.wantErr)
+			}
+		})
+	}
+}
+
+func TestRunNetworkDetails(t *testing.T) {
+	tests := []struct {
+		name    string
+		data    func() map[string]string
+		want    string // networks.json, compacted
+		wantErr string
+	}{
+		{
+			name: "details replace the list item",
+			data: collections,
+			want: `[{"id":"n1","name":"IoT","vlanId":30,"ipv4Configuration":{"hostIpAddress":"192.0.2.1","prefixLength":24}}]`,
+		},
+		{
+			name: "a version without the details endpoint keeps the list item",
+			data: func() map[string]string {
+				c := collections()
+				delete(c, "sites/site-1/networks/n1")
+				return c
+			},
+			want: `[{"id":"n1","name":"IoT","vlanId":30}]`,
+		},
+		{
+			name: "a network without id",
+			data: func() map[string]string {
+				c := collections()
+				c["sites/site-1/networks"] = `[{"name":"IoT","vlanId":30}]`
+				return c
+			},
+			wantErr: "export networks.json: item 0 has no id",
+		},
+		{
+			name: "details that cannot be decoded",
+			data: func() map[string]string {
+				c := collections()
+				c["sites/site-1/networks/n1"] = `{"id":`
+				return c
+			},
+			wantErr: "export networks.json: details of n1:",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir, err := Run(context.Background(), newClient(t, tt.data()), Options{Site: "default", OutDir: t.TempDir(), ExportedAt: exportedAt})
+			if tt.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+					t.Fatalf("err = %v, want it to contain %q", err, tt.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := readCompact(t, dir, "networks.json"); got != tt.want {
+				t.Errorf("networks.json = %s, want %s", got, tt.want)
 			}
 		})
 	}
