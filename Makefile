@@ -3,7 +3,8 @@ LDFLAGS := -s -w -X main.version=$(VERSION)
 
 # how `make run` gets root: go run builds as you and starts the program with $(SUDO). Only the
 # variables fwcheck run reads are passed on (never the API key). Set SUDO= when you are root already.
-SUDO ?= sudo --preserve-env=FWCHECK_NETNS_PREFIX,FWCHECK_INTERNET_HOST,FWCHECK_RUN_TIMEOUT,FWCHECK_RUN_PARALLEL
+# Outside a checkout fwcheck reads them from /etc/fwcheck/fwcheck.env itself (fwcheck config).
+SUDO ?= sudo --preserve-env=FWCHECK_CONFIG,FWCHECK_NETNS_PREFIX,FWCHECK_INTERNET_HOST,FWCHECK_RUN_TIMEOUT,FWCHECK_RUN_PARALLEL,FWCHECK_MQTT_URL,FWCHECK_MQTT_USERNAME,FWCHECK_MQTT_PASSWORD,FWCHECK_MQTT_TOPIC
 RUN_EXEC = $(if $(SUDO),-exec "$(SUDO)")
 
 # minimum total test coverage in percent, enforced by `make coverage` (and CI)

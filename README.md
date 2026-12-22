@@ -23,11 +23,35 @@ made-up example network. Its source is in [site/](site/), see [The guide](#the-g
 | `fwcheck plan`     | **implemented** | Dry run: which tests result from the YAML?                                |
 | `fwcheck drift`    | planned         | New export against the YAML: have rules changed? Static, no root needed   |
 | `fwcheck netns`    | **implemented** | Write `install-netns.sh`: the network namespaces of the YAML for this checker, to review and run |
-| `fwcheck run`      | **implemented** | Run every test once from one network namespace per VLAN, console output (MQTT planned) |
+| `fwcheck run`      | **implemented** | Run every test once from one network namespace per VLAN; console output, and a report to Home Assistant over MQTT |
+| `fwcheck config`   | **implemented** | Show or change the configuration file; asks for UniFi and MQTT, tests and saves them |
 
 `fwcheck version` prints the version. `fwcheck help` (or `-h`, `--help`) lists the commands;
 `fwcheck <command> --help` or `fwcheck help <command>` shows what a command does and which
 environment variables it reads.
+
+## Configuration
+
+Every setting is an `FWCHECK_*` variable. Those not set in the environment are read from the
+configuration file, `/etc/fwcheck/fwcheck.env` (or `FWCHECK_CONFIG`): one `FWCHECK_NAME=value` per
+line, `#` starts a comment, a value may be quoted. The environment wins, so a `.env` in a checkout or a
+variable in your shell still works.
+
+`fwcheck config` writes the file, so you do not have to:
+
+```sh
+sudo fwcheck config unifi        # console URL and API key: checks the certificate and the key, then saves them
+sudo fwcheck config mqtt         # MQTT broker for Home Assistant: tests the connection, then saves it
+sudo fwcheck config set FWCHECK_INTERNET_HOST www.example.com
+sudo fwcheck config unset FWCHECK_INTERNET_HOST
+fwcheck config                   # every setting and where it comes from; secrets are not shown
+```
+
+The file holds the API key and the MQTT password. `fwcheck config` writes it readable by root and by
+the group of whoever called `sudo` (mode `0640`), so that person can run `export` and `draft`
+without `sudo`, and nobody else can read it. A password is typed without echo. Nothing is saved if
+the test of the connection fails. A file fwcheck cannot read is reported once; then only the
+environment counts.
 
 ## `fwcheck export`
 
@@ -51,7 +75,7 @@ it never changes anything on the console.
 
 ### Configuration
 
-All configuration comes from environment variables:
+`sudo fwcheck config unifi` saves these, see [Configuration](#configuration); or set them yourself:
 
 | Variable                | Default   | Description                                                                 |
 |-------------------------|-----------|-----------------------------------------------------------------------------|
@@ -119,7 +143,7 @@ trusts. Verification is never switched off.
   To be sure, compare it with the fingerprint your browser shows for https://udm.example.com.
   Trust this certificate and continue? [y/N] y
 
-  To not be asked again, add this line to your configuration (.env):
+  To not be asked again, add this line to your configuration (.env), or run sudo fwcheck config unifi:
 
     FWCHECK_UNIFI_CERT_FINGERPRINT=3FA15C0E…E2904B7D
   ```
@@ -127,8 +151,8 @@ trusts. Verification is never switched off.
   Compare the fingerprint with the one your browser shows (certificate details, SHA-256) while you
   are in your own network. In a terminal, `y` continues the export; anything else aborts it.
   Without a terminal (cron, systemd, a pipe) fwcheck never asks: it stops and prints the line instead.
-  Add the line to your `.env`: from then on fwcheck accepts exactly this certificate, for whatever
-  name it is issued, and nothing else, without asking.
+  Add the line to your `.env`, or let `fwcheck config unifi` ask and save it: from then on fwcheck
+  accepts exactly this certificate, for whatever name it is issued, and nothing else, without asking.
 * **Certificate changed** (new certificate installed, console reset): fwcheck stops and shows the
   pinned and the presented fingerprint. It deliberately does not ask, so a habitual `y` cannot
   accept a swapped certificate. Update the line only if you changed the certificate yourself.
@@ -410,6 +434,7 @@ checker, a Linux machine connected to every VLAN.
 sudo fwcheck run                     # runs ./fwcheck.yaml
 sudo fwcheck run path/to/file.yaml
 make run                             # from a checkout: loads .env, go run with sudo
+sudo fwcheck run                     # with an installed binary: settings from /etc/fwcheck/fwcheck.env
 make run-draft                       # drafts from the newest snapshot and runs that draft
 ```
 
@@ -448,6 +473,31 @@ from IoT (VLAN 3, zone IoT)
 | `FWCHECK_INTERNET_HOST` | –              | Host for tests to the internet. Unset: these tests are skipped, so nothing is sent to a third party you did not choose |
 | `FWCHECK_RUN_TIMEOUT`   | `3s`           | Timeout per connection attempt                                     |
 | `FWCHECK_RUN_PARALLEL`  | `16`           | Connection attempts at the same time                               |
+| `FWCHECK_MQTT_URL`      | –              | MQTT broker to report every run to: `mqtt://host` (port 1883) or `mqtts://host` (port 8883, TLS). Unset: nothing is sent |
+| `FWCHECK_MQTT_USERNAME` | –              | User name at the broker                                            |
+| `FWCHECK_MQTT_PASSWORD` | –              | Password at the broker                                             |
+| `FWCHECK_MQTT_TOPIC`    | `fwcheck`      | Base topic; the result goes to `<topic>/state`. Also names the device in Home Assistant |
+
+### Report to Home Assistant
+
+With `FWCHECK_MQTT_URL` set (`sudo fwcheck config mqtt` asks for it and tests the connection), every
+run reports its result after the output. Home Assistant finds it by MQTT discovery: a device
+**fwcheck** with
+
+| Entity        | Type                     | Value                                               |
+|---------------|--------------------------|-----------------------------------------------------|
+| Firewall      | binary sensor, `problem` | Problem when a test failed; the failed tests as attributes (up to 20) |
+| Failed tests  | sensor                   | number                                              |
+| Passed tests  | sensor                   | number                                              |
+| Skipped tests | sensor                   | number                                              |
+| Last run      | sensor, `timestamp`      | when the last run ended                             |
+
+The discovery messages (`homeassistant/…/config`) and the result (`<topic>/state`, JSON) are
+retained, so Home Assistant has them after a restart. Every entity except *Last run* expires after
+two hours without a new result and becomes unavailable: a checker that stopped running is noticed.
+fwcheck connects only for the report and speaks MQTT 3.1.1 itself (no library), publishing with QoS 1
+so every message is acknowledged. A broker that cannot be reached or refuses makes `run` fail with
+"report to MQTT"; the results are in the output anyway.
 
 ### How a test is decided
 

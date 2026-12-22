@@ -10,7 +10,8 @@ fwcheck, a CLI that checks a UniFi firewall against a desired state. Go; the onl
 `fwcheck export`, `draft`, `validate`, `plan`, `netns` and `run` are implemented; the planned commands are listed in `README.md`.
 
 - `main.go`: command dispatch (`export`, `draft`, `validate`, `plan`, `netns`, `run`, `version`, `help`), help texts in `commands.go`
-- `config.go`: configuration from `FWCHECK_*` environment variables
+- `config.go`: configuration from `FWCHECK_*` environment variables, those not set read from the configuration
+  file (`internal/configfile`, default `/etc/fwcheck/fwcheck.env`, written by `fwcheck config` in `configcmd.go`)
 - `internal/unifi`: read-only client for the UniFi Network Integration API
 - `internal/export`: writes the dated JSON snapshot; `internal/snapshot`: its file format, reads it back
 - `internal/spec`: the desired state, the core without I/O
@@ -22,6 +23,8 @@ fwcheck, a CLI that checks a UniFi firewall against a desired state. Go; the onl
   interface and writes `install-netns.sh` (`fwcheck netns`); fwcheck never runs it, the person reviews and runs it.
   Network names must only reach comments and quoted here-documents of the script (see `script_test.go`);
   `install-netns.sh` is tested for real by `make integration`
+- `internal/mqtt`: publishes to an MQTT broker (connect, publish QoS 1, disconnect; no library);
+  `internal/report`: the result of a run as Home Assistant discovery and state messages
 - `internal/run`: executes them (`fwcheck run`); network access behind the `System` interface,
   `linux.go` enters network namespaces, tested for real by `make integration` (privileged Docker)
 - Anything sent to Docker must not contain `.env`, `export/` or `fwcheck.yaml`: build contexts are
@@ -67,6 +70,7 @@ regenerate the golden files of the example and check the guide still tells the t
 - **Errors are handled, not ignored.** No `_ =` on errors that matter; wrap with `fmt.Errorf("...: %w", err)`.
   Use `context.Context` for everything that does I/O.
 - **Configuration via environment variables** in `config.go`, validated at startup, documented in `README.md`.
+  The configuration file holds the same names; a new variable that belongs there goes into `variables` in `configcmd.go`.
 - **Small, focused commits** with a message that explains the why.
 
 ## Useful commands

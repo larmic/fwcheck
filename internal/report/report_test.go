@@ -1,0 +1,96 @@
+package report
+
+import (
+	"encoding/json"
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+)
+
+var finished = time.Date(2026, 12, 22, 13, 0, 12, 0, time.FixedZone("CET", 3600))
+
+func TestMessages(t *testing.T) {
+	msgs, err := Messages("fwcheck", Summary{
+		Passed: 297, Failed: 2, Skipped: 104, Finished: finished, Duration: 41400 * time.Millisecond, Version: "v1.2.3",
+		Failures: []string{"IoT → Home tcp/443: expected block, got connected (line 58)", "IoT → Home tcp/22: expected block, got connected (line 58)"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var topics []string
+	for _, m := range msgs {
+		topics = append(topics, m.Topic)
+		if !m.Retain {
+			t.Errorf("%s is not retained: Home Assistant would lose it on a restart", m.Topic)
+		}
+	}
+	want := []string{
+		"homeassistant/binary_sensor/fwcheck/firewall/config",
+		"homeassistant/sensor/fwcheck/failed/config",
+		"homeassistant/sensor/fwcheck/passed/config",
+		"homeassistant/sensor/fwcheck/skipped/config",
+		"homeassistant/sensor/fwcheck/last_run/config",
+		"fwcheck/state",
+	}
+	if strings.Join(topics, " ") != strings.Join(want, " ") {
+		t.Errorf("topics = %v, want %v", topics, want)
+	}
+
+	var firewall map[string]any
+	if err := json.Unmarshal(msgs[0].Payload, &firewall); err != nil {
+		t.Fatal(err)
+	}
+	if firewall["unique_id"] != "fwcheck_firewall" || firewall["state_topic"] != "fwcheck/state" || firewall["device_class"] != "problem" ||
+		firewall["expire_after"] != float64(7200) || firewall["device"].(map[string]any)["sw_version"] != "v1.2.3" {
+		t.Errorf("firewall entity = %v", firewall)
+	}
+	var lastRun map[string]any
+	if err := json.Unmarshal(msgs[4].Payload, &lastRun); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := lastRun["expire_after"]; ok || lastRun["device_class"] != "timestamp" {
+		t.Errorf("last run = %v, want a timestamp that never expires", lastRun)
+	}
+
+	wantState := `{"status":"failed","passed":297,"failed":2,"skipped":104,"failures":["IoT → Home tcp/443: expected block, got connected (line 58)","IoT → Home tcp/22: expected block, got connected (line 58)"],"failures_not_listed":0,"finished":"2026-12-22T12:00:12Z","duration_s":41}`
+	if got := string(msgs[5].Payload); got != wantState {
+		t.Errorf("state = %s\nwant    %s", got, wantState)
+	}
+}
+
+func TestMessagesState(t *testing.T) {
+	many := make([]string, 25)
+	for i := range many {
+		many[i] = fmt.Sprintf("failure %d", i)
+	}
+	tests := []struct {
+		name string
+		s    Summary
+		want string // part of the state
+	}{
+		{"all passed", Summary{Passed: 3}, `"status":"ok","passed":3,"failed":0,"skipped":0,"failures":[],"failures_not_listed":0`},
+		{"many failures", Summary{Failed: 25, Failures: many}, `"failures_not_listed":5`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			msgs, err := Messages("fwcheck/pi", tt.s)
+			if err != nil {
+				t.Fatal(err)
+			}
+			last := msgs[len(msgs)-1]
+			if last.Topic != "fwcheck/pi/state" || !strings.Contains(string(last.Payload), tt.want) {
+				t.Errorf("%s: %s, want %s", last.Topic, last.Payload, tt.want)
+			}
+			if !strings.HasPrefix(msgs[0].Topic, "homeassistant/binary_sensor/fwcheck_pi/") {
+				t.Errorf("discovery topic %s, want the node id fwcheck_pi", msgs[0].Topic)
+			}
+		})
+	}
+}
+
+func TestNodeID(t *testing.T) {
+	if got := NodeID("home/fw check+#"); got != "home_fw_check__" {
+		t.Errorf("NodeID = %q", got)
+	}
+}

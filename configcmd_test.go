@@ -1,0 +1,257 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/larmic/fwcheck/internal/configfile"
+	"github.com/larmic/fwcheck/internal/mqtt"
+	testrun "github.com/larmic/fwcheck/internal/run"
+)
+
+func TestEnvWithFile(t *testing.T) {
+	reads := 0
+	read := func(path string) (map[string]string, error) {
+		reads++
+		if path != "/etc/other.env" {
+			t.Errorf("read %s, want FWCHECK_CONFIG", path)
+		}
+		return map[string]string{"FWCHECK_MQTT_URL": "mqtt://file", "FWCHECK_RUN_TIMEOUT": "5s"}, nil
+	}
+	var warn bytes.Buffer
+	getenv := envWithFile(env(map[string]string{"FWCHECK_CONFIG": "/etc/other.env", "FWCHECK_RUN_TIMEOUT": "9s"}), read, &warn)
+	if got := getenv("FWCHECK_RUN_TIMEOUT"); got != "9s" {
+		t.Errorf("FWCHECK_RUN_TIMEOUT = %q, want the environment to win", got)
+	}
+	if got := getenv("FWCHECK_MQTT_URL"); got != "mqtt://file" {
+		t.Errorf("FWCHECK_MQTT_URL = %q, want the file's value", got)
+	}
+	if got := getenv("FWCHECK_MQTT_TOPIC"); got != "" || reads != 1 {
+		t.Errorf("FWCHECK_MQTT_TOPIC = %q after %d reads, want empty and the file read once", got, reads)
+	}
+
+	unreadable := envWithFile(env(nil), func(string) (map[string]string, error) {
+		return nil, &fs.PathError{Op: "read", Path: configfile.DefaultPath, Err: fs.ErrPermission}
+	}, &warn)
+	_, _ = unreadable("FWCHECK_A"), unreadable("FWCHECK_B")
+	if strings.Count(warn.String(), "permission denied; its settings are not used") != 1 {
+		t.Errorf("warnings = %q, want one", warn.String())
+	}
+}
+
+func TestLoadRunConfigMQTT(t *testing.T) {
+	tests := []struct {
+		name    string
+		vars    map[string]string
+		want    *mqttConfig
+		wantErr string
+	}{
+		{name: "not set: nothing is reported", vars: nil},
+		{
+			name: "plain, default port and topic",
+			vars: map[string]string{"FWCHECK_MQTT_URL": "mqtt://ha.local", "FWCHECK_MQTT_USERNAME": "fwcheck", "FWCHECK_MQTT_PASSWORD": "pw"},
+			want: &mqttConfig{Addr: "ha.local:1883", Username: "fwcheck", Password: "pw", Topic: "fwcheck"},
+		},
+		{
+			name: "TLS with port and topic",
+			vars: map[string]string{"FWCHECK_MQTT_URL": "mqtts://10.0.3.10:8884/", "FWCHECK_MQTT_TOPIC": "home/fwcheck"},
+			want: &mqttConfig{Addr: "10.0.3.10:8884", TLS: true, Topic: "home/fwcheck"},
+		},
+		{name: "wrong scheme", vars: map[string]string{"FWCHECK_MQTT_URL": "http://ha"}, wantErr: "is not an mqtt:// or mqtts:// URL"},
+		{name: "a user name in the URL", vars: map[string]string{"FWCHECK_MQTT_URL": "mqtt://fwcheck@ha"}, wantErr: "have their own variables"},
+		{name: "password without user", vars: map[string]string{"FWCHECK_MQTT_URL": "mqtt://ha", "FWCHECK_MQTT_PASSWORD": "pw"}, wantErr: "needs FWCHECK_MQTT_USERNAME"},
+		{name: "wildcard topic", vars: map[string]string{"FWCHECK_MQTT_URL": "mqtt://ha", "FWCHECK_MQTT_TOPIC": "fw/#"}, wantErr: "must not contain + or #"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg, err := loadRunConfig(env(tt.vars))
+			if tt.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+					t.Fatalf("err = %v, want %q", err, tt.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if (cfg.MQTT == nil) != (tt.want == nil) || (cfg.MQTT != nil && *cfg.MQTT != *tt.want) {
+				t.Errorf("MQTT = %+v, want %+v", cfg.MQTT, tt.want)
+			}
+		})
+	}
+}
+
+// fakePublish records what run sends, or fails with err.
+func fakePublish(t *testing.T, err error) *[]mqtt.Message {
+	t.Helper()
+	var sent []mqtt.Message
+	original := publish
+	t.Cleanup(func() { publish = original })
+	publish = func(_ context.Context, opts mqtt.Options, msgs []mqtt.Message) error {
+		if opts.Addr != "ha:1883" || opts.Username != "fwcheck" || opts.ClientID != "fwcheck-fwcheck" {
+			t.Errorf("options = %+v", opts)
+		}
+		sent = append(sent, msgs...)
+		return err
+	}
+	return &sent
+}
+
+func TestRunReportsToMQTT(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "fwcheck.yaml")
+	spec := "version: 1\nports: [tcp/443]\nnetworks:\n  Home: { vlan: 10, zone: Internal }\n  IoT:  { vlan: 30, zone: IoT }\nexpect:\n" +
+		"  - { from: Home, to: IoT, allow: false }\n"
+	if err := os.WriteFile(file, []byte(spec), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	original := newSystem
+	t.Cleanup(func() { newSystem = original })
+	newSystem = func(string) (testrun.System, error) { return fakeNetworks{}, nil }
+	vars := map[string]string{"FWCHECK_MQTT_URL": "mqtt://ha", "FWCHECK_MQTT_USERNAME": "fwcheck"}
+
+	sent := fakePublish(t, nil)
+	err := run(context.Background(), []string{"run", file}, env(vars), console{In: strings.NewReader(""), Out: &bytes.Buffer{}, Err: &bytes.Buffer{}}, time.Now)
+	if err == nil || !strings.Contains(err.Error(), "1 test(s) failed") {
+		t.Fatalf("err = %v, want the failed test", err)
+	}
+	if len(*sent) != 6 {
+		t.Fatalf("sent %d messages, want the discovery of 5 entities and the state", len(*sent))
+	}
+	state := string((*sent)[5].Payload)
+	if (*sent)[5].Topic != "fwcheck/state" || !strings.Contains(state, `"status":"failed"`) ||
+		!strings.Contains(state, `"failures":["Home → IoT tcp/443: expected block, got connected (line 7)"]`) {
+		t.Errorf("state %s", state)
+	}
+
+	fakePublish(t, errors.New("connect to ha:1883: refused"))
+	err = run(context.Background(), []string{"run", file}, env(vars), console{In: strings.NewReader(""), Out: &bytes.Buffer{}, Err: &bytes.Buffer{}}, time.Now)
+	if err == nil || !strings.Contains(err.Error(), "run: report to MQTT: connect to ha:1883: refused") || !strings.Contains(err.Error(), "1 test(s) failed") {
+		t.Errorf("err = %v, want both the failed test and the report", err)
+	}
+}
+
+// configRun runs fwcheck config with a configuration file in a temporary directory.
+func configRun(t *testing.T, path, input string, interactive bool, args ...string) (stdout, stderr string, err error) {
+	t.Helper()
+	var out, errBuf bytes.Buffer
+	echoes := 0
+	con := console{
+		In: strings.NewReader(input), Interactive: interactive, Out: &out, Err: &errBuf,
+		Echo: func(bool) error { echoes++; return nil },
+	}
+	err = run(context.Background(), append([]string{"config"}, args...), env(map[string]string{"FWCHECK_CONFIG": path}), con, time.Now)
+	return out.String(), errBuf.String(), err
+}
+
+func TestConfigSetShowUnset(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "fwcheck.env")
+	if _, _, err := configRun(t, path, "", false, "set", "FWCHECK_INTERNET_HOST", "example.org"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := configRun(t, path, "", false, "set", "FWCHECK_MQTT_PASSWORD", "secret"); err != nil {
+		t.Fatal(err)
+	}
+	out, _, err := configRun(t, path, "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "FWCHECK_INTERNET_HOST           example.org") || strings.Contains(out, "secret") ||
+		!strings.Contains(out, "FWCHECK_MQTT_PASSWORD           (set)") || !strings.Contains(out, "FWCHECK_UNIFI_URL               –") {
+		t.Errorf("show:\n%s", out)
+	}
+	if _, _, err := configRun(t, path, "", false, "unset", "FWCHECK_INTERNET_HOST"); err != nil {
+		t.Fatal(err)
+	}
+	values, err := configfile.Read(path)
+	if err != nil || values["FWCHECK_INTERNET_HOST"] != "" || values["FWCHECK_MQTT_PASSWORD"] != "secret" {
+		t.Errorf("file = %v, %v", values, err)
+	}
+
+	for _, tt := range []struct {
+		args    []string
+		wantErr string
+	}{
+		{[]string{"set", "PATH", "/bin"}, "PATH is not a setting of fwcheck"},
+		{[]string{"set", "FWCHECK_RUN_TIMEOUT", "soon"}, `FWCHECK_RUN_TIMEOUT "soon" is not a positive duration`},
+		{[]string{"nonsense"}, `unknown config command "nonsense"`},
+		{[]string{"mqtt"}, "needs a terminal"},
+	} {
+		if _, _, err := configRun(t, path, "", false, tt.args...); err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+			t.Errorf("%v: err = %v, want %q", tt.args, err, tt.wantErr)
+		}
+	}
+}
+
+func TestConfigMQTT(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "fwcheck.env")
+	sent := fakePublish(t, nil)
+
+	_, stderr, err := configRun(t, path, "mqtt://ha\nfwcheck\nsecret\n", true, "mqtt")
+	if err != nil {
+		t.Fatalf("%v\n%s", err, stderr)
+	}
+	if len(*sent) != 0 || !strings.Contains(stderr, "Testing the connection to ha:1883 … ok") {
+		t.Errorf("want a connection test without messages: %v\n%s", *sent, stderr)
+	}
+	values, err := configfile.Read(path)
+	if err != nil || values["FWCHECK_MQTT_URL"] != "mqtt://ha" || values["FWCHECK_MQTT_USERNAME"] != "fwcheck" || values["FWCHECK_MQTT_PASSWORD"] != "secret" {
+		t.Errorf("file = %v, %v", values, err)
+	}
+
+	// Enter keeps every current value, the password included
+	if _, stderr, err = configRun(t, path, "\n\n\n", true, "mqtt"); err != nil {
+		t.Fatalf("%v\n%s", err, stderr)
+	}
+	if !strings.Contains(stderr, "Password [keep the current one]: ") || strings.Contains(stderr, "secret") {
+		t.Errorf("the password must never be shown:\n%s", stderr)
+	}
+	if values, _ := configfile.Read(path); values["FWCHECK_MQTT_PASSWORD"] != "secret" {
+		t.Errorf("password = %q, want it kept", values["FWCHECK_MQTT_PASSWORD"])
+	}
+
+	// a broker that refuses: nothing is saved
+	fakePublish(t, errors.New("broker refused the connection: not authorized"))
+	_, _, err = configRun(t, path, "mqtt://ha\nfwcheck\nwrong\n", true, "mqtt")
+	if err == nil || !strings.Contains(err.Error(), "not authorized; nothing was saved") {
+		t.Errorf("err = %v", err)
+	}
+	if values, _ := configfile.Read(path); values["FWCHECK_MQTT_PASSWORD"] != "secret" {
+		t.Error("a failed test must not change the file")
+	}
+	if _, _, err := configRun(t, path, "", true, "mqtt"); err == nil || !strings.Contains(err.Error(), "no answer, nothing was saved") {
+		t.Errorf("no answer: err = %v", err)
+	}
+}
+
+func TestConfigUniFi(t *testing.T) {
+	url, fingerprint := newConsole(t)
+	path := filepath.Join(t.TempDir(), "fwcheck.env")
+
+	_, stderr, err := configRun(t, path, url+"\nkey\n\ny\n", true, "unifi")
+	if err != nil {
+		t.Fatalf("%v\n%s", err, stderr)
+	}
+	if !strings.Contains(stderr, "Trust this certificate and continue?") || !strings.Contains(stderr, "Testing the API key … ok (UniFi Network 10.1.85)") {
+		t.Errorf("stderr:\n%s", stderr)
+	}
+	values, err := configfile.Read(path)
+	if err != nil || values["FWCHECK_UNIFI_URL"] != url || values["FWCHECK_UNIFI_API_KEY"] != "key" ||
+		values["FWCHECK_UNIFI_CERT_FINGERPRINT"] != fingerprint || values["FWCHECK_UNIFI_SITE"] != "" {
+		t.Errorf("file = %v, %v; want URL, key and the confirmed fingerprint", values, err)
+	}
+
+	// with the fingerprint saved, nobody is asked again
+	if _, stderr, err = configRun(t, path, "\n\nother-site\n", true, "unifi"); err == nil || !strings.Contains(err.Error(), `site "other-site" not found`) {
+		t.Errorf("err = %v\n%s", err, stderr)
+	}
+	if strings.Contains(stderr, "Trust this certificate") {
+		t.Error("a pinned certificate must not be asked for again")
+	}
+}

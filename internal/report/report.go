@@ -1,0 +1,131 @@
+// Package report turns the results of a run into MQTT messages for Home Assistant: discovery
+// messages that create a device "fwcheck" with its entities, and one state message they all read.
+// All are retained, so Home Assistant knows the device and the last result after a restart.
+package report
+
+import (
+	"encoding/json"
+	"fmt"
+	"regexp"
+	"time"
+
+	"github.com/larmic/fwcheck/internal/mqtt"
+)
+
+// DiscoveryPrefix is where Home Assistant looks for MQTT discovery messages (its default).
+const DiscoveryPrefix = "homeassistant"
+
+// ExpireAfter is how long Home Assistant keeps a result: without a newer one it shows the
+// entities as unavailable, so a checker that stopped running does not go unnoticed. Twice the
+// hourly timer of the guide.
+const ExpireAfter = 2 * time.Hour
+
+// maxFailures limits the failures listed in the state message; the count is always complete.
+const maxFailures = 20
+
+// Summary is the outcome of a run.
+type Summary struct {
+	Passed, Failed, Skipped int
+	Failures                []string // one line per failed test, e.g. "IoT → Home tcp/443: expected block, got connected (line 58)"
+	Finished                time.Time
+	Duration                time.Duration
+	Version                 string // of fwcheck
+}
+
+// state is the payload of the state message; every entity takes its value from it.
+type state struct {
+	Status    string   `json:"status"` // "ok" or "failed"
+	Passed    int      `json:"passed"`
+	Failed    int      `json:"failed"`
+	Skipped   int      `json:"skipped"`
+	Failures  []string `json:"failures"`
+	More      int      `json:"failures_not_listed"`
+	Finished  string   `json:"finished"`
+	DurationS int      `json:"duration_s"`
+}
+
+// entity is one entity of the device, as Home Assistant's MQTT discovery describes it.
+type entity struct {
+	component, object string
+	config            map[string]any
+}
+
+var unsafe = regexp.MustCompile(`[^A-Za-z0-9_-]`)
+
+// NodeID turns a topic into the id of the device in Home Assistant, e.g. "fwcheck/pi" → "fwcheck_pi".
+func NodeID(topic string) string { return unsafe.ReplaceAllString(topic, "_") }
+
+// Messages returns the discovery messages and the state message, all to be retained. topic is
+// the base topic: the state goes to <topic>/state.
+func Messages(topic string, s Summary) ([]mqtt.Message, error) {
+	node := NodeID(topic)
+	stateTopic := topic + "/state"
+	device := map[string]any{
+		"identifiers":  []string{node},
+		"name":         "fwcheck",
+		"model":        "fwcheck",
+		"manufacturer": "fwcheck",
+		"sw_version":   s.Version,
+	}
+	expire := int(ExpireAfter.Seconds())
+	entities := []entity{
+		{"binary_sensor", "firewall", map[string]any{
+			"name":                     "Firewall",
+			"device_class":             "problem",
+			"value_template":           "{{ 'ON' if value_json.failed > 0 else 'OFF' }}",
+			"json_attributes_topic":    stateTopic,
+			"json_attributes_template": "{{ {'failures': value_json.failures, 'failures_not_listed': value_json.failures_not_listed} | tojson }}",
+			"expire_after":             expire,
+		}},
+		{"sensor", "failed", map[string]any{
+			"name": "Failed tests", "icon": "mdi:shield-alert", "state_class": "measurement",
+			"value_template": "{{ value_json.failed }}", "expire_after": expire,
+		}},
+		{"sensor", "passed", map[string]any{
+			"name": "Passed tests", "icon": "mdi:shield-check", "state_class": "measurement",
+			"value_template": "{{ value_json.passed }}", "expire_after": expire,
+		}},
+		{"sensor", "skipped", map[string]any{
+			"name": "Skipped tests", "icon": "mdi:shield-off-outline", "state_class": "measurement",
+			"value_template": "{{ value_json.skipped }}", "expire_after": expire,
+		}},
+		// no expiry: when the checker stops, this still tells since when
+		{"sensor", "last_run", map[string]any{
+			"name": "Last run", "device_class": "timestamp", "value_template": "{{ value_json.finished }}",
+		}},
+	}
+
+	var msgs []mqtt.Message
+	for _, e := range entities {
+		e.config["unique_id"] = node + "_" + e.object
+		e.config["state_topic"] = stateTopic
+		e.config["device"] = device
+		payload, err := json.Marshal(e.config)
+		if err != nil {
+			return nil, fmt.Errorf("discovery of %s: %w", e.object, err)
+		}
+		msgs = append(msgs, mqtt.Message{
+			Topic: fmt.Sprintf("%s/%s/%s/%s/config", DiscoveryPrefix, e.component, node, e.object), Payload: payload, Retain: true,
+		})
+	}
+
+	st := state{
+		Status: "ok", Passed: s.Passed, Failed: s.Failed, Skipped: s.Skipped, Failures: s.Failures,
+		Finished: s.Finished.UTC().Format(time.RFC3339), DurationS: int(s.Duration.Round(time.Second).Seconds()),
+	}
+	if st.Failures == nil {
+		st.Failures = []string{}
+	}
+	if len(st.Failures) > maxFailures {
+		st.More = len(st.Failures) - maxFailures
+		st.Failures = st.Failures[:maxFailures]
+	}
+	if s.Failed > 0 {
+		st.Status = "failed"
+	}
+	payload, err := json.Marshal(st)
+	if err != nil {
+		return nil, fmt.Errorf("state: %w", err)
+	}
+	return append(msgs, mqtt.Message{Topic: stateTopic, Payload: payload, Retain: true}), nil
+}

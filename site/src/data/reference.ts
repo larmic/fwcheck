@@ -4,13 +4,20 @@
 
 export type EnvVar = {
   name: string;
-  command: 'export' | 'export, draft, netns' | 'netns, run' | 'run';
+  command: 'all' | 'export' | 'export, draft, netns' | 'netns, run' | 'run';
   default?: string;
   required?: boolean;
   description: string;
 };
 
 export const ENV_VARS: EnvVar[] = [
+  {
+    name: 'FWCHECK_CONFIG',
+    command: 'all',
+    default: '/etc/fwcheck/fwcheck.env',
+    description:
+      'The configuration file: every other variable not set in the environment is read from here, one FWCHECK_NAME=value per line. fwcheck config writes it.',
+  },
   {
     name: 'FWCHECK_UNIFI_URL',
     command: 'export',
@@ -71,11 +78,39 @@ export const ENV_VARS: EnvVar[] = [
     default: '16',
     description: 'Connection attempts at the same time, 1 to 256. Lower it if an IPS reacts to the checker.',
   },
+  {
+    name: 'FWCHECK_MQTT_URL',
+    command: 'run',
+    description:
+      'MQTT broker every run reports to, for Home Assistant: mqtt://host (port 1883) or mqtts://host (port 8883). Unset reports nothing.',
+  },
+  {
+    name: 'FWCHECK_MQTT_USERNAME',
+    command: 'run',
+    description: 'User name at the MQTT broker.',
+  },
+  {
+    name: 'FWCHECK_MQTT_PASSWORD',
+    command: 'run',
+    description:
+      'Password at the MQTT broker. Kept in the configuration file, which only root and your group can read.',
+  },
+  {
+    name: 'FWCHECK_MQTT_TOPIC',
+    command: 'run',
+    default: 'fwcheck',
+    description: 'Base topic: the result goes to <topic>/state. It also names the device in Home Assistant.',
+  },
 ];
 
 export type Command = { name: string; args?: string; summary: string };
 
 export const COMMANDS: Command[] = [
+  {
+    name: 'config',
+    args: '[show | mqtt | unifi | set NAME VALUE | unset NAME]',
+    summary: 'Shows or changes the configuration file; mqtt and unifi ask, test and save.',
+  },
   { name: 'export', summary: 'Reads the firewall of the console and writes it as a dated JSON snapshot.' },
   { name: 'draft', summary: 'Derives a desired state (YAML) from the newest snapshot. Offline.' },
   { name: 'validate', args: '[file]', summary: 'Checks a desired state and reports problems as file:line.' },

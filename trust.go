@@ -18,35 +18,51 @@ import (
 // without a terminal, or for a certificate that differs from the pinned one, fwcheck stops
 // before anything is sent and explains what to do.
 func trustedTLSConfig(ctx context.Context, cfg exportConfig, con console) (*tls.Config, error) {
+	tlsConfig, confirmed, err := trust(ctx, cfg, con)
+	if err != nil {
+		return nil, err
+	}
+	if confirmed != nil {
+		if _, err := fmt.Fprintf(con.Err, "\nTo not be asked again, add this line to your configuration (.env), or run sudo fwcheck config unifi:\n\n%s\n\n", pinLineOf(confirmed)); err != nil {
+			return nil, fmt.Errorf("print hint: %w", err)
+		}
+	}
+	return tlsConfig, nil
+}
+
+// trust returns the TLS configuration for the console, asking a person in a terminal to confirm a
+// certificate that is neither trusted nor pinned. confirmed is the fingerprint the person
+// confirmed, nil if nobody was asked.
+func trust(ctx context.Context, cfg exportConfig, con console) (_ *tls.Config, confirmed []byte, _ error) {
 	tlsConfig, err := probeTLS(ctx, cfg, cfg.CertPin)
 	if err == nil {
-		return tlsConfig, nil
+		return tlsConfig, nil, nil
 	}
 	certErr, ok := errors.AsType[*unifi.CertificateError](err)
 	if !ok {
-		return nil, fmt.Errorf("export: %w", err)
+		return nil, nil, fmt.Errorf("export: %w", err)
 	}
 	if certErr.Pinned != nil {
 		// never ask here: a habitual "y" must not override a changed certificate
-		return nil, errors.New(changedHint(certErr))
+		return nil, nil, errors.New(changedHint(certErr))
 	}
 	notTrusted := errors.New(unknownHint(certErr) +
 		"To trust this certificate, add this line to your configuration (.env) and run again:\n\n" +
 		pinLine(certErr))
 	if !con.Interactive {
-		return nil, notTrusted
+		return nil, nil, notTrusted
 	}
 
 	trust, answered, err := confirm(con, unknownHint(certErr)+"Trust this certificate and continue? [y/N] ")
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if !answered {
 		// nobody typed anything: explain how to trust the certificate without a terminal
-		return nil, notTrusted
+		return nil, nil, notTrusted
 	}
 	if !trust {
-		return nil, fmt.Errorf("certificate of %s not trusted, nothing was sent", certErr.Host)
+		return nil, nil, fmt.Errorf("certificate of %s not trusted, nothing was sent", certErr.Host)
 	}
 
 	// Pin exactly the certificate the person just confirmed. Should the console present another
@@ -54,14 +70,11 @@ func trustedTLSConfig(ctx context.Context, cfg exportConfig, con console) (*tls.
 	tlsConfig, err = probeTLS(ctx, cfg, certErr.Fingerprint[:])
 	if err != nil {
 		if certErr, ok := errors.AsType[*unifi.CertificateError](err); ok {
-			return nil, errors.New(changedHint(certErr))
+			return nil, nil, errors.New(changedHint(certErr))
 		}
-		return nil, fmt.Errorf("export: %w", err)
+		return nil, nil, fmt.Errorf("export: %w", err)
 	}
-	if _, err := fmt.Fprintf(con.Err, "\nTo not be asked again, add this line to your configuration (.env):\n\n%s\n\n", pinLine(certErr)); err != nil {
-		return nil, fmt.Errorf("print hint: %w", err)
-	}
-	return tlsConfig, nil
+	return tlsConfig, certErr.Fingerprint[:], nil
 }
 
 func probeTLS(ctx context.Context, cfg exportConfig, pin []byte) (*tls.Config, error) {
@@ -115,6 +128,11 @@ func changedHint(e *unifi.CertificateError) string {
 }
 
 // pinLine is the configuration line that trusts the presented certificate.
-func pinLine(e *unifi.CertificateError) string {
-	return "  FWCHECK_UNIFI_CERT_FINGERPRINT=" + strings.ToUpper(hex.EncodeToString(e.Fingerprint[:]))
-}
+func pinLine(e *unifi.CertificateError) string { return pinLineOf(e.Fingerprint[:]) }
+
+func pinLineOf(fp []byte) string { return "  " + pinVar + "=" + pinValue(fp) }
+
+// pinVar holds the fingerprint of a pinned console certificate.
+const pinVar = "FWCHECK_UNIFI_CERT_FINGERPRINT"
+
+func pinValue(fp []byte) string { return strings.ToUpper(hex.EncodeToString(fp)) }

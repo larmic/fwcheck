@@ -16,24 +16,31 @@ sha256sum --check --ignore-missing checksums.txt
 sudo install -m 0755 "$ASSET" /usr/local/bin/fwcheck
 fwcheck version`;
 
-export const EXPORT = `export FWCHECK_UNIFI_URL=https://${hostIn('Management', GATEWAY_HOST)}
-export FWCHECK_UNIFI_API_KEY=...          # the key of the view-only user
+export const EXPORT = `sudo fwcheck config unifi    # asks for console and API key, checks both, saves them
 fwcheck export`;
+
+export const CONFIG_UNIFI = `$ sudo fwcheck config unifi
+UniFi console, e.g. https://192.168.1.1: https://${hostIn('Management', GATEWAY_HOST)}
+API key of a view-only user:
+Site [default]:
+… the fingerprint of the console certificate, then: Trust this certificate and continue? [y/N] y
+Testing the API key … ok (UniFi Network 10.1.84)
+Saved FWCHECK_UNIFI_API_KEY, FWCHECK_UNIFI_CERT_FINGERPRINT, FWCHECK_UNIFI_URL in /etc/fwcheck/fwcheck.env.`;
 
 export const FINGERPRINT = `openssl s_client -connect ${hostIn('Management', GATEWAY_HOST)}:443 </dev/null 2>/dev/null \\
   | openssl x509 -noout -fingerprint -sha256 | cut -d= -f2    # only the hex digits after "Fingerprint="`;
 
-export const RUN = `sudo --preserve-env=FWCHECK_NETNS_PREFIX,FWCHECK_INTERNET_HOST,FWCHECK_RUN_TIMEOUT,FWCHECK_RUN_PARALLEL \\
-  fwcheck run fwcheck.yaml`;
+export const RUN = `sudo fwcheck run fwcheck.yaml`;
 
-export const FWCHECK_ENV = `# /etc/fwcheck/fwcheck.env: the configuration of fwcheck run (no API key needed)
-# Tests to internet need a host that answers on every port they test, by accepting or refusing:
-# a host that silently drops a port makes an allow test fail. Give the internet lines of your
-# fwcheck.yaml ports the host serves, e.g. ports: [tcp/80, tcp/443], before you set it.
-#FWCHECK_INTERNET_HOST=www.example.com
-FWCHECK_RUN_TIMEOUT=3s
-FWCHECK_RUN_PARALLEL=16
-`;
+export const CONFIG_RUN = `sudo fwcheck config set FWCHECK_INTERNET_HOST www.example.com   # optional, see the box above
+sudo fwcheck config show                                          # every setting and where it comes from`;
+
+export const CONFIG_MQTT = `$ sudo fwcheck config mqtt
+MQTT broker, e.g. mqtt://homeassistant.local:1883: mqtt://homeassistant.local
+User name (empty for none): fwcheck
+Password:
+Testing the connection to homeassistant.local:1883 … ok
+Saved FWCHECK_MQTT_PASSWORD, FWCHECK_MQTT_URL, FWCHECK_MQTT_USERNAME in /etc/fwcheck/fwcheck.env.`;
 
 export const FWCHECK_UNIT = `# /etc/systemd/system/fwcheck.service
 [Unit]
@@ -43,7 +50,7 @@ After=fwcheck-netns.service
 
 [Service]
 Type=oneshot
-EnvironmentFile=/etc/fwcheck/fwcheck.env
+# the settings come from /etc/fwcheck/fwcheck.env, which fwcheck reads itself
 ExecStart=/usr/local/bin/fwcheck run /etc/fwcheck/fwcheck.yaml
 # root, but only with what fwcheck needs: enter namespaces, open test ports below 1024
 CapabilityBoundingSet=CAP_SYS_ADMIN CAP_NET_BIND_SERVICE

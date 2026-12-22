@@ -17,9 +17,11 @@ import PortSettings from '../components/PortSettings.astro';
 import ZoneMatrix from '../components/ZoneMatrix.astro';
 import { CHECKER_HOST, POLICIES, RANDOM_PORT, SNAPSHOT_DIR, SUBNET, desired, plan, run } from '../data/example';
 import {
+  CONFIG_MQTT,
+  CONFIG_RUN,
+  CONFIG_UNIFI,
   EXPORT,
   FINGERPRINT,
-  FWCHECK_ENV,
   FWCHECK_TIMER,
   FWCHECK_UNIT,
   INSTALL,
@@ -336,18 +338,33 @@ const sources = desired.networks.length;
           <Snippet code={EXPORT} title="terminal" />
           <div class="ws-prose">
             <p>
-              It prints the new directory, <code>{SNAPSHOT_DIR}</code>. fwcheck only sends GET requests to the Network
-              Integration API and never changes anything on the console. Every export is a new directory named after the
-              time (UTC); existing snapshots are never overwritten, and the files are readable by you only. export needs
-              no root and does not have to run on the checker: any machine that reaches the console will do. The same
-              holds for draft, validate and plan, also on macOS when built from source.
+              <code>fwcheck config unifi</code> asks once for the console and the API key, checks both and saves them in{' '}
+              <code>/etc/fwcheck/fwcheck.env</code>, readable by root and by you. Every later command reads its settings
+              from there; an <code>FWCHECK_*</code> variable in your shell still wins, e.g. on a laptop.
+            </p>
+          </div>
+          <CodeFile
+            name="terminal"
+            terminal
+            kind="output"
+            label="fwcheck config unifi asks, checks and saves"
+            lines={CONFIG_UNIFI.split('\n').map((text) => ({ text }))}
+          />
+          <div class="ws-prose">
+            <p>
+              export prints the new directory, <code>{SNAPSHOT_DIR}</code>. fwcheck only sends GET requests to the
+              Network Integration API and never changes anything on the console. Every export is a new directory named
+              after the time (UTC); existing snapshots are never overwritten, and the files are readable by you only.
+              export needs no root and does not have to run on the checker: any machine that reaches the console will
+              do. The same holds for draft, validate and plan, also on macOS when built from source.
             </p>
             <h3>The certificate of the console</h3>
             <p>
               The API key is sent with every request, so fwcheck only talks to a certificate it trusts. A console with
               the factory self-signed certificate is not trusted by your system. In a terminal, fwcheck shows its
               fingerprint and asks; nothing has been sent at that point. Compare it with the fingerprint in your browser
-              while in your own network, answer <kbd>y</kbd>, and fwcheck prints a line to keep:
+              while in your own network and answer <kbd>y</kbd>. <code>config unifi</code> then saves it; export prints
+              the line to keep:
             </p>
           </div>
           <Snippet
@@ -776,9 +793,10 @@ const sources = desired.networks.length;
           <Snippet code={RUN} title="terminal" />
           <div class="ws-prose">
             <p>
-              <code>sudo</code> drops environment variables, so pass the ones of run on as above (or set them for root).
-              The API key is not needed: run never talks to UniFi. Before sending anything, run stops if the file has a
-              conflict or a namespace is missing or has no IPv4 address.
+              run reads its settings from <code>/etc/fwcheck/fwcheck.env</code> like every command, so plain{' '}
+              <code>sudo</code> is enough. It never talks to UniFi. Before sending anything, run stops if the file has a
+              conflict or no namespace can be entered; a network whose namespace is missing is skipped, with the reason.
+              At a terminal a progress line shows how far it is.
             </p>
             <h3>Reading the result</h3>
             <p>
@@ -895,15 +913,15 @@ const sources = desired.networks.length;
           </Fragment>
           <div class="ws-prose">
             <p>
-              fwcheck runs once and exits; repeating it is the job of a scheduler. With systemd: the configuration of
-              run in an environment file, the reviewed file next to it, a service and a timer.
+              fwcheck runs once and exits; repeating it is the job of a scheduler. With systemd: the reviewed file in
+              <code>/etc/fwcheck</code> next to the configuration, a service and a timer.
             </p>
           </div>
-          <Snippet code={FWCHECK_ENV} lang="ini" title="/etc/fwcheck/fwcheck.env" />
+          <Snippet code={CONFIG_RUN} title="terminal" />
           <div class="ws-prose">
             <p>
-              <code>FWCHECK_INTERNET_HOST</code> stays commented out until the internet lines of your file name ports
-              that host answers on (see <a href="#step-run">Send real packets</a>); otherwise every scheduled run fails.
+              Leave <code>FWCHECK_INTERNET_HOST</code> unset until the internet lines of your file name ports that host
+              answers on (see <a href="#step-run">Send real packets</a>); otherwise every scheduled run fails.
             </p>
           </div>
           <Snippet code={FWCHECK_UNIT} lang="ini" title="/etc/systemd/system/fwcheck.service" />
@@ -917,9 +935,26 @@ const sources = desired.networks.length;
             </p>
           </Callout>
           <div class="ws-prose">
+            <h3>Report to Home Assistant</h3>
             <p>
-              Reporting the results to Home Assistant over MQTT is planned. Until then the exit code and the journal are
-              the alarm. Export from time to time and compare the new draft with your file: UniFi may have changed.
+              With an MQTT broker, e.g. the Mosquitto add-on, every run reports its result. Home Assistant finds the
+              device <strong>fwcheck</strong> by itself: a sensor <em>Firewall</em> (OK or Problem, the failed tests as
+              attributes), the numbers of failed, passed and skipped tests and the time of the last run. Without a
+              result for two hours they become unavailable, so a checker that stopped is noticed too. Nothing is sent
+              until you set it up:
+            </p>
+          </div>
+          <CodeFile
+            name="terminal"
+            terminal
+            kind="output"
+            label="fwcheck config mqtt asks, tests and saves"
+            lines={CONFIG_MQTT.split('\n').map((text) => ({ text }))}
+          />
+          <div class="ws-prose">
+            <p>
+              Without MQTT the exit code and the journal are the alarm. Export from time to time and compare the new
+              draft with your file: UniFi may have changed.
             </p>
           </div>
         </Step>

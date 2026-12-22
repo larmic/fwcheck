@@ -3,16 +3,24 @@ package main
 import (
 	"context"
 	"crypto/rand"
+	"crypto/tls"
+	"errors"
 	"fmt"
 	"math/big"
+	"net"
 	"time"
 
+	"github.com/larmic/fwcheck/internal/mqtt"
 	"github.com/larmic/fwcheck/internal/plan"
+	"github.com/larmic/fwcheck/internal/report"
 	testrun "github.com/larmic/fwcheck/internal/run"
 )
 
 // newSystem is the access to the networks; tests replace it.
 var newSystem = testrun.NewSystem
+
+// publish sends messages to an MQTT broker; tests replace it.
+var publish = mqtt.Publish
 
 // runRun executes every test of the desired state once and prints the results. Failed tests
 // make it fail, so a scheduler can see the outcome in the exit code.
@@ -48,6 +56,7 @@ func runRun(ctx context.Context, args []string, getenv func(string) string, con 
 		return fmt.Errorf("run: %w", err)
 	}
 
+	started := time.Now()
 	results, err := testrun.Run(ctx, sys, s, p, testrun.Options{
 		InternetHost: cfg.InternetHost,
 		RandomPort:   random,
@@ -67,10 +76,44 @@ func runRun(ctx context.Context, args []string, getenv func(string) string, con 
 	if err := testrun.Write(con.Out, p, results); err != nil {
 		return fmt.Errorf("run: %w", err)
 	}
+	var errs []error
 	if _, failed, _ := testrun.Counts(results); failed > 0 {
-		return fmt.Errorf("run: %d test(s) failed", failed)
+		errs = append(errs, fmt.Errorf("run: %d test(s) failed", failed))
 	}
-	return nil
+	if cfg.MQTT != nil {
+		if err := reportMQTT(ctx, cfg.MQTT, results, started); err != nil {
+			errs = append(errs, fmt.Errorf("run: report to MQTT: %w", err))
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// reportMQTT sends the result to the MQTT broker, for Home Assistant. A broker that cannot be
+// reached is an error: otherwise nobody would notice that Home Assistant gets no results.
+func reportMQTT(ctx context.Context, cfg *mqttConfig, results []testrun.Result, started time.Time) error {
+	passed, failed, skipped := testrun.Counts(results)
+	summary := report.Summary{
+		Passed: passed, Failed: failed, Skipped: skipped,
+		Finished: time.Now(), Duration: time.Since(started), Version: version,
+	}
+	for _, r := range results {
+		if r.Status == testrun.Failed {
+			summary.Failures = append(summary.Failures, fmt.Sprintf("%s → %s %s: %s (line %d)", r.From, r.To, r.Port, r.Reason, r.Line))
+		}
+	}
+	msgs, err := report.Messages(cfg.Topic, summary)
+	if err != nil {
+		return err
+	}
+	opts := mqtt.Options{
+		Addr: cfg.Addr, Username: cfg.Username, Password: cfg.Password,
+		ClientID: "fwcheck-" + report.NodeID(cfg.Topic), Timeout: 15 * time.Second,
+	}
+	if cfg.TLS {
+		host, _, _ := net.SplitHostPort(cfg.Addr)
+		opts.TLS = &tls.Config{ServerName: host, MinVersion: tls.VersionTLS12}
+	}
+	return publish(ctx, opts, msgs)
 }
 
 // randomPort picks the port for tcp/random and udp/random, once per run, from 20000-59999:

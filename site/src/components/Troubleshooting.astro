@@ -27,7 +27,11 @@ const items: { q: string; a: string }[] = [
   },
   {
     q: 'Tests to the internet are skipped',
-    a: 'FWCHECK_INTERNET_HOST is not set, on purpose by default. With sudo, pass it on with --preserve-env, or set it in the environment file of the systemd service.',
+    a: 'FWCHECK_INTERNET_HOST is not set, on purpose by default. Set it with sudo fwcheck config set FWCHECK_INTERNET_HOST <host>, after reading the box about it in Send real packets.',
+  },
+  {
+    q: 'run fails with "report to MQTT"',
+    a: "The tests ran and their results are in the output, but the broker did not take them. Test the connection again with sudo fwcheck config mqtt: it says whether the broker is not reachable (address, port, a firewall rule from the checker's network to the broker) or refuses the user name and password.",
   },
   {
     q: 'run fails with a permission error or "needs Linux"',

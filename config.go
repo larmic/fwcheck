@@ -5,10 +5,15 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
+	"net"
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
+
+	"github.com/larmic/fwcheck/internal/configfile"
 )
 
 type exportConfig struct {
@@ -83,6 +88,32 @@ func parseFingerprint(raw string) ([]byte, error) {
 	return b, nil
 }
 
+// envWithFile looks a variable up in the environment first and then in the configuration file,
+// read once on the first lookup:
+//
+//	FWCHECK_CONFIG  the configuration file, one FWCHECK_NAME=value per line (default "/etc/fwcheck/fwcheck.env")
+//
+// A file that cannot be read is reported once on warn; then the environment alone counts.
+func envWithFile(getenv func(string) string, read func(string) (map[string]string, error), warn io.Writer) func(string) string {
+	var once sync.Once
+	var file map[string]string
+	return func(key string) string {
+		if v := getenv(key); v != "" {
+			return v
+		}
+		once.Do(func() {
+			path := envOr(getenv, "FWCHECK_CONFIG", configfile.DefaultPath)
+			values, err := read(path)
+			if err != nil {
+				_, _ = fmt.Fprintf(warn, "fwcheck: %v; its settings are not used\n", err) // a hint only
+				values = map[string]string{}
+			}
+			file = values
+		})
+		return file[key]
+	}
+}
+
 func envOr(getenv func(string) string, key, fallback string) string {
 	if v := getenv(key); v != "" {
 		return v
@@ -126,6 +157,16 @@ type runConfig struct {
 	InternetHost string
 	Timeout      time.Duration
 	Parallel     int
+	MQTT         *mqttConfig // nil: nothing is reported
+}
+
+// mqttConfig is where run reports its result.
+type mqttConfig struct {
+	Addr     string // host:port
+	TLS      bool
+	Username string
+	Password string
+	Topic    string
 }
 
 // loadRunConfig reads the configuration of `fwcheck run` from environment variables:
@@ -134,6 +175,10 @@ type runConfig struct {
 //	FWCHECK_INTERNET_HOST  host for tests to the internet; unset skips them (no default: nothing is sent to third parties)
 //	FWCHECK_RUN_TIMEOUT    timeout per connection attempt (default "3s")
 //	FWCHECK_RUN_PARALLEL   connection attempts at the same time (default 16)
+//	FWCHECK_MQTT_URL       MQTT broker to report every run to, mqtt://host[:1883] or mqtts://host[:8883]; unset reports nothing
+//	FWCHECK_MQTT_USERNAME  user name at the broker
+//	FWCHECK_MQTT_PASSWORD  password at the broker
+//	FWCHECK_MQTT_TOPIC     base topic of the state; also names the device in Home Assistant (default "fwcheck")
 //
 // Keep README.md in sync with this list.
 func loadRunConfig(getenv func(string) string) (runConfig, error) {
@@ -160,5 +205,42 @@ func loadRunConfig(getenv func(string) string) (runConfig, error) {
 			cfg.Parallel = n
 		}
 	}
+	if raw := getenv("FWCHECK_MQTT_URL"); raw != "" {
+		m, err := parseMQTT(raw, getenv)
+		if err != nil {
+			errs = append(errs, err)
+		} else {
+			cfg.MQTT = m
+		}
+	}
 	return cfg, errors.Join(errs...)
+}
+
+// parseMQTT reads the MQTT configuration; the URL has no credentials, they have their own variables.
+func parseMQTT(raw string, getenv func(string) string) (*mqttConfig, error) {
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "mqtt" && u.Scheme != "mqtts") || u.Hostname() == "" {
+		return nil, fmt.Errorf("FWCHECK_MQTT_URL %q is not an mqtt:// or mqtts:// URL with a host", raw)
+	}
+	if u.User != nil || (u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.Fragment != "" {
+		return nil, errors.New("FWCHECK_MQTT_URL must be only scheme, host and port; user name and password have their own variables")
+	}
+	port := u.Port()
+	if port == "" {
+		port = map[string]string{"mqtt": "1883", "mqtts": "8883"}[u.Scheme]
+	}
+	m := &mqttConfig{
+		Addr:     net.JoinHostPort(u.Hostname(), port),
+		TLS:      u.Scheme == "mqtts",
+		Username: getenv("FWCHECK_MQTT_USERNAME"),
+		Password: getenv("FWCHECK_MQTT_PASSWORD"),
+		Topic:    envOr(getenv, "FWCHECK_MQTT_TOPIC", "fwcheck"),
+	}
+	if m.Password != "" && m.Username == "" {
+		return nil, errors.New("FWCHECK_MQTT_PASSWORD needs FWCHECK_MQTT_USERNAME")
+	}
+	if strings.ContainsAny(m.Topic, "+#") || strings.HasPrefix(m.Topic, "/") || strings.HasSuffix(m.Topic, "/") {
+		return nil, fmt.Errorf("FWCHECK_MQTT_TOPIC %q must not contain + or # or start or end with /", m.Topic)
+	}
+	return m, nil
 }

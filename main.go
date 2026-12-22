@@ -11,10 +11,12 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"os/signal"
 	"syscall"
 	"time"
 
+	"github.com/larmic/fwcheck/internal/configfile"
 	"github.com/larmic/fwcheck/internal/export"
 	"github.com/larmic/fwcheck/internal/unifi"
 )
@@ -33,12 +35,16 @@ type console struct {
 	Interactive bool
 	ErrTerminal bool
 	Out, Err    io.Writer
+	Echo        func(on bool) error // turns the echo of typed characters off and on, for a password; nil if it cannot
 }
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	con := console{In: os.Stdin, Interactive: isTerminal(os.Stdin), ErrTerminal: isTerminal(os.Stderr), Out: os.Stdout, Err: os.Stderr}
-	err := run(ctx, os.Args[1:], os.Getenv, con, time.Now)
+	if con.Interactive {
+		con.Echo = echo
+	}
+	err := run(ctx, os.Args[1:], envWithFile(os.Getenv, configfile.Read, os.Stderr), con, time.Now)
 	stop()
 	if err != nil {
 		_, _ = fmt.Fprintln(os.Stderr, "fwcheck:", err)
@@ -47,6 +53,19 @@ func main() {
 		}
 		os.Exit(1)
 	}
+}
+
+// echo turns the echo of the terminal on stdin on or off, with stty, which every Linux and macOS has.
+func echo(on bool) error {
+	cmd := exec.CommandContext(context.Background(), "stty", "-echo")
+	if on {
+		cmd = exec.CommandContext(context.Background(), "stty", "echo")
+	}
+	cmd.Stdin = os.Stdin
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("stty: %w", err)
+	}
+	return nil
 }
 
 // isTerminal reports whether a person can type into f: a character device other than
