@@ -33,6 +33,7 @@ type builder struct {
 	clientsByMAC map[string]snapshot.Client
 	deviceIndex  map[string]int // identity of a device → index in spec.Devices
 	deviceNames  map[string]bool
+	complements  []int // indices in spec.Expect of the block lines for the protocol a policy leaves out
 }
 
 // Build derives the draft from s.
@@ -70,6 +71,7 @@ func Build(s *snapshot.Snapshot) *spec.Spec {
 	b.header()
 	sources := b.networksAndSourceZones()
 	b.expectations(sources)
+	b.pruneComplements()
 	b.answers()
 	b.unifiDevices()
 	b.unusedLists()
@@ -345,6 +347,7 @@ func (b *builder) policy(p snapshot.Policy, src, dst snapshot.Zone, defaultAllow
 	}
 	if sourceDevices == nil {
 		b.spec.Expect = append(b.spec.Expect, line)
+		b.complement(line, p, protocols, defaultAllow)
 		return
 	}
 
@@ -362,6 +365,56 @@ func (b *builder) policy(p snapshot.Policy, src, dst snapshot.Zone, defaultAllow
 	rest.Allow = defaultAllow
 	rest.Comment = fmt.Sprintf("only %s is %s, %s", names, verb(allow)+"ed", ref(p))
 	b.spec.Expect = append(b.spec.Expect, rest)
+}
+
+// complement adds, below a policy that allows ports for one protocol where the pair blocks, the
+// same ports for the other protocol as block: "UDP only" is a decision too, and without the line
+// nothing would notice the policy widened to TCP and UDP. Only ports fwcheck can test are written:
+// TCP, and of UDP only port 53 (a real target answers nothing else reliably), so a TCP-only policy
+// rarely gets a line. Ports another policy allows for that protocol are removed by pruneComplements.
+func (b *builder) complement(line spec.Expectation, p snapshot.Policy, protocols []string, defaultAllow bool) {
+	if !line.Allow || defaultAllow || len(protocols) != 1 || line.Ports == nil {
+		return
+	}
+	only, other := protocols[0], map[string]string{"tcp": "udp", "udp": "tcp"}[protocols[0]]
+	c := line
+	c.Allow = false
+	c.Ports = make([]string, 0, len(line.Ports))
+	for _, port := range line.Ports {
+		if swapped := other + strings.TrimPrefix(port, only); other == "tcp" || swapped == "udp/53" {
+			c.Ports = append(c.Ports, swapped)
+		}
+	}
+	if len(c.Ports) == 0 {
+		return
+	}
+	c.Comment = fmt.Sprintf("only %s is allowed, %s", strings.ToUpper(only), ref(p))
+	b.complements = append(b.complements, len(b.spec.Expect))
+	b.spec.Expect = append(b.spec.Expect, c)
+}
+
+// pruneComplements removes from the lines of complement the ports another line allows for the same
+// sources and targets, e.g. tcp/53 when one policy allows DNS over UDP and another over TCP; a
+// line without ports left goes.
+func (b *builder) pruneComplements() {
+	empty := make(map[int]bool)
+	for _, i := range b.complements {
+		c := &b.spec.Expect[i]
+		c.Ports = slices.DeleteFunc(c.Ports, func(port string) bool {
+			return slices.ContainsFunc(b.spec.Expect, func(e spec.Expectation) bool {
+				return e.Allow && slices.Equal(e.From, c.From) && slices.Equal(e.To, c.To) && slices.Contains(e.Ports, port)
+			})
+		})
+		empty[i] = len(c.Ports) == 0
+	}
+	kept := b.spec.Expect[:0]
+	for i, e := range b.spec.Expect {
+		if !empty[i] {
+			kept = append(kept, e)
+		}
+	}
+	b.spec.Expect = kept
+	b.complements = nil
 }
 
 // notTested lists a policy the checker cannot test, with its description so the reason

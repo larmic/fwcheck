@@ -618,3 +618,45 @@ func TestUnifiDeviceReservedName(t *testing.T) {
 		t.Errorf("want gateway-device:\n%s", got)
 	}
 }
+
+// TestComplement: a policy that allows ports for UDP only, where the pair blocks, leaves TCP on those
+// ports blocked; the draft says so, unless another policy allows that protocol there.
+func TestComplement(t *testing.T) {
+	udp := &snapshot.ProtocolFilter{Protocol: &snapshot.Name{Name: "UDP"}}
+	ports := func(numbers ...string) *snapshot.TrafficFilter {
+		var it []string
+		for _, n := range numbers {
+			it = append(it, `{"type":"PORT_NUMBER","value":`+n+`}`)
+		}
+		return filter(`{"portFilter":{"items":[` + strings.Join(it, ",") + `]}}`)
+	}
+	s := base()
+	services := user("ALLOW", nil, ports("53", "67", "123"), udp)
+	services.Name = "Services"
+	dnsTCP := user("ALLOW", nil, ports("53"), tcp())
+	dnsTCP.Name = "DNS TCP"
+	both := user("ALLOW", nil, ports("8080"), &snapshot.ProtocolFilter{Preset: &snapshot.Name{Name: "TCP_UDP"}})
+	onlyDNS := user("ALLOW", nil, ports("853"), tcp())
+	onlyDNS.Name = "DoT"
+	s.Policies = append(s.Policies, services, dnsTCP, both, onlyDNS)
+	// in a pair that allows anyway, nothing to add
+	allowed := user("ALLOW", nil, ports("5353"), udp)
+	allowed.Source.ZoneID, allowed.Destination.ZoneID = "z-int", "z-iot"
+	s.Policies = append(s.Policies, allowed)
+
+	got := render(t, s)
+	for _, want := range []string{
+		"to: zone:Internal, ports: [udp/53, udp/67, udp/123], allow: true }",
+		// tcp/53 is allowed by "DNS TCP", so only 67 and 123 are left
+		"to: zone:Internal, ports: [tcp/67, tcp/123], allow: false }         # only UDP is allowed, policy \"Services\"",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in\n%s", want, got)
+		}
+	}
+	for _, unwanted := range []string{"[tcp/53, tcp/67", "udp/8080, allow: false", "tcp/5353", "only TCP is allowed, policy \"DNS TCP\"", "udp/853", "udp/161"} {
+		if strings.Contains(got, unwanted) {
+			t.Errorf("unexpected %q in\n%s", unwanted, got)
+		}
+	}
+}

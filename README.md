@@ -285,6 +285,12 @@ A complete draft of an example network is in
   `{ from: zone:Internal, to: Guests, allow: false }  # answers blocked by system rule "Post-Authorization Restrictions" (Hotspot → Internal)`.
   UniFi's own rules do this for guest networks and isolated networks, while the matrix still shows
   *Allow All*; **Notes** then says that the matrix allows but the firewall blocks.
+* A policy that allows ports for **one protocol only** where the zone pair blocks (e.g. DHCP and NTP
+  over UDP to the gateway) gets a line below it that blocks the same ports for the other protocol:
+  `{ from: zone:IoT, to: gateway, ports: [tcp/67, tcp/123], allow: false }  # only UDP is allowed, policy "IoT → Gateway"`.
+  "UDP only" is a decision too; without the line nothing notices the policy widening to TCP and UDP.
+  Ports another policy allows for that protocol (DNS over TCP, say) are left out, and so are ports
+  fwcheck cannot test: of UDP only port 53, so a TCP-only policy rarely gets such a line.
 * **UniFi devices** (switches, access points; from `devices.json`) become devices of the draft,
   named after their UniFi name, with their management address: whoever reaches a switch can
   reconfigure the network. Every line to a device's zone or network gets a line below it with the
