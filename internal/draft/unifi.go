@@ -72,7 +72,7 @@ func (b *builder) unifiDevices() {
 		i := slices.IndexFunc(b.s.Networks, func(n snapshot.Network) bool { return n.Enabled && subnetOf(n).Contains(addr) })
 		z, ok := b.zones[b.s.Networks[max(i, 0)].ZoneID]
 		if i < 0 || !ok {
-			b.spec.Notes = append(b.spec.Notes, fmt.Sprintf("UniFi device %q: %s is in no network of the snapshot, not tested", label, addr))
+			b.spec.Notes = append(b.spec.Notes, fmt.Sprintf("UniFi device %q: %s is in no network of the snapshot, not tested (a gateway shows its WAN address here; it is tested as gateway)", label, addr))
 			continue
 		}
 		comment := strings.TrimSpace("UniFi " + d.Model)

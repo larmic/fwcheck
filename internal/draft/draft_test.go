@@ -596,7 +596,7 @@ func TestUnifiDevices(t *testing.T) {
 		"  - { from: zone:IoT, to: zone:Internal, allow: false }\n  - { from: zone:IoT, to: switch-hall,   allow: false }                   # UniFi devices in Home, as above\n",
 		"to: switch-hall,   ports: [tcp/161], allow: true",
 		`UniFi device "AP Attic" was offline at the export, not tested`,
-		`UniFi device "Remote": 198.51.100.7 is in no network of the snapshot, not tested`,
+		`UniFi device "Remote": 198.51.100.7 is in no network of the snapshot, not tested (a gateway shows its WAN address here; it is tested as gateway)`,
 		`UniFi device "U6 Lite" has no IPv4 address, not tested`,
 	} {
 		if !strings.Contains(got, want) {
