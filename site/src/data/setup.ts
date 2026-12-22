@@ -28,8 +28,13 @@ Saved FWCHECK_UNIFI_API_KEY, FWCHECK_UNIFI_CERT_FINGERPRINT, FWCHECK_UNIFI_URL i
 
 export const RUN = `sudo fwcheck run fwcheck.yaml`;
 
-export const CONFIG_RUN = `sudo fwcheck config set FWCHECK_INTERNET_HOST www.example.com   # optional: read the box of step 11 first
-sudo fwcheck config show                                                # every setting and where it comes from`;
+export const CONFIG_INTERNET_CMD = `sudo fwcheck config internet`;
+
+export const CONFIG_INTERNET = `$ sudo fwcheck config internet
+Host for tests to the internet, or off [fwcheck.larmic.de]:
+Testing the connection to fwcheck.larmic.de on tcp/443 … ok
+Saved FWCHECK_INTERNET_HOST in /etc/fwcheck/fwcheck.env.
+Every network now tests the internet on tcp/80 and tcp/443.`;
 
 export const CONFIG_MQTT_CMD = `sudo fwcheck config mqtt`;
 

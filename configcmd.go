@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"slices"
 	"strconv"
 	"strings"
@@ -33,6 +34,7 @@ var variables = []variable{
 	{"FWCHECK_EXPORT_DIR", false},
 	{"FWCHECK_NETNS_PREFIX", false},
 	{"FWCHECK_INTERNET_HOST", false},
+	{"FWCHECK_INTERNET_PORTS", false},
 	{"FWCHECK_RUN_TIMEOUT", false},
 	{"FWCHECK_RUN_PARALLEL", false},
 	{"FWCHECK_MQTT_URL", false},
@@ -62,6 +64,8 @@ func runConfigCmd(ctx context.Context, args []string, getenv func(string) string
 		return configMQTT(ctx, path, gid, con)
 	case sub == "unifi" && len(args) == 0:
 		return configUniFi(ctx, path, gid, con)
+	case sub == "internet" && len(args) == 0:
+		return configInternet(ctx, path, gid, con)
 	case sub == "set" && len(args) == 2:
 		return configSet(path, gid, args[0], args[1], con)
 	case sub == "unset" && len(args) == 1:
@@ -303,6 +307,54 @@ func configUniFi(ctx context.Context, path string, gid int, con console) error {
 		unset = append(unset, "FWCHECK_UNIFI_SITE")
 	}
 	return save(path, gid, set, unset, con, "fwcheck export now works without further settings.")
+}
+
+// DefaultInternetHost is what config internet suggests: the guide, served on tcp/80 and tcp/443.
+const DefaultInternetHost = "fwcheck.larmic.de"
+
+// dialInternet connects to addr from the checker itself; tests replace it.
+var dialInternet = func(ctx context.Context, addr string) error {
+	d := net.Dialer{Timeout: 10 * time.Second}
+	conn, err := d.DialContext(ctx, "tcp", addr)
+	if err != nil {
+		return err
+	}
+	return conn.Close()
+}
+
+// configInternet asks for the host of the tests to the internet, checks that the checker reaches
+// it on tcp/443 and saves it; "off" turns the tests off again.
+func configInternet(ctx context.Context, path string, gid int, con console) error {
+	current, err := configfile.Read(path)
+	if err != nil {
+		return fmt.Errorf("config: %w (run it with sudo)", err)
+	}
+	p, con, err := newPrompter(con)
+	if err != nil {
+		return err
+	}
+	suggested := cmp.Or(internetHost(current["FWCHECK_INTERNET_HOST"]), DefaultInternetHost)
+	host, err := p.ask("Host for tests to the internet, or off", suggested, false)
+	if err != nil {
+		return err
+	}
+	if host == "off" {
+		return save(path, gid, nil, []string{"FWCHECK_INTERNET_HOST"}, con, "Tests to the internet are skipped; nothing is sent outside your network.")
+	}
+	if strings.ContainsAny(host, ":/ ") {
+		return fmt.Errorf("config: %q is not a host name; give it without scheme or port, e.g. %s", host, DefaultInternetHost)
+	}
+	if _, err := fmt.Fprintf(con.Err, "Testing the connection to %s on tcp/443 … ", host); err != nil {
+		return fmt.Errorf("config: %w", err)
+	}
+	if err := dialInternet(ctx, net.JoinHostPort(host, "443")); err != nil {
+		_, _ = fmt.Fprintln(con.Err, "failed")
+		return fmt.Errorf("config: %w; nothing was saved", err)
+	}
+	if _, err := fmt.Fprintln(con.Err, "ok"); err != nil {
+		return fmt.Errorf("config: %w", err)
+	}
+	return save(path, gid, map[string]string{"FWCHECK_INTERNET_HOST": host}, nil, con, "Every network now tests the internet on tcp/80 and tcp/443.")
 }
 
 func save(path string, gid int, set map[string]string, unset []string, con console, next string) error {

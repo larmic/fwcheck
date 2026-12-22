@@ -19,7 +19,8 @@ import { CHECKER_HOST, POLICIES, RANDOM_PORT, SNAPSHOT_DIR, SUBNET, desired, pla
 import {
   CONFIG_MQTT,
   CONFIG_MQTT_CMD,
-  CONFIG_RUN,
+  CONFIG_INTERNET,
+  CONFIG_INTERNET_CMD,
   CONFIG_UNIFI,
   EXPORT,
   FWCHECK_TIMER,
@@ -156,7 +157,7 @@ const sources = desired.networks.length;
   <div class="ws-sec">
     <div class="ws-wrap two">
       <Journey id="setup" part={1} title="Set up once">
-        <p slot="intro">Four steps, about half an hour; the last one is optional. Open one for the details.</p>
+        <p slot="intro">Five steps, about half an hour; the last two are optional. Open one for the details.</p>
 
         <Step
           id="step-trunk"
@@ -263,7 +264,7 @@ const sources = desired.networks.length;
           </div>
           <div class="ws-prose">
             <p>
-              <code>arping</code> checks every address of the checker before it is used (step 10). fwcheck keeps its
+              <code>arping</code> checks every address of the checker before it is used (step 11). fwcheck keeps its
               settings in <code>/etc/fwcheck/fwcheck.env</code>, written by <code>fwcheck config</code>; an{' '}
               <code>FWCHECK_*</code> variable in your shell wins over it. All of them are in the{' '}
               <a href="/reference/">reference</a>.
@@ -344,9 +345,47 @@ const sources = desired.networks.length;
           </div>
         </Step>
         <Step
+          id="step-internet"
+          topic="checker"
+          n="4"
+          optional
+          title="Connect to the internet"
+          icon="globe"
+          command="fwcheck config internet"
+          summary="a host outside to test against"
+          lead="Tests to the internet need a host out there. fwcheck config internet suggests the guide's own site, checks that it is reached and saves it. Without this step, these tests are skipped."
+          input="nothing sent outside"
+          output="a host for tests to the internet"
+        >
+          <div class="ws-prose">
+            <p>
+              Lines like <code>{'{ from: zone:IoT, to: internet, allow: true }'}</code> are tested against one host on
+              the internet, on tcp/80 and tcp/443: every network connects to it, and the connection is closed right
+              away. Without a host these tests are skipped, and nothing leaves your network.
+            </p>
+          </div>
+          <Snippet code={CONFIG_INTERNET_CMD} title="terminal" />
+          <CodeFile
+            name="terminal"
+            terminal
+            kind="output"
+            label="fwcheck config internet asks, tests and saves"
+            lines={CONFIG_INTERNET.split('\n').map((text) => ({ text }))}
+          />
+          <div class="ws-prose">
+            <p>
+              The suggestion, <code>fwcheck.larmic.de</code>, is served by GitHub Pages: GitHub sees the public address
+              of your network, nothing else. Any web server works the same way; <code>off</code> turns the tests off
+              again. Why only two ports, and how to test every port with a host of your own:{' '}
+              <a href="/reference/">reference</a>.
+            </p>
+          </div>
+        </Step>
+
+        <Step
           id="step-ha"
           topic="test"
-          n="4"
+          n="5"
           optional
           title="Connect to Home Assistant"
           icon="home"
@@ -402,7 +441,7 @@ const sources = desired.networks.length;
           id="step-export"
           topic="unifi"
           stack
-          n="5"
+          n="6"
           title="Read the firewall"
           icon="gateway"
           command="fwcheck export"
@@ -481,7 +520,7 @@ const sources = desired.networks.length;
           id="step-draft"
           topic="state"
           stack
-          n="6"
+          n="7"
           title="Draft what you want"
           icon="yaml"
           command="fwcheck draft"
@@ -544,7 +583,7 @@ const sources = desired.networks.length;
           id="step-review"
           topic="state"
           stack
-          n="7"
+          n="8"
           title="Review it, add a why"
           icon="pen"
           summary="save it as fwcheck.yaml"
@@ -625,7 +664,7 @@ const sources = desired.networks.length;
           id="step-validate"
           topic="state"
           stack
-          n="8"
+          n="9"
           title="Check the file"
           icon="check"
           command="fwcheck validate"
@@ -685,7 +724,7 @@ const sources = desired.networks.length;
           id="step-plan"
           topic="state"
           stack
-          n="9"
+          n="10"
           title="See the tests"
           icon="vlan"
           command="fwcheck plan"
@@ -736,7 +775,7 @@ const sources = desired.networks.length;
           id="step-checker"
           topic="checker"
           stack
-          n="10"
+          n="11"
           title="One namespace per VLAN"
           icon="namespace"
           command="fwcheck netns"
@@ -810,7 +849,7 @@ const sources = desired.networks.length;
           id="step-run"
           topic="test"
           stack
-          n="11"
+          n="12"
           title="Send real packets"
           icon="wall"
           command="sudo fwcheck run"
@@ -854,20 +893,12 @@ const sources = desired.networks.length;
               with a why.
             </p>
             <p>
-              The <strong>skips</strong> are the tests to the internet: <code>FWCHECK_INTERNET_HOST</code> is not set,
-              so nothing is sent outside. Skipped tests do not fail the run; exit code 1 means at least one test failed.
+              The <strong>skips</strong> are the tests to the internet: the example left out{' '}
+              <a href="#step-internet">step 4</a>, so there is no host for them and nothing is sent outside. Skipped
+              tests do not fail the run; exit code 1 means at least one test failed.
               <code>tcp/{RANDOM_PORT}</code> is the random port of this run.
             </p>
           </div>
-          <Callout kind="important" label="Before you set FWCHECK_INTERNET_HOST">
-            <p>
-              The host must answer on every port tested to <code>internet</code>, by accepting or by refusing. A port it
-              silently drops looks like your firewall blocking, so an allow test fails. The internet lines of the
-              example name no ports, so they test {desired.ports.join(', ')}, and most web servers drop tcp/22 and
-              random ports. In your review, give those lines the ports the host serves, for example{' '}
-              <code>ports: [tcp/80, tcp/443]</code>, or choose a host of your own that refuses closed ports.
-            </p>
-          </Callout>
           <details class="out">
             <summary>How a test is decided, and the limits</summary>
             <div class="ws-prose">
@@ -888,8 +919,9 @@ const sources = desired.networks.length;
                 </li>
                 <li>
                   <code>gateway</code> is the default gateway of the namespace, <code>internet</code> is{' '}
-                  <code>FWCHECK_INTERNET_HOST</code>, resolved once on the checker. A device is tested at the first IPv4
-                  address in the file.
+                  <code>FWCHECK_INTERNET_HOST</code>, resolved once on the checker and tested on tcp/80 and tcp/443
+                  only: a web server drops other ports, which would look like the firewall. A device is tested at the
+                  first IPv4 address in the file.
                 </li>
               </ul>
               <h3>Limits</h3>
@@ -931,7 +963,7 @@ const sources = desired.networks.length;
         <Step
           id="step-schedule"
           topic="test"
-          n="12"
+          n="13"
           title="Run it every hour"
           icon="clock"
           summary="a systemd timer"
@@ -968,13 +1000,6 @@ const sources = desired.networks.length;
             <p>
               fwcheck runs once and exits; repeating it is the job of a scheduler. With systemd: the reviewed file in
               <code>/etc/fwcheck</code> next to the configuration, a service and a timer.
-            </p>
-          </div>
-          <Snippet code={CONFIG_RUN} title="terminal" />
-          <div class="ws-prose">
-            <p>
-              Leave <code>FWCHECK_INTERNET_HOST</code> unset until the internet lines of your file name ports that host
-              answers on (see <a href="#step-run">Send real packets</a>); otherwise every scheduled run fails.
             </p>
           </div>
           <Snippet code={FWCHECK_UNIT} lang="ini" title="/etc/systemd/system/fwcheck.service" />

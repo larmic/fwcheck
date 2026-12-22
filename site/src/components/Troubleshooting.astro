@@ -27,7 +27,7 @@ const items: { q: string; a: string }[] = [
   },
   {
     q: 'Tests to the internet are skipped',
-    a: 'FWCHECK_INTERNET_HOST is not set, on purpose by default. Set it with sudo fwcheck config set FWCHECK_INTERNET_HOST <host>, after reading the box about it in Send real packets.',
+    a: 'FWCHECK_INTERNET_HOST is not set, on purpose by default: nothing is sent outside until you choose a host with sudo fwcheck config internet. Tests on ports other than tcp/80 and tcp/443 stay skipped: a web server drops them, which would look like the firewall. For every port, use a host of your own that refuses closed ports and set FWCHECK_INTERNET_PORTS=all (see the reference).',
   },
   {
     q: 'Home Assistant shows fwcheck as unavailable',

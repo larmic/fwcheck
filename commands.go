@@ -24,7 +24,7 @@ func commands() []command {
 	return []command{
 		{
 			name:    "config",
-			args:    "[show | mqtt | unifi | set NAME VALUE | unset NAME]",
+			args:    "[show | unifi | internet | mqtt | set NAME VALUE | unset NAME]",
 			maxArgs: 3,
 			summary: "Show or change the configuration file (default /etc/fwcheck/fwcheck.env)",
 			help: `Every setting of fwcheck is an FWCHECK_* environment variable. Those not set in the
@@ -36,6 +36,8 @@ environment are read from the configuration file FWCHECK_CONFIG (default
                   appears in Home Assistant, runs with FWCHECK_MQTT_REPORT=on report to it
   unifi           asks for the console and the API key, checks the certificate and the key and
                   saves them, the fingerprint of a self-signed certificate included
+  internet        asks for the host of the tests to the internet (suggests fwcheck.larmic.de),
+                  checks that it is reached on tcp/443 and saves it; "off" turns them off
   set NAME VALUE  sets one setting
   unset NAME      removes one setting
 
@@ -146,7 +148,8 @@ Run it from a scheduler (systemd timer, cron) to test regularly.
 
 Environment:
   FWCHECK_NETNS_PREFIX   prefix of the namespace per VLAN (default "fwcheck-vlan")
-  FWCHECK_INTERNET_HOST  host for tests to the internet; unset skips them
+  FWCHECK_INTERNET_HOST  host for tests to the internet; unset or "off" skips them
+  FWCHECK_INTERNET_PORTS "web" tests it on tcp/80 and tcp/443 only (default), "all" on every port
   FWCHECK_RUN_TIMEOUT    timeout per connection attempt (default "3s")
   FWCHECK_RUN_PARALLEL   connection attempts at the same time (default 16)
   FWCHECK_MQTT_URL       MQTT broker for Home Assistant, see fwcheck config mqtt

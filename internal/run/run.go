@@ -66,6 +66,7 @@ type System interface {
 // Options configure a run.
 type Options struct {
 	InternetHost string        // target for tests to the internet; empty skips them
+	InternetAll  bool          // test every port to the internet, not only tcp/80 and tcp/443
 	RandomPort   int           // the port used for tcp/random and udp/random
 	Parallel     int           // tests running at the same time
 	Timeout      time.Duration // per connection attempt
@@ -260,6 +261,10 @@ func (r *runner) target(from Network, to string, p Port) (addr netip.Addr, own b
 	case spec.Internet:
 		if r.internetErr != "" {
 			return netip.Addr{}, false, r.internetErr
+		}
+		// a web server answers on these two and drops the rest, which would look like the firewall
+		if !r.opts.InternetAll && (p.Proto != "tcp" || (p.Num != 80 && p.Num != 443)) {
+			return netip.Addr{}, false, "the internet host is only tested on tcp/80 and tcp/443 (FWCHECK_INTERNET_PORTS)"
 		}
 		return r.internet, false, ""
 	}

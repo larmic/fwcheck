@@ -142,7 +142,7 @@ func TestRun(t *testing.T) {
 		{"Home", "nas", "udp/137", Skipped, "UDP to a real target is only tested on port 53"},
 		{"IoT", "gateway", "udp/53", Passed, ""},
 		{"Home", "internet", "tcp/443", Passed, ""},
-		{"Home", "internet", "tcp/30000", Failed, "expected allow, got timeout"},
+		{"Home", "internet", "tcp/30000", Skipped, "only tested on tcp/80 and tcp/443"},
 		{"Home", "ha", "tcp/80", Skipped, "device has no IPv4 address"},
 	}
 	for _, tt := range tests {
@@ -174,6 +174,16 @@ func TestRun(t *testing.T) {
 }
 
 func TestRunInternet(t *testing.T) {
+	t.Run("every port", func(t *testing.T) {
+		sys := &fakeSystem{resolved: netip.MustParseAddr("203.0.113.7"), outcomes: map[string]Outcome{"203.0.113.7 tcp/443": Connected}}
+		results := execute(t, sys, Options{InternetHost: "example.org", InternetAll: true, RandomPort: 30000, Timeout: time.Second})
+		if got := find(t, results, "Home", "internet", "tcp/30000"); got.Status != Failed || got.Reason != "expected allow, got timeout" {
+			t.Errorf("%+v", got)
+		}
+		if got := find(t, results, "Home", "internet", "tcp/443"); got.Status != Passed {
+			t.Errorf("%+v", got)
+		}
+	})
 	t.Run("not configured", func(t *testing.T) {
 		got := find(t, execute(t, &fakeSystem{}, Options{RandomPort: 30000, Timeout: time.Second}), "Home", "internet", "tcp/443")
 		if got.Status != Skipped || !strings.Contains(got.Reason, "FWCHECK_INTERNET_HOST") {

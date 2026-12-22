@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -282,5 +283,77 @@ func TestConfigUniFi(t *testing.T) {
 	}
 	if strings.Contains(stderr, "Trust this certificate") {
 		t.Error("a pinned certificate must not be asked for again")
+	}
+}
+
+func TestConfigInternet(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "fwcheck.env")
+	var dialed []string
+	var dialErr error
+	original := dialInternet
+	t.Cleanup(func() { dialInternet = original })
+	dialInternet = func(_ context.Context, addr string) error {
+		dialed = append(dialed, addr)
+		return dialErr
+	}
+
+	// Enter takes the suggestion
+	_, stderr, err := configRun(t, path, "\n", true, "internet")
+	if err != nil {
+		t.Fatalf("%v\n%s", err, stderr)
+	}
+	if !strings.Contains(stderr, "Host for tests to the internet, or off [fwcheck.larmic.de]: ") || !slices.Equal(dialed, []string{"fwcheck.larmic.de:443"}) {
+		t.Errorf("dialed %v\n%s", dialed, stderr)
+	}
+	if values, _ := configfile.Read(path); values["FWCHECK_INTERNET_HOST"] != "fwcheck.larmic.de" {
+		t.Errorf("file = %v", values)
+	}
+
+	// a host that cannot be reached is not saved
+	dialErr = errors.New("dial tcp: i/o timeout")
+	if _, _, err := configRun(t, path, "example.org\n", true, "internet"); err == nil || !strings.Contains(err.Error(), "i/o timeout; nothing was saved") {
+		t.Errorf("err = %v", err)
+	}
+	if _, _, err := configRun(t, path, "https://example.org\n", true, "internet"); err == nil || !strings.Contains(err.Error(), "is not a host name") {
+		t.Errorf("err = %v", err)
+	}
+	if values, _ := configfile.Read(path); values["FWCHECK_INTERNET_HOST"] != "fwcheck.larmic.de" {
+		t.Errorf("file = %v, want it unchanged", values)
+	}
+
+	// off removes it
+	if _, _, err := configRun(t, path, "off\n", true, "internet"); err != nil {
+		t.Fatal(err)
+	}
+	if values, _ := configfile.Read(path); values["FWCHECK_INTERNET_HOST"] != "" {
+		t.Errorf("file = %v, want no host", values)
+	}
+}
+
+func TestLoadRunConfigInternet(t *testing.T) {
+	tests := []struct {
+		vars    map[string]string
+		host    string
+		all     bool
+		wantErr string
+	}{
+		{vars: nil},
+		{vars: map[string]string{"FWCHECK_INTERNET_HOST": "off"}},
+		{vars: map[string]string{"FWCHECK_INTERNET_HOST": "example.org"}, host: "example.org"},
+		{vars: map[string]string{"FWCHECK_INTERNET_HOST": "example.org", "FWCHECK_INTERNET_PORTS": "web"}, host: "example.org"},
+		{vars: map[string]string{"FWCHECK_INTERNET_HOST": "example.org", "FWCHECK_INTERNET_PORTS": "all"}, host: "example.org", all: true},
+		{vars: map[string]string{"FWCHECK_INTERNET_PORTS": "443"}, wantErr: `FWCHECK_INTERNET_PORTS "443" is neither web nor all`},
+	}
+	for _, tt := range tests {
+		cfg, err := loadRunConfig(env(tt.vars))
+		if tt.wantErr != "" {
+			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+				t.Errorf("%v: err = %v, want %q", tt.vars, err, tt.wantErr)
+			}
+			continue
+		}
+		if err != nil || cfg.InternetHost != tt.host || cfg.InternetAll != tt.all {
+			t.Errorf("%v: host %q all %v err %v, want %q %v", tt.vars, cfg.InternetHost, cfg.InternetAll, err, tt.host, tt.all)
+		}
 	}
 }

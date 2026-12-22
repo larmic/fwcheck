@@ -59,6 +59,7 @@ func runRun(ctx context.Context, args []string, getenv func(string) string, con 
 	started := time.Now()
 	results, err := testrun.Run(ctx, sys, s, p, testrun.Options{
 		InternetHost: cfg.InternetHost,
+		InternetAll:  cfg.InternetAll,
 		RandomPort:   random,
 		Parallel:     cfg.Parallel,
 		Timeout:      cfg.Timeout,

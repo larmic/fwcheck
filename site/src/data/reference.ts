@@ -64,7 +64,14 @@ export const ENV_VARS: EnvVar[] = [
     name: 'FWCHECK_INTERNET_HOST',
     command: 'run',
     description:
-      'Host for the tests to internet. Unset skips them: by default nothing is sent to third parties. Resolved once, on the checker itself. It must answer on every port tested to internet, by accepting or refusing; a port it silently drops makes an allow test fail.',
+      'Host for the tests to internet; fwcheck config internet suggests fwcheck.larmic.de. Unset or off skips them: by default nothing is sent to third parties. Resolved once, on the checker itself.',
+  },
+  {
+    name: 'FWCHECK_INTERNET_PORTS',
+    command: 'run',
+    default: 'web',
+    description:
+      'web: test the internet on tcp/80 and tcp/443 only, the ports every web server answers; other ports are skipped. all: every port, only for a host of your own that refuses closed ports, since a port it silently drops makes an allow test fail.',
   },
   {
     name: 'FWCHECK_RUN_TIMEOUT',
@@ -114,8 +121,8 @@ export type Command = { name: string; args?: string; summary: string };
 export const COMMANDS: Command[] = [
   {
     name: 'config',
-    args: '[show | mqtt | unifi | set NAME VALUE | unset NAME]',
-    summary: 'Shows or changes the configuration file; mqtt and unifi ask, test and save.',
+    args: '[show | unifi | internet | mqtt | set NAME VALUE | unset NAME]',
+    summary: 'Shows or changes the configuration file; unifi, internet and mqtt ask, test and save.',
   },
   { name: 'export', summary: 'Reads the firewall of the console and writes it as a dated JSON snapshot.' },
   { name: 'draft', summary: 'Derives a desired state (YAML) from the newest snapshot. Offline.' },

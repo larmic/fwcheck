@@ -41,9 +41,10 @@ variable in your shell still works.
 
 ```sh
 sudo fwcheck config unifi        # console URL and API key: checks the certificate and the key, then saves them
+sudo fwcheck config internet     # host for tests to the internet (suggests fwcheck.larmic.de), or off
 sudo fwcheck config mqtt         # MQTT broker for Home Assistant: tests the connection, then saves it
-sudo fwcheck config set FWCHECK_INTERNET_HOST www.example.com
-sudo fwcheck config unset FWCHECK_INTERNET_HOST
+sudo fwcheck config set FWCHECK_RUN_PARALLEL 8
+sudo fwcheck config unset FWCHECK_RUN_PARALLEL
 fwcheck config                   # every setting and where it comes from; secrets are not shown
 ```
 
@@ -471,7 +472,8 @@ from IoT (VLAN 3, zone IoT)
 | Variable                | Default        | Description                                                        |
 |-------------------------|----------------|--------------------------------------------------------------------|
 | `FWCHECK_NETNS_PREFIX`  | `fwcheck-vlan` | Prefix of the network namespace per VLAN                           |
-| `FWCHECK_INTERNET_HOST` | –              | Host for tests to the internet. Unset: these tests are skipped, so nothing is sent to a third party you did not choose |
+| `FWCHECK_INTERNET_HOST` | –              | Host for tests to the internet, see below. Unset or `off`: these tests are skipped, so nothing is sent to a third party you did not choose |
+| `FWCHECK_INTERNET_PORTS` | `web`         | `web`: test the internet on tcp/80 and tcp/443 only. `all`: on every port, for a host that refuses closed ports |
 | `FWCHECK_RUN_TIMEOUT`   | `3s`           | Timeout per connection attempt                                     |
 | `FWCHECK_RUN_PARALLEL`  | `16`           | Connection attempts at the same time                               |
 | `FWCHECK_MQTT_URL`      | –              | MQTT broker for Home Assistant: `mqtt://host` (port 1883) or `mqtts://host` (port 8883, TLS). Unset: nothing is sent |
@@ -512,6 +514,14 @@ so every message is acknowledged. A broker that cannot be reached or refuses mak
   (a closed port answers itself) means the firewall let the packet through; no answer means
   blocked. UDP is only tested on port 53 with a DNS query; other UDP ports of real targets are
   skipped, nothing answers them reliably.
+* **To the internet** it connects to `FWCHECK_INTERNET_HOST`, by default on tcp/80 and tcp/443 only;
+  tests on other ports are skipped. A web server answers these two and silently drops the rest,
+  which would look like the firewall blocking: an `allow` test on tcp/22 would fail.
+  `sudo fwcheck config internet` suggests `fwcheck.larmic.de`, the guide of fwcheck, served by
+  GitHub Pages: every run then opens and closes one TCP connection per network and port to it,
+  nothing else is sent, but GitHub sees the public address of your network. Any other web server
+  works the same way. To test every port, use a host of your own that refuses closed ports (a
+  TCP reset, e.g. a small VPS without a firewall that drops) and set `FWCHECK_INTERNET_PORTS=all`.
 * `tcp/random` and `udp/random` use one random port from 20000–59999 per run.
 * An offline device does not answer either and therefore looks blocked: an `allow` test to it fails,
   a `block` test passes. Run with the devices online.

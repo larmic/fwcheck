@@ -155,6 +155,7 @@ func loadNetnsConfig(getenv func(string) string) netnsConfig {
 type runConfig struct {
 	NetnsPrefix  string
 	InternetHost string
+	InternetAll  bool
 	Timeout      time.Duration
 	Parallel     int
 	MQTT         *mqttConfig // nil: no broker configured
@@ -173,7 +174,8 @@ type mqttConfig struct {
 // loadRunConfig reads the configuration of `fwcheck run` from environment variables:
 //
 //	FWCHECK_NETNS_PREFIX   prefix of the network namespace per VLAN (default "fwcheck-vlan" → fwcheck-vlan5)
-//	FWCHECK_INTERNET_HOST  host for tests to the internet; unset skips them (no default: nothing is sent to third parties)
+//	FWCHECK_INTERNET_HOST  host for tests to the internet; unset or "off" skips them (no default: nothing is sent to third parties)
+//	FWCHECK_INTERNET_PORTS ports of the tests to the internet: "web" for tcp/80 and tcp/443 only, "all" for every port (default "web")
 //	FWCHECK_RUN_TIMEOUT    timeout per connection attempt (default "3s")
 //	FWCHECK_RUN_PARALLEL   connection attempts at the same time (default 16)
 //	FWCHECK_MQTT_URL       MQTT broker for Home Assistant, mqtt://host[:1883] or mqtts://host[:8883]; unset reports nothing
@@ -186,7 +188,7 @@ type mqttConfig struct {
 func loadRunConfig(getenv func(string) string) (runConfig, error) {
 	cfg := runConfig{
 		NetnsPrefix:  envOr(getenv, "FWCHECK_NETNS_PREFIX", "fwcheck-vlan"),
-		InternetHost: getenv("FWCHECK_INTERNET_HOST"),
+		InternetHost: internetHost(getenv("FWCHECK_INTERNET_HOST")),
 		Timeout:      3 * time.Second,
 		Parallel:     16,
 	}
@@ -207,6 +209,13 @@ func loadRunConfig(getenv func(string) string) (runConfig, error) {
 			cfg.Parallel = n
 		}
 	}
+	switch raw := getenv("FWCHECK_INTERNET_PORTS"); raw {
+	case "", "web":
+	case "all":
+		cfg.InternetAll = true
+	default:
+		errs = append(errs, fmt.Errorf("FWCHECK_INTERNET_PORTS %q is neither web nor all", raw))
+	}
 	if raw := getenv("FWCHECK_MQTT_URL"); raw != "" {
 		m, err := parseMQTT(raw, getenv)
 		if err != nil {
@@ -226,6 +235,14 @@ func loadRunConfig(getenv func(string) string) (runConfig, error) {
 		errs = append(errs, fmt.Errorf("FWCHECK_MQTT_REPORT %q is neither on nor off", raw))
 	}
 	return cfg, errors.Join(errs...)
+}
+
+// internetHost is the host for tests to the internet; "off" is the same as unset.
+func internetHost(raw string) string {
+	if raw == "off" {
+		return ""
+	}
+	return raw
 }
 
 // parseMQTT reads the MQTT configuration; the URL has no credentials, they have their own variables.
