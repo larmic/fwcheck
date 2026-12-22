@@ -563,9 +563,17 @@ The version comes from git, there is no version file; `fwcheck version` prints i
 |---------------------|--------------------------------------------------------------------|-------------------|
 | Pull request, push  | binaries built and smoke-tested, not published                     | short commit SHA  |
 | Tag `v1.2.3`        | GitHub release `v1.2.3` with the binaries and `checksums.txt`     | `v1.2.3`          |
+| Tag `v1.2.3-rc.1`   | the same as a pre-release: not marked as latest                    | `v1.2.3-rc.1`     |
 
-Create a release with `git tag v1.2.3 && git push origin v1.2.3`. The release job runs only after `test` and
-`build` passed for the tagged commit, and it is the only job with write access to the repository.
+Create a release with `make release`, a release candidate with `make pre-release`. Both suggest the next
+version (the next minor version, or the next `-rc.N` of the version being prepared), ask for it and for a
+confirmation, and only tag a clean `main` that is the same as `origin/main`; then they push the tag.
+`DRY_RUN=1 make release` shows what would happen. By hand: `git tag v1.2.3 && git push origin v1.2.3`.
+
+The release job runs only after `test` and `build` passed for the tagged commit, and it is the only job with
+write access to the repository. A pre-release is downloaded by its version, e.g.
+`https://github.com/larmic/fwcheck/releases/download/v1.2.3-rc.1/fwcheck-linux-arm64`; `releases/latest`
+always gets the newest real release.
 
 ## Dependency updates
 

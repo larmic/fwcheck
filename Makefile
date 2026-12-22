@@ -10,7 +10,7 @@ RUN_EXEC = $(if $(SUDO),-exec "$(SUDO)")
 MIN_COVERAGE ?= 80
 
 .DEFAULT_GOAL := help
-.PHONY: help go-build-binary go-build-dist check tidy-check go-test coverage integration lint vuln export draft validate validate-draft plan plan-draft netns netns-draft run run-draft fwcheck-help site-install site-dev site-build site-gates
+.PHONY: help go-build-binary go-build-dist check tidy-check go-test coverage integration lint vuln export draft validate validate-draft plan plan-draft netns netns-draft run run-draft fwcheck-help release pre-release site-install site-dev site-build site-gates
 
 help: ## Outputs this help screen
 	@grep -E '(^[a-zA-Z0-9_-]+:.*?##.*$$)|(^##)' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}{printf "\033[32m%-30s\033[0m %s\n", $$1, $$2}' | sed -e 's/\[32m##/[33m/'
@@ -25,6 +25,13 @@ go-build-dist: ## Builds the release binaries (linux amd64, arm64, armv7) and ch
 	CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags "$(LDFLAGS)" -o dist/fwcheck-linux-arm64 .
 	CGO_ENABLED=0 GOOS=linux GOARCH=arm GOARM=7 go build -trimpath -ldflags "$(LDFLAGS)" -o dist/fwcheck-linux-armv7 .
 	cd dist && shasum -a 256 fwcheck-* > checksums.txt
+
+## —— Release 🚀————————————————————————————————————————————————————————————————————————————————————————————————
+release: ## Suggests the next version (vX.Y.Z), asks, then tags main and pushes the tag; CI creates the release
+	@sh scripts/release.sh release
+
+pre-release: ## Suggests the next release candidate (vX.Y.Z-rc.N), asks, then tags and pushes it; CI creates a pre-release
+	@sh scripts/release.sh pre-release
 
 ## —— Quality 👀——————————————————————————————————————————————————————————————————————————————————————————————————
 check: tidy-check lint coverage ## Runs all checks that CI runs (run before every commit)

@@ -83,4 +83,6 @@ make netns-draft  # draft from the newest snapshot and write install-netns.sh fo
 make site-gates # every gate of the guide (site/)
 make run-draft    # draft from the newest snapshot and run that draft (Linux, sudo)
 make vuln       # govulncheck
+make release      # suggest the next version, tag and push it (asks first; people only, never agents)
+make pre-release  # the same for a release candidate vX.Y.Z-rc.N
 ```
