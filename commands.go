@@ -116,7 +116,8 @@ file it enters the network namespace FWCHECK_NETNS_PREFIX<VLAN>, set up beforeha
 system, and connects to every target of the plan (see fwcheck plan). Between networks it
 opens a short-lived test port itself; devices, the gateway and the internet are contacted
 directly. A network without namespace is not joined: its tests are skipped, with the reason;
-if no network can be joined, run stops. Results go to the console; exit code 0 if every test
+if no network can be joined, run stops. Results go to the console, progress to stderr (a line
+that rewrites itself at a terminal, one start line otherwise); exit code 0 if every test
 passed, 1 otherwise.
 Run it from a scheduler (systemd timer, cron) to test regularly.
 

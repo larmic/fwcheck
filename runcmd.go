@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"fmt"
 	"math/big"
+	"time"
 
 	"github.com/larmic/fwcheck/internal/plan"
 	testrun "github.com/larmic/fwcheck/internal/run"
@@ -37,12 +38,26 @@ func runRun(ctx context.Context, args []string, getenv func(string) string, con 
 		return fmt.Errorf("run: %w", err)
 	}
 
+	// what is going on: a progress line for a person at a terminal, one line for a log
+	var progress *testrun.Progress
+	var onResult func(testrun.Result)
+	if con.ErrTerminal {
+		progress = testrun.NewProgress(con.Err, len(p.Tests), time.Now)
+		onResult = progress.Done
+	} else if _, err := fmt.Fprintf(con.Err, "running %d tests from %d networks\n", len(p.Tests), len(s.Networks)); err != nil {
+		return fmt.Errorf("run: %w", err)
+	}
+
 	results, err := testrun.Run(ctx, sys, s, p, testrun.Options{
 		InternetHost: cfg.InternetHost,
 		RandomPort:   random,
 		Parallel:     cfg.Parallel,
 		Timeout:      cfg.Timeout,
+		OnResult:     onResult,
 	})
+	if progress != nil {
+		progress.Clear()
+	}
 	if err != nil {
 		return fmt.Errorf("run: %w", err)
 	}

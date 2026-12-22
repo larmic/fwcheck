@@ -26,16 +26,18 @@ var version = "dev"
 var errUsage = errors.New("usage error")
 
 // console is the terminal fwcheck talks to. Interactive is true only when a person can answer
-// questions on In; prompts and hints go to Err, results to Out.
+// questions on In; prompts and hints go to Err, results to Out. ErrTerminal is true when a person
+// watches Err, so a progress line may rewrite itself there; under cron or systemd it is a log.
 type console struct {
 	In          io.Reader
 	Interactive bool
+	ErrTerminal bool
 	Out, Err    io.Writer
 }
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	con := console{In: os.Stdin, Interactive: isTerminal(os.Stdin), Out: os.Stdout, Err: os.Stderr}
+	con := console{In: os.Stdin, Interactive: isTerminal(os.Stdin), ErrTerminal: isTerminal(os.Stderr), Out: os.Stdout, Err: os.Stderr}
 	err := run(ctx, os.Args[1:], os.Getenv, con, time.Now)
 	stop()
 	if err != nil {

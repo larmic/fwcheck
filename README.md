@@ -413,6 +413,11 @@ make run                             # from a checkout: loads .env, go run with 
 make run-draft                       # drafts from the newest snapshot and runs that draft
 ```
 
+While it runs, a terminal shows one progress line on stderr: a bar, the count, the test that just
+finished, the failures so far and the time; it is gone before the results. Without a terminal, e.g.
+under the systemd timer, there is only the line `running <n> tests from <m> networks`, so the
+journal is not filled with progress.
+
 `make run` passes only the `FWCHECK_*` variables of `run` on to `sudo`, never the API key. As root
 already, use `make run SUDO=`.
 

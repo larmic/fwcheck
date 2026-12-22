@@ -69,6 +69,7 @@ type Options struct {
 	RandomPort   int           // the port used for tcp/random and udp/random
 	Parallel     int           // tests running at the same time
 	Timeout      time.Duration // per connection attempt
+	OnResult     func(Result)  // called after every test, from several goroutines; nil for none
 }
 
 // Status of a test after the run.
@@ -140,6 +141,9 @@ func Run(ctx context.Context, sys System, s *spec.Spec, p *plan.Plan, opts Optio
 		go func() {
 			defer func() { <-sem; wg.Done() }()
 			r.test(ctx, &results[i])
+			if opts.OnResult != nil {
+				opts.OnResult(results[i])
+			}
 		}()
 	}
 	wg.Wait()

@@ -657,6 +657,39 @@ func TestRunCommand(t *testing.T) {
 	}
 }
 
+// TestRunCommandProgress: a person at a terminal sees a progress line that is gone before the
+// results; a log gets one line that the run started. The results on stdout are the same.
+func TestRunCommandProgress(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "fwcheck.yaml")
+	spec := "version: 1\nports: [tcp/443]\nnetworks:\n  Home: { vlan: 10, zone: Internal }\n  IoT:  { vlan: 30, zone: IoT }\nexpect:\n" +
+		"  - { from: Home, to: IoT, allow: true }\n  - { from: IoT, to: Home, allow: false }\n"
+	if err := os.WriteFile(file, []byte(spec), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	original := newSystem
+	t.Cleanup(func() { newSystem = original })
+	newSystem = func(string) (testrun.System, error) { return fakeNetworks{}, nil }
+
+	for _, terminal := range []bool{true, false} {
+		var stdout, stderr bytes.Buffer
+		err := run(context.Background(), []string{"run", file}, env(nil),
+			console{In: strings.NewReader(""), ErrTerminal: terminal, Out: &stdout, Err: &stderr}, time.Now)
+		if err != nil {
+			t.Fatalf("terminal %v: %v", terminal, err)
+		}
+		if !strings.Contains(stdout.String(), "2 tests: 2 passed, 0 failed, 0 skipped") || strings.Contains(stdout.String(), "\r") {
+			t.Errorf("terminal %v: stdout = %q, want the results only", terminal, stdout.String())
+		}
+		if terminal {
+			if got := stderr.String(); !strings.Contains(got, "]  2/2  ") || !strings.HasSuffix(got, "\r\x1b[K") {
+				t.Errorf("terminal: stderr = %q, want a progress line that is cleared at the end", got)
+			}
+		} else if got := stderr.String(); got != "running 2 tests from 2 networks\n" {
+			t.Errorf("no terminal: stderr = %q, want one line", got)
+		}
+	}
+}
+
 func TestLoadRunConfig(t *testing.T) {
 	cfg, err := loadRunConfig(env(map[string]string{"FWCHECK_RUN_TIMEOUT": "500ms", "FWCHECK_RUN_PARALLEL": "4", "FWCHECK_INTERNET_HOST": "example.org"}))
 	if err != nil || cfg.Timeout != 500*time.Millisecond || cfg.Parallel != 4 || cfg.InternetHost != "example.org" || cfg.NetnsPrefix != "fwcheck-vlan" {
