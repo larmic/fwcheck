@@ -83,9 +83,9 @@ func TestInstallScript(t *testing.T) {
 		}
 		for _, want := range []string{
 			"10.0.30.5 in VLAN 30 (IoT) is used by another device; fwtest-ns30 left out",
-			"ok    VLAN 1 Management: 10.0.1.5/24 reaches 10.0.1.1",
-			"ok    VLAN 10 Home: 10.0.10.5/24 reaches 10.0.10.1",
-			"FAIL  VLAN 30 IoT: 10.0.30.5/24 does not reach 10.0.30.1",
+			"ok    VLAN 1 Management: 10.0.1.5/24 sees 10.0.1.1",
+			"ok    VLAN 10 Home: 10.0.10.5/24 sees 10.0.10.1",
+			"FAIL  VLAN 30 IoT: 10.0.30.5/24 does not see 10.0.30.1",
 			"not every namespace works yet",
 		} {
 			if !strings.Contains(string(out), want) {
@@ -99,7 +99,7 @@ func TestInstallScript(t *testing.T) {
 		if err != nil {
 			t.Fatalf("install: %v\n%s", err, out)
 		}
-		if !strings.Contains(string(out), "ok    VLAN 30 IoT: 10.0.30.5/24 reaches 10.0.30.1") {
+		if !strings.Contains(string(out), "ok    VLAN 30 IoT: 10.0.30.5/24 sees 10.0.30.1") {
 			t.Errorf("output:\n%s", out)
 		}
 		shown := output(t, exec.CommandContext(t.Context(), "sh", "testdata/trunk-setup.sh", "show"))

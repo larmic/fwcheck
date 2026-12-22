@@ -68,7 +68,7 @@ func TestWriteScript(t *testing.T) {
 		t.Errorf("fwcheck-netns networks:\n%s\nwant:\n%s", got, data)
 	}
 	if got := heredoc(t, strings.Replace(text, inner, "", 1), "NETWORKS"); got != data {
-		t.Errorf("networks the install script pings:\n%s\nwant:\n%s", got, data)
+		t.Errorf("networks the install script checks:\n%s\nwant:\n%s", got, data)
 	}
 	for _, want := range []string{
 		"# Written by fwcheck netns v1.2.3 from export/2026-12-20T140405Z and fwcheck.yaml.",
@@ -79,6 +79,7 @@ func TestWriteScript(t *testing.T) {
 		"cat >/usr/local/sbin/fwcheck-netns.tmp <<'FWCHECK_NETNS'",
 		"ExecStart=/usr/local/sbin/fwcheck-netns up",
 		"unmanaged-devices=interface-name:fwc*",
+		`arping -q -c 2 -w 3 -I "fwc$vlan" "$gw"`,
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("script lacks %q", want)

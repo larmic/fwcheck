@@ -375,7 +375,8 @@ gateway of its network directly) and that `arping` from iputils is installed. Th
 (at every boot) and, if NetworkManager runs, `/etc/NetworkManager/conf.d/fwcheck.conf` (leaves the
 test interfaces `fwc*` alone). Before an address is used, `fwcheck-netns` checks with `arping -D`
 that no other device answers for it; a network whose address is taken is left out and reported.
-At the end the script pings every gateway from its namespace. Network names only ever appear in
+At the end the script checks with `arping` that every namespace sees its gateway: the VLAN arrives,
+whatever the firewall allows (a guest network usually blocks ping to the gateway). Network names only ever appear in
 comments and quoted data, so a name cannot run anything.
 
 `netns` writes no script if the snapshot does not tell enough about a network: no subnet (an older

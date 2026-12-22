@@ -42,7 +42,7 @@ func WriteSummary(w io.Writer, s *Setup, src Source, native string) error {
 	b.WriteString("     each address checked for conflicts (arping) before it is used\n")
 	fmt.Fprintf(&b, "  3. write %s and reload NetworkManager, if it runs\n", NMConfFile)
 	fmt.Fprintf(&b, "  4. write and enable %s: the namespaces now and at every boot\n", UnitFile)
-	b.WriteString("  5. ping every gateway from its namespace\n")
+	b.WriteString("  5. check every namespace sees its gateway (arping, so a firewall that blocks ping does not matter)\n")
 
 	fmt.Fprintf(&b, "\nReview it before you run it; it changes the network setup of this machine:\n")
 	fmt.Fprintf(&b, "  less %s\n", ScriptFile)

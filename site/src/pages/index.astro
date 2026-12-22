@@ -720,8 +720,8 @@ const sources = desired.networks.length;
           <div class="ws-prose">
             <p>
               fwcheck changes nothing itself. Read the script, then run it as root. It checks every address with{' '}
-              <code>arping</code> before it uses it, sets up the namespaces now and at every boot, and pings every
-              gateway:
+              <code>arping</code> before it uses it, sets up the namespaces now and at every boot, and checks that every
+              namespace sees its gateway:
             </p>
           </div>
           <Snippet code={NETNS} title="terminal" />
@@ -733,8 +733,9 @@ const sources = desired.networks.length;
           </div>
           <Callout kind="tip">
             <p>
-              Changed a network in UniFi? Export, run <code>fwcheck netns</code> again and the new script. A VLAN that
-              fails the ping is usually not tagged on the switch port.
+              Changed a network in UniFi? Export, run <code>fwcheck netns</code> again and the new script. A VLAN whose
+              namespace does not see its gateway is not tagged on the switch port. UniFi does not tag the default
+              network (VLAN 1) on a port whose native network is another one, so leave that network out of fwcheck.yaml.
             </p>
           </Callout>
         </Step>

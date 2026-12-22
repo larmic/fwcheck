@@ -23,7 +23,8 @@ type Source struct {
 
 // WriteScript writes install-netns.sh: a POSIX shell script, meant to be read before it runs,
 // that installs fwcheck-netns, its systemd unit and (with NetworkManager) a setting that keeps
-// NetworkManager away from the test interfaces, starts the namespaces and pings every gateway.
+// NetworkManager away from the test interfaces, starts the namespaces and checks that every
+// namespace sees its gateway.
 // "sh install-netns.sh remove" undoes it.
 func WriteScript(w io.Writer, s *Setup, src Source) error {
 	data := networkData(s)
@@ -113,12 +114,12 @@ const installScript = `#!/bin/sh
 #
 # What it does:
 #   1. checks it runs on the machine it was made for: @PARENT@ in @NATIVE@ (@NATIVE_SUBNET@),
-#      and that arping is installed (to check every address for conflicts)
+#      and that arping is installed (to check addresses for conflicts and the gateways)
 #   2. writes @NETNS_BIN@: creates one namespace per network (table below)
 #   3. writes @NM_CONF@ and reloads NetworkManager, if it runs:
 #      NetworkManager leaves the test interfaces fwc* alone
 #   4. writes and enables @UNIT_FILE@: the namespaces now and at every boot
-#   5. pings every gateway from its namespace
+#   5. checks every namespace sees its gateway (arping: the VLAN arrives, whatever the firewall allows)
 #
 # The namespaces, one per network of @SPEC@:
 @TABLE@
@@ -162,7 +163,7 @@ case "$(ip -4 route get "$NATIVE_GATEWAY" 2>/dev/null)" in
   *) die "$PARENT is not in $NATIVE_SUBNET: was this script made on another machine?" ;;
 esac
 arping -V 2>&1 | grep -q iputils ||
-  die "needs arping from iputils to check every address for conflicts: sudo apt install iputils-arping"
+  die "needs arping from iputils to check addresses and gateways: sudo apt install iputils-arping"
 
 # 2. fwcheck-netns
 mkdir -p /usr/local/sbin /etc/systemd/system
@@ -209,13 +210,14 @@ systemctl restart fwcheck-netns.service || {
   status=1
 }
 
-# 5. every gateway from its namespace
-echo "Pinging every gateway from its namespace:"
+# 5. every namespace sees its gateway. ARP, not ping: the firewall may block ping to the gateway
+# (a guest network usually does), but the gateway answers ARP whenever the VLAN arrives.
+echo "Checking every namespace sees its gateway (arping):"
 while read -r vlan _ addr gw _ name; do
-  if ip netns exec "$PREFIX$vlan" ping -q -c 2 -W 2 "$gw" >/dev/null 2>&1; then
-    echo "  ok    VLAN $vlan $name: $addr reaches $gw"
+  if ip netns exec "$PREFIX$vlan" arping -q -c 2 -w 3 -I "fwc$vlan" "$gw" >/dev/null 2>&1; then
+    echo "  ok    VLAN $vlan $name: $addr sees $gw"
   else
-    echo "  FAIL  VLAN $vlan $name: $addr does not reach $gw"
+    echo "  FAIL  VLAN $vlan $name: $addr does not see $gw"
     status=1
   fi
 done <<'NETWORKS'

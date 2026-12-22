@@ -16,7 +16,7 @@ Wrote install-netns.sh. Run as root, it will:
      each address checked for conflicts (arping) before it is used
   3. write /etc/NetworkManager/conf.d/fwcheck.conf and reload NetworkManager, if it runs
   4. write and enable /etc/systemd/system/fwcheck-netns.service: the namespaces now and at every boot
-  5. ping every gateway from its namespace
+  5. check every namespace sees its gateway (arping, so a firewall that blocks ping does not matter)
 
 Review it before you run it; it changes the network setup of this machine:
   less install-netns.sh

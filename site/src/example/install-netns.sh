@@ -9,12 +9,12 @@
 #
 # What it does:
 #   1. checks it runs on the machine it was made for: eth0 in Management (10.0.1.0/24),
-#      and that arping is installed (to check every address for conflicts)
+#      and that arping is installed (to check addresses for conflicts and the gateways)
 #   2. writes /usr/local/sbin/fwcheck-netns: creates one namespace per network (table below)
 #   3. writes /etc/NetworkManager/conf.d/fwcheck.conf and reloads NetworkManager, if it runs:
 #      NetworkManager leaves the test interfaces fwc* alone
 #   4. writes and enables /etc/systemd/system/fwcheck-netns.service: the namespaces now and at every boot
-#   5. pings every gateway from its namespace
+#   5. checks every namespace sees its gateway (arping: the VLAN arrives, whatever the firewall allows)
 #
 # The namespaces, one per network of fwcheck.yaml:
 #   VLAN  network           address             gateway          MAC
@@ -64,7 +64,7 @@ case "$(ip -4 route get "$NATIVE_GATEWAY" 2>/dev/null)" in
   *) die "$PARENT is not in $NATIVE_SUBNET: was this script made on another machine?" ;;
 esac
 arping -V 2>&1 | grep -q iputils ||
-  die "needs arping from iputils to check every address for conflicts: sudo apt install iputils-arping"
+  die "needs arping from iputils to check addresses and gateways: sudo apt install iputils-arping"
 
 # 2. fwcheck-netns
 mkdir -p /usr/local/sbin /etc/systemd/system
@@ -172,13 +172,14 @@ systemctl restart fwcheck-netns.service || {
   status=1
 }
 
-# 5. every gateway from its namespace
-echo "Pinging every gateway from its namespace:"
+# 5. every namespace sees its gateway. ARP, not ping: the firewall may block ping to the gateway
+# (a guest network usually does), but the gateway answers ARP whenever the VLAN arrives.
+echo "Checking every namespace sees its gateway (arping):"
 while read -r vlan _ addr gw _ name; do
-  if ip netns exec "$PREFIX$vlan" ping -q -c 2 -W 2 "$gw" >/dev/null 2>&1; then
-    echo "  ok    VLAN $vlan $name: $addr reaches $gw"
+  if ip netns exec "$PREFIX$vlan" arping -q -c 2 -w 3 -I "fwc$vlan" "$gw" >/dev/null 2>&1; then
+    echo "  ok    VLAN $vlan $name: $addr sees $gw"
   else
-    echo "  FAIL  VLAN $vlan $name: $addr does not reach $gw"
+    echo "  FAIL  VLAN $vlan $name: $addr does not see $gw"
     status=1
   fi
 done <<'NETWORKS'
