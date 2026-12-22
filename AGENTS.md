@@ -30,6 +30,9 @@ fwcheck, a CLI that checks a UniFi firewall against a desired state. Go; the onl
 - Anything sent to Docker must not contain `.env`, `export/` or `fwcheck.yaml`: build contexts are
   made from `git ls-files`, see the `integration` target
 - `internal/specfile`: writes and reads the desired state as YAML
+- `packaging/`: the .deb and .rpm (nfpm, built by `make go-build-packages`, smoke-tested in CI) with the systemd
+  units `fwcheck.service` and `fwcheck.timer`; the package installs the timer but never enables it. The guide
+  shows the same units for an install by hand (`site/src/data/setup.ts`, kept equal by `setup.test.ts`)
 - `site/`: the guide at https://fwcheck.larmic.de (Astro, English, design of larmic.de), deployed by
   `.github/workflows/pages.yml`; `site/go.mod` only fences it off from `./...` (npm packages ship `.go` files)
 - `site/src/example/`: the made-up example network of the guide. `snapshot/` is hand-made input in the format of

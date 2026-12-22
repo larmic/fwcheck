@@ -480,13 +480,13 @@ from IoT (VLAN 3, zone IoT)
 | `FWCHECK_MQTT_USERNAME` | –              | User name at the broker                                            |
 | `FWCHECK_MQTT_PASSWORD` | –              | Password at the broker                                             |
 | `FWCHECK_MQTT_TOPIC`    | `fwcheck`      | Base topic; the result goes to `<topic>/state`. Also names the device in Home Assistant |
-| `FWCHECK_MQTT_REPORT`   | –              | `on`: report this run to the broker. The systemd unit of the guide sets it, so a run by hand does not report |
+| `FWCHECK_MQTT_REPORT`   | –              | `on`: report this run to the broker. The systemd unit of the package sets it, so a run by hand does not report |
 
 ### Report to Home Assistant
 
 `sudo fwcheck config mqtt` asks for the broker, tests the connection and sends the discovery
 messages, so Home Assistant shows the device right away, without values. A run reports its result
-only with `FWCHECK_MQTT_REPORT=on`, which the systemd unit of the guide sets: runs by hand, e.g. while the desired
+only with `FWCHECK_MQTT_REPORT=on`, which the systemd unit of the package sets: runs by hand, e.g. while the desired
 state is still being worked on, raise no alarm, and say "not reported to Home Assistant". Home
 Assistant finds the result by MQTT discovery: a device **fwcheck** with
 
@@ -622,28 +622,43 @@ No guard proves that a change is *correct*. Review what an agent built, especial
 
 ## Installation
 
-Binaries for Linux are attached to every [GitHub release](https://github.com/larmic/fwcheck/releases):
+Every [GitHub release](https://github.com/larmic/fwcheck/releases) has a package and a plain binary per
+architecture:
 
-| File                   | For                                                     |
-|------------------------|---------------------------------------------------------|
-| `fwcheck-linux-arm64`  | Raspberry Pi 3/4/5 with a 64-bit OS                     |
-| `fwcheck-linux-armv7`  | Raspberry Pi 2/3/4 with a 32-bit OS                     |
-| `fwcheck-linux-amd64`  | Linux on x86-64                                         |
-| `checksums.txt`        | SHA-256 checksums of the binaries                       |
+| Architecture | Package (Debian, Ubuntu, Raspberry Pi OS / Fedora)          | Binary                | For                                 |
+|--------------|-------------------------------------------------------------|-----------------------|-------------------------------------|
+| arm64        | `fwcheck-linux-arm64.deb` / `.rpm`                          | `fwcheck-linux-arm64` | Raspberry Pi 3/4/5 with a 64-bit OS |
+| armv7        | `fwcheck-linux-armv7.deb` / `.rpm`                          | `fwcheck-linux-armv7` | Raspberry Pi 2/3/4 with a 32-bit OS |
+| amd64        | `fwcheck-linux-amd64.deb` / `.rpm`                          | `fwcheck-linux-amd64` | Linux on x86-64                     |
 
-On a Raspberry Pi with a 64-bit OS (`uname -m` prints `aarch64`):
+`checksums.txt` holds the SHA-256 of all of them. On a Raspberry Pi with a 64-bit OS (`uname -m` prints
+`aarch64`):
 
 ```sh
-VERSION=v0.1.0   # see the releases page
-curl -fLO "https://github.com/larmic/fwcheck/releases/download/${VERSION}/fwcheck-linux-arm64"
-curl -fLO "https://github.com/larmic/fwcheck/releases/download/${VERSION}/checksums.txt"
+curl -fLO https://github.com/larmic/fwcheck/releases/latest/download/fwcheck-linux-arm64.deb
+curl -fLO https://github.com/larmic/fwcheck/releases/latest/download/checksums.txt
 sha256sum --check --ignore-missing checksums.txt
-sudo install -m 0755 fwcheck-linux-arm64 /usr/local/bin/fwcheck
+sudo apt install ./fwcheck-linux-arm64.deb    # Fedora: the .rpm with sudo dnf install
 fwcheck version
 ```
 
-`releases/latest/download/<file>` always gets the newest release; a pre-release (`v1.2.3-rc.1`) only by its
-version, as above.
+The package installs
+
+* `/usr/bin/fwcheck`
+* `fwcheck.service` and `fwcheck.timer` (in `/usr/lib/systemd/system`): **installed, not enabled**; when to
+  start testing is your decision (`sudo systemctl enable --now fwcheck.timer`). Change them with
+  `sudo systemctl edit fwcheck.service`, which an update keeps.
+* `/etc/fwcheck/`, for the configuration (written by `fwcheck config`) and the desired state; an update or a
+  removal never touches the files in it
+* `iproute2` and `arping` as dependencies, used by `install-netns.sh`
+
+An **update** is the same commands with the newer package; the timer stays enabled. `sudo apt remove fwcheck`
+removes it. `releases/latest/download/<file>` always gets the newest release; a pre-release (`v1.2.3-rc.1`)
+only by its version, e.g. `releases/download/v1.2.3-rc.1/fwcheck-linux-arm64.deb`.
+
+Without `.deb` or `.rpm`, install the binary as `/usr/local/bin/fwcheck` and the units from
+[packaging/](packaging/) into `/etc/systemd/system` (with that path in `ExecStart`); the guide shows how:
+[Install by hand](https://fwcheck.larmic.de/install-by-hand/).
 
 ### Build it yourself
 
@@ -653,6 +668,7 @@ For another platform, or before there is a release: with [Go](https://go.dev/doc
 ```sh
 git clone https://github.com/larmic/fwcheck.git && cd fwcheck
 make go-build-dist        # dist/fwcheck-linux-{amd64,arm64,armv7} and checksums.txt
+make go-build-packages    # the same plus a .deb and an .rpm per architecture (nfpm, packaging/nfpm.yaml)
 make go-build-binary      # or ./bin/fwcheck for this machine, e.g. macOS for export, draft and plan
 ```
 
@@ -664,8 +680,8 @@ The version comes from git, there is no version file; `fwcheck version` prints i
 
 | Event               | CI result                                                          | Version in binary |
 |---------------------|--------------------------------------------------------------------|-------------------|
-| Pull request, push  | binaries built and smoke-tested, not published                     | short commit SHA  |
-| Tag `v1.2.3`        | GitHub release `v1.2.3` with the binaries and `checksums.txt`     | `v1.2.3`          |
+| Pull request, push  | binaries and packages built and smoke-tested (the .deb installed), not published | short commit SHA  |
+| Tag `v1.2.3`        | GitHub release `v1.2.3` with the binaries, packages and `checksums.txt` | `v1.2.3`          |
 | Tag `v1.2.3-rc.1`   | the same as a pre-release: not marked as latest                    | `v1.2.3-rc.1`     |
 
 Create a release with `make release`, a release candidate with `make pre-release`. Both suggest the next

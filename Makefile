@@ -11,7 +11,7 @@ RUN_EXEC = $(if $(SUDO),-exec "$(SUDO)")
 MIN_COVERAGE ?= 80
 
 .DEFAULT_GOAL := help
-.PHONY: help go-build-binary go-build-dist check tidy-check go-test coverage integration lint vuln export draft validate validate-draft plan plan-draft netns netns-draft run run-draft fwcheck-help release pre-release site-install site-dev site-build site-gates
+.PHONY: help go-build-binary go-build-dist go-build-packages check tidy-check go-test coverage integration lint vuln export draft validate validate-draft plan plan-draft netns netns-draft run run-draft fwcheck-help release pre-release site-install site-dev site-build site-gates
 
 help: ## Outputs this help screen
 	@grep -E '(^[a-zA-Z0-9_-]+:.*?##.*$$)|(^##)' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}{printf "\033[32m%-30s\033[0m %s\n", $$1, $$2}' | sed -e 's/\[32m##/[33m/'
@@ -25,6 +25,25 @@ go-build-dist: ## Builds the release binaries (linux amd64, arm64, armv7) and ch
 	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "$(LDFLAGS)" -o dist/fwcheck-linux-amd64 .
 	CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags "$(LDFLAGS)" -o dist/fwcheck-linux-arm64 .
 	CGO_ENABLED=0 GOOS=linux GOARCH=arm GOARM=7 go build -trimpath -ldflags "$(LDFLAGS)" -o dist/fwcheck-linux-armv7 .
+	cd dist && shasum -a 256 fwcheck-* > checksums.txt
+
+# nfpm builds the packages; run with go run, so it is no dependency of fwcheck
+# renovate: datasource=go depName=github.com/goreleaser/nfpm/v2
+NFPM_VERSION ?= v2.49.2
+# the package version must be semver: a version tag as it is, anything else (a commit) as 0.0.0-dev.g<it>
+PKG_VERSION ?= $(if $(shell echo '$(VERSION)' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$$'),$(VERSION),0.0.0-dev.g$(VERSION))
+
+go-build-packages: go-build-dist ## Builds the release binaries plus a .deb and an .rpm per architecture into ./dist
+	for arch in amd64 arm64 armv7; do \
+	  nfpm_arch=$$arch; [ $$arch = armv7 ] && nfpm_arch=arm7; \
+	  mkdir -p dist/package && cp dist/fwcheck-linux-$$arch dist/package/fwcheck || exit 1; \
+	  for format in deb rpm; do \
+	    FWCHECK_ARCH=$$nfpm_arch FWCHECK_VERSION='$(PKG_VERSION)' \
+	      go run github.com/goreleaser/nfpm/v2/cmd/nfpm@$(NFPM_VERSION) package \
+	      --config packaging/nfpm.yaml --packager $$format --target dist/fwcheck-linux-$$arch.$$format || exit 1; \
+	  done; \
+	done
+	rm -rf dist/package
 	cd dist && shasum -a 256 fwcheck-* > checksums.txt
 
 ## —— Release 🚀————————————————————————————————————————————————————————————————————————————————————————————————

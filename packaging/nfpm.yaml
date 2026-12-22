@@ -1,0 +1,56 @@
+# The .deb and .rpm packages of fwcheck, built by `make go-build-packages` with nfpm.
+# FWCHECK_ARCH (amd64, arm64, arm7) and FWCHECK_VERSION come from the Makefile, which puts the binary of
+# that architecture at dist/package/fwcheck (nfpm does not expand variables in file paths).
+# The configuration (/etc/fwcheck/fwcheck.env, written by fwcheck config) and the desired state
+# (/etc/fwcheck/fwcheck.yaml) are not part of the package: an upgrade or a removal never touches them.
+name: fwcheck
+arch: ${FWCHECK_ARCH}
+platform: linux
+version: ${FWCHECK_VERSION}
+version_schema: semver
+section: net
+priority: optional
+maintainer: Lars Michaelis <mail@larmic.de>
+description: |-
+  Tests a UniFi zone firewall with real packets from every VLAN.
+  fwcheck reads the firewall of a UniFi console, drafts a desired state and tests it from one
+  network namespace per VLAN. The timer is installed, not enabled.
+vendor: larmic
+homepage: https://fwcheck.larmic.de
+license: Apache-2.0
+
+# iproute2 (ip netns) and arping, which install-netns.sh uses; the names differ per format
+overrides:
+  deb:
+    depends:
+      - iproute2
+      - iputils-arping
+  rpm:
+    depends:
+      - iproute
+      - iputils
+
+contents:
+  - src: dist/package/fwcheck
+    dst: /usr/bin/fwcheck
+    file_info:
+      mode: 0755
+  - src: packaging/fwcheck.service
+    dst: /usr/lib/systemd/system/fwcheck.service
+    file_info:
+      mode: 0644
+  - src: packaging/fwcheck.timer
+    dst: /usr/lib/systemd/system/fwcheck.timer
+    file_info:
+      mode: 0644
+  # 0755: the files in it protect themselves (fwcheck.env is 0640, readable by root and the group
+  # of whoever ran sudo fwcheck config)
+  - dst: /etc/fwcheck
+    type: dir
+    file_info:
+      mode: 0755
+
+scripts:
+  postinstall: packaging/postinstall.sh
+  preremove: packaging/preremove.sh
+  postremove: packaging/postremove.sh

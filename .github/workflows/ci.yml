@@ -58,8 +58,8 @@ jobs:
         with:
           go-version-file: go.mod
 
-      - name: Cross-compile
-        run: make go-build-dist VERSION="${GITHUB_SHA::7}"
+      - name: Cross-compile and package
+        run: make go-build-packages VERSION="${GITHUB_SHA::7}"
 
       - name: Smoke test
         run: |
@@ -70,6 +70,20 @@ jobs:
             exit 1
           fi
           grep -q 'FWCHECK_UNIFI_URL is required' err.txt
+
+      - name: Smoke test of the .deb
+        run: |
+          sudo apt-get install -y ./dist/fwcheck-linux-amd64.deb
+          test "$(/usr/bin/fwcheck version)" = "${GITHUB_SHA::7}"
+          command -v arping
+          systemctl cat fwcheck.service fwcheck.timer > /dev/null
+          # installed, never enabled: when to start testing is the person's decision
+          if systemctl is-enabled fwcheck.timer; then
+            echo "the package must not enable the timer" >&2
+            exit 1
+          fi
+          sudo apt-get remove -y fwcheck
+          test ! -e /usr/bin/fwcheck
 
   release:
     name: release
@@ -87,8 +101,8 @@ jobs:
         with:
           go-version-file: go.mod
 
-      - name: Cross-compile
-        run: make go-build-dist VERSION="${GITHUB_REF_NAME}"
+      - name: Cross-compile and package
+        run: make go-build-packages VERSION="${GITHUB_REF_NAME}"
 
       - name: Smoke test
         run: test "$(dist/fwcheck-linux-amd64 version)" = "${GITHUB_REF_NAME}"
