@@ -91,23 +91,28 @@ type Result struct {
 }
 
 // Run executes every test of p once and returns the results in the order of the plan.
-// It fails before sending anything if a network cannot be entered.
+//
+// A network the checker cannot join (no namespace, e.g. one fwcheck netns left out) does not stop
+// the run: every test from it and to it is skipped, with the reason. Only when no network can be
+// joined at all, Run fails before sending anything: then the setup is broken.
 func Run(ctx context.Context, sys System, s *spec.Spec, p *plan.Plan, opts Options) ([]Result, error) {
 	networks := make(map[string]Network, len(s.Networks))
+	notJoined := make(map[string]string)
 	var missing []string
 	for _, n := range s.Networks {
 		net, err := sys.Network(n.Name, n.VLAN)
 		if err != nil {
+			notJoined[n.Name] = fmt.Sprintf("%s is not joined: %v", n.Name, err)
 			missing = append(missing, fmt.Sprintf("%s (VLAN %d): %v", n.Name, n.VLAN, err))
 			continue
 		}
 		networks[n.Name] = net
 	}
-	if len(missing) > 0 {
-		return nil, fmt.Errorf("cannot use every network:\n  %s", strings.Join(missing, "\n  "))
+	if len(networks) == 0 && len(missing) > 0 {
+		return nil, fmt.Errorf("cannot join any network, is fwcheck-netns.service running?\n  %s", strings.Join(missing, "\n  "))
 	}
 
-	r := &runner{sys: sys, opts: opts, networks: networks, devices: make(map[string]spec.Device)}
+	r := &runner{sys: sys, opts: opts, networks: networks, notJoined: notJoined, devices: make(map[string]spec.Device)}
 	for _, d := range s.Devices {
 		r.devices[d.Name] = d
 	}
@@ -145,6 +150,7 @@ type runner struct {
 	sys         System
 	opts        Options
 	networks    map[string]Network
+	notJoined   map[string]string // network → why the checker could not join it
 	devices     map[string]spec.Device
 	internet    netip.Addr
 	internetErr string
@@ -201,6 +207,10 @@ func (r *runner) listen(results []Result) ([]func() error, error) {
 
 // test runs one test and decides whether it passed.
 func (r *runner) test(ctx context.Context, res *Result) {
+	if reason, ok := r.notJoined[res.From]; ok {
+		res.Status, res.Reason = Skipped, reason
+		return
+	}
 	from := r.networks[res.From]
 	addr, own, reason := r.target(from, res.To, res.Port)
 	if reason != "" {
@@ -230,6 +240,9 @@ func (r *runner) test(ctx context.Context, res *Result) {
 func (r *runner) target(from Network, to string, p Port) (addr netip.Addr, own bool, skip string) {
 	if n, ok := r.networks[to]; ok {
 		return n.Addr, true, ""
+	}
+	if reason, ok := r.notJoined[to]; ok {
+		return netip.Addr{}, false, reason + " (no test port to connect to)"
 	}
 	if p.Proto == "udp" && p.Num != 53 {
 		return netip.Addr{}, false, "UDP to a real target is only tested on port 53 (DNS), nothing else answers reliably"

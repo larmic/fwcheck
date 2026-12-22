@@ -379,6 +379,10 @@ At the end the script checks with `arping` that every namespace sees its gateway
 whatever the firewall allows (a guest network usually blocks ping to the gateway). Network names only ever appear in
 comments and quoted data, so a name cannot run anything.
 
+UniFi does not tag its default network (VLAN 1) on a port whose native network is another one, so
+`netns` gives it no namespace and lists it as not joined; `fwcheck run` then skips the tests from
+and to it, with that reason. Nothing needs to be removed from the desired state for it.
+
 `netns` writes no script if the snapshot does not tell enough about a network: no subnet (an older
 snapshot, or a network not managed by the gateway), DHCP that the gateway does not run itself, or
 no free address. Run it again, and the new script, whenever networks change in UniFi.
@@ -421,6 +425,8 @@ from IoT (VLAN 3, zone IoT)
 * **One network namespace per VLAN**, named `fwcheck-vlan<VLAN ID>` (e.g. `fwcheck-vlan5`), each with
   an interface in that VLAN, an IPv4 address and a default route to the UniFi gateway. The system
   sets them up, fwcheck only enters them; [`fwcheck netns`](#fwcheck-netns) writes the script that does it.
+  A network without namespace is not joined: every test from it and to it is skipped, with the reason.
+  If no network can be joined at all, `run` stops before sending anything.
 * fwcheck changes nothing in UniFi and nothing in the network setup.
 
 ### Configuration

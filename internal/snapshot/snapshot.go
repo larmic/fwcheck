@@ -64,6 +64,7 @@ type Network struct {
 	Enabled    bool        `json:"enabled"`
 	VLANID     int         `json:"vlanId"`
 	ZoneID     string      `json:"zoneId"`
+	Default    bool        `json:"default"` // UniFi's default network (VLAN 1)
 	Management string      `json:"management"`
 	IPv4       *IPv4Config `json:"ipv4Configuration"`
 }

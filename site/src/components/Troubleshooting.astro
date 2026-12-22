@@ -2,8 +2,8 @@
 // What goes wrong most often, as questions that open.
 const items: { q: string; a: string }[] = [
   {
-    q: 'run stops with "cannot use every network"',
-    a: 'A namespace of a network in your file is missing or has no IPv4 address. systemctl status fwcheck-netns.service and journalctl -u fwcheck-netns.service tell why, e.g. an address another device uses. Added a network to fwcheck.yaml? Run fwcheck netns and the new install-netns.sh. Check that FWCHECK_NETNS_PREFIX is the same for netns and run. run stops before sending anything, so nothing was tested.',
+    q: 'run skips a whole network: "is not joined"',
+    a: "The namespace of that network is missing or has no IPv4 address. For UniFi's default network (VLAN 1) on a port with another native network this is expected: UniFi does not tag it there, so netns leaves it out. Otherwise systemctl status fwcheck-netns.service and journalctl -u fwcheck-netns.service tell why, e.g. an address another device uses. Added a network to fwcheck.yaml? Run fwcheck netns and the new install-netns.sh. If run cannot join any network, it stops before sending anything; check that FWCHECK_NETNS_PREFIX is the same for netns and run.",
   },
   {
     q: 'Everything from one network times out',

@@ -88,6 +88,9 @@ func table(s *Setup) string {
 		fmt.Fprintf(&b, "#   %-4d  %-16s  %-18s  %-15s  %s\n", n.VLAN, name, n.Addr, n.Gateway, n.MAC)
 	}
 	fmt.Fprintf(&b, "#   * untagged on %s (the network it is in): a macvlan, all others are VLAN interfaces", s.Parent)
+	for _, l := range s.Left {
+		fmt.Fprintf(&b, "\n#   not joined: VLAN %d %s: %s", l.VLAN, oneLine(l.Network), l.Why)
+	}
 	return b.String()
 }
 

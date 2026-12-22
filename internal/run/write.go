@@ -63,6 +63,10 @@ func Write(w io.Writer, p *plan.Plan, results []Result) error {
 			continue
 		}
 		pr("\nfrom %s (VLAN %d, zone %s)\n", src.Name, src.VLAN, src.Zone)
+		if n, reason, ok := allSkippedFor(results, src.Name); ok {
+			pr("  skip  all %d tests from here: %s\n", n, reason)
+			continue
+		}
 		for _, x := range rows {
 			line := fmt.Sprintf("  %-4s  → %s  %s  %s", status(x.res.Status), pad(x.res.To, targetW), verdict(x.res.Allow), strings.Join(x.ports, ", "))
 			if x.res.Reason != "" {
@@ -75,6 +79,21 @@ func Write(w io.Writer, p *plan.Plan, results []Result) error {
 		return fmt.Errorf("write results: %w", err)
 	}
 	return nil
+}
+
+// allSkippedFor reports whether every test from a source was skipped for the same reason, as for
+// a network the checker could not join; one line then says so instead of a row per target.
+func allSkippedFor(results []Result, from string) (n int, reason string, ok bool) {
+	for _, r := range results {
+		if r.From != from {
+			continue
+		}
+		if r.Status != Skipped || (n > 0 && r.Reason != reason) {
+			return 0, "", false
+		}
+		n, reason = n+1, r.Reason
+	}
+	return n, reason, n > 1
 }
 
 func status(s Status) string {

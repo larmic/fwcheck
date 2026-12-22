@@ -1,6 +1,7 @@
 package netns
 
 import (
+	"bytes"
 	"net"
 	"net/netip"
 	"strconv"
@@ -311,4 +312,56 @@ func TestSubnet(t *testing.T) {
 	if _, ok := Subnet(snapshot.Network{Name: "Old"}); ok {
 		t.Error("a network without IPv4 configuration has no subnet")
 	}
+}
+
+func TestBuildDefaultNetwork(t *testing.T) {
+	defaultMgmt := func(native string, addr string) func(*Input) {
+		return func(in *Input) {
+			in.Snapshot.Networks[0].Default = true // Management, VLAN 1
+			in.Native = native
+			in.Host.Addrs = []netip.Prefix{netip.MustParsePrefix(addr)}
+		}
+	}
+	t.Run("the default network is native: joined", func(t *testing.T) {
+		s, problems := Build(input(defaultMgmt("Management", "10.0.1.100/24")))
+		if problems != nil {
+			t.Fatal(problems)
+		}
+		if len(s.Left) != 0 || len(s.Namespaces) != 3 || !s.Namespaces[0].Native {
+			t.Errorf("namespaces %+v, left %+v; want Management as the native one", s.Namespaces, s.Left)
+		}
+	})
+	t.Run("another network is native: the default network is left out", func(t *testing.T) {
+		s, problems := Build(input(defaultMgmt("Home", "10.0.10.100/24")))
+		if problems != nil {
+			t.Fatal(problems)
+		}
+		if len(s.Left) != 1 || s.Left[0] != (Left{Network: "Management", VLAN: 1, Why: leftDefault}) {
+			t.Errorf("left = %+v, want Management", s.Left)
+		}
+		for _, n := range s.Namespaces {
+			if n.VLAN == 1 {
+				t.Errorf("namespace for VLAN 1: %+v", n)
+			}
+		}
+		if len(s.Namespaces) != 2 || !s.Namespaces[0].Native || s.Namespaces[0].Network != "Home" {
+			t.Errorf("namespaces = %+v, want Home (native) and Smart Home", s.Namespaces)
+		}
+
+		var sum, script bytes.Buffer
+		if err := WriteSummary(&sum, s, source, "eth0 has 10.0.10.100/24 in it"); err != nil {
+			t.Fatal(err)
+		}
+		if err := WriteScript(&script, s, source); err != nil {
+			t.Fatal(err)
+		}
+		want := "Not joined; fwcheck run skips the tests from and to these networks:\n     1  Management: " + leftDefault
+		if !strings.Contains(sum.String(), want) {
+			t.Errorf("summary lacks %q:\n%s", want, sum.String())
+		}
+		if !strings.Contains(script.String(), "#   not joined: VLAN 1 Management: "+leftDefault) ||
+			strings.Contains(heredoc(t, script.String(), "FWCHECK_NETNS"), "10.0.1.5") {
+			t.Errorf("script must name VLAN 1 as not joined and set up no namespace for it:\n%s", script.String())
+		}
+	})
 }

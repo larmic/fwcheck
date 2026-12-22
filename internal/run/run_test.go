@@ -213,15 +213,56 @@ func TestRunErrors(t *testing.T) {
 	p := plan.Build(s)
 
 	_, err := Run(context.Background(), &fakeSystem{missing: map[int]bool{10: true, 30: true}}, s, p, Options{})
-	if err == nil || !strings.Contains(err.Error(), "Home (VLAN 10): network namespace does not exist") ||
+	if err == nil || !strings.Contains(err.Error(), "cannot join any network, is fwcheck-netns.service running?") ||
+		!strings.Contains(err.Error(), "Home (VLAN 10): network namespace does not exist") ||
 		!strings.Contains(err.Error(), "IoT (VLAN 30)") {
-		t.Errorf("missing networks: err = %v", err)
+		t.Errorf("no network joined: err = %v", err)
 	}
 
 	sys := &fakeSystem{listenErr: errors.New("address in use")}
 	_, err = Run(context.Background(), sys, s, p, Options{RandomPort: 30000})
 	if err == nil || !strings.Contains(err.Error(), "open test port") || len(sys.probes) != 0 {
 		t.Errorf("listen error: err = %v, probes = %v", err, sys.probes)
+	}
+}
+
+// TestRunSkipsNetworksNotJoined: a network without namespace (fwcheck netns leaves UniFi's default
+// network out) is skipped, from it and to it, and everything else is still tested.
+func TestRunSkipsNetworksNotJoined(t *testing.T) {
+	sys := &fakeSystem{missing: map[int]bool{30: true}, outcomes: map[string]Outcome{"10.0.10.20 tcp/445": Refused}}
+	s := desired()
+	p := plan.Build(s)
+	results, err := Run(context.Background(), sys, s, p, Options{RandomPort: 30000, Timeout: time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const why = "IoT is not joined: network namespace does not exist"
+	for _, r := range results {
+		switch {
+		case r.From == "IoT":
+			if r.Status != Skipped || r.Reason != why {
+				t.Errorf("IoT → %s %s: %v %q, want skipped: %s", r.To, r.Port, r.Status, r.Reason, why)
+			}
+		case r.To == "IoT":
+			if r.Status != Skipped || r.Reason != why+" (no test port to connect to)" {
+				t.Errorf("Home → IoT %s: %v %q, want skipped", r.Port, r.Status, r.Reason)
+			}
+		}
+	}
+	if got := find(t, results, "Home", "nas", "tcp/445"); got.Status != Passed {
+		t.Errorf("Home → nas = %+v, want the other tests to run", got)
+	}
+	if slices.ContainsFunc(sys.listening, func(l string) bool { return strings.HasPrefix(l, "IoT ") }) {
+		t.Errorf("a test port was opened in IoT: %v", sys.listening)
+	}
+
+	var buf bytes.Buffer
+	if err := Write(&buf, p, results); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(buf.String(), "\nfrom IoT (VLAN 30, zone IoT)\n  skip  all ") ||
+		!strings.Contains(buf.String(), " tests from here: "+why+"\n") {
+		t.Errorf("want one line for the tests from IoT:\n%s", buf.String())
 	}
 }
 

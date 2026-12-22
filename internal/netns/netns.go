@@ -67,7 +67,19 @@ type Setup struct {
 	NativeSubnet  netip.Prefix // its subnet
 	NativeGateway netip.Addr   // its gateway; the script checks Parent reaches it directly
 	Namespaces    []Namespace  // ordered by VLAN
+	Left          []Left       // networks of the desired state that get no namespace, ordered by VLAN
 }
+
+// Left is a network of the desired state the checker cannot join, and why. fwcheck run skips the
+// tests from it and to it.
+type Left struct {
+	Network string
+	VLAN    int
+	Why     string
+}
+
+// leftDefault says why UniFi's default network gets no namespace when another network is native.
+const leftDefault = "UniFi does not tag its default network (VLAN 1) on a port whose native network is another one"
 
 // Build computes the setup. It returns every problem it finds, one per line, and no setup if
 // there is any: a network the snapshot does not describe well enough, or one without a free address.
@@ -93,6 +105,10 @@ func Build(in Input) (*Setup, []string) {
 
 	networks := slices.SortedFunc(slices.Values(in.Networks), func(a, b spec.Network) int { return a.VLAN - b.VLAN })
 	for _, want := range networks {
+		if isDefault(in.Snapshot, want.VLAN) && s.Native != "" && want.VLAN != s.NativeVLAN {
+			s.Left = append(s.Left, Left{Network: want.Name, VLAN: want.VLAN, Why: leftDefault})
+			continue
+		}
 		ns, err := namespace(in, want, hostNum)
 		if err != nil {
 			problems = append(problems, fmt.Sprintf("%s (VLAN %d): %v", want.Name, want.VLAN, err))
@@ -126,6 +142,11 @@ func NativeCandidates(snap *snapshot.Snapshot, host Host) []snapshot.Network {
 func Subnet(n snapshot.Network) (netip.Prefix, bool) {
 	subnet, _, err := gatewayOf(n)
 	return subnet, err == nil
+}
+
+// isDefault reports whether the network with the VLAN is UniFi's default network.
+func isDefault(snap *snapshot.Snapshot, vlan int) bool {
+	return slices.ContainsFunc(snap.Networks, func(n snapshot.Network) bool { return n.VLANID == vlan && n.Default })
 }
 
 func findByName(snap *snapshot.Snapshot, name string) (snapshot.Network, bool) {

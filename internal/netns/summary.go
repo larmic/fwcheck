@@ -32,6 +32,12 @@ func WriteSummary(w io.Writer, s *Setup, src Source, native string) error {
 			}
 		}
 	}
+	if len(s.Left) > 0 {
+		b.WriteString("\nNot joined; fwcheck run skips the tests from and to these networks:\n")
+		for _, l := range s.Left {
+			fmt.Fprintf(&b, "  %4d  %s: %s\n", l.VLAN, oneLine(l.Network), l.Why)
+		}
+	}
 	if allAutoScale {
 		b.WriteString("\nUniFi may grow these subnets (auto scale, on by default): run fwcheck netns again when one changes.\n")
 	}

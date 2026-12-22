@@ -734,8 +734,9 @@ const sources = desired.networks.length;
           <Callout kind="tip">
             <p>
               Changed a network in UniFi? Export, run <code>fwcheck netns</code> again and the new script. A VLAN whose
-              namespace does not see its gateway is not tagged on the switch port. UniFi does not tag the default
-              network (VLAN 1) on a port whose native network is another one, so leave that network out of fwcheck.yaml.
+              namespace does not see its gateway is not tagged on the switch port. UniFi does not tag its default
+              network (VLAN 1) on a port whose native network is another one: netns leaves it out and says so, and
+              fwcheck run skips the tests from and to it.
             </p>
           </Callout>
         </Step>
