@@ -7,9 +7,9 @@ Humans are welcome to follow them too.
 
 fwcheck, a CLI that checks a UniFi firewall against a desired state. Go; the only dependency is
 `go.yaml.in/yaml/v3` for reading the desired state.
-`fwcheck export`, `draft`, `validate`, `plan` and `run` are implemented; the planned commands are listed in `README.md`.
+`fwcheck export`, `draft`, `validate`, `plan`, `netns` and `run` are implemented; the planned commands are listed in `README.md`.
 
-- `main.go`: command dispatch (`export`, `draft`, `validate`, `plan`, `run`, `version`, `help`), help texts in `commands.go`
+- `main.go`: command dispatch (`export`, `draft`, `validate`, `plan`, `netns`, `run`, `version`, `help`), help texts in `commands.go`
 - `config.go`: configuration from `FWCHECK_*` environment variables
 - `internal/unifi`: read-only client for the UniFi Network Integration API
 - `internal/export`: writes the dated JSON snapshot; `internal/snapshot`: its file format, reads it back
@@ -18,6 +18,10 @@ fwcheck, a CLI that checks a UniFi firewall against a desired state. Go; the onl
   from a real network (see `internal/draft/testdata`)
 - `internal/spec/validate.go`: the checks of `fwcheck validate`
 - `internal/plan`: turns a desired state into the concrete tests (`fwcheck plan`)
+- `internal/netns`: works out the network namespaces of a desired state from the snapshot and the checker's
+  interface and writes `install-netns.sh` (`fwcheck netns`); fwcheck never runs it, the person reviews and runs it.
+  Network names must only reach comments and quoted here-documents of the script (see `script_test.go`);
+  `install-netns.sh` is tested for real by `make integration`
 - `internal/run`: executes them (`fwcheck run`); network access behind the `System` interface,
   `linux.go` enters network namespaces, tested for real by `make integration` (privileged Docker)
 - Anything sent to Docker must not contain `.env`, `export/` or `fwcheck.yaml`: build contexts are
@@ -74,6 +78,7 @@ make export     # run fwcheck export locally
 make draft      # run fwcheck draft on the newest snapshot
 make validate-draft # draft from the newest snapshot and validate that draft
 make plan-draft   # draft from the newest snapshot and plan that draft
+make netns        # write install-netns.sh for ./fwcheck.yaml (on the checker)
 make site-gates # every gate of the guide (site/)
 make run-draft    # draft from the newest snapshot and run that draft (Linux, sudo)
 make vuln       # govulncheck

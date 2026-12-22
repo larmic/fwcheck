@@ -10,7 +10,7 @@ RUN_EXEC = $(if $(SUDO),-exec "$(SUDO)")
 MIN_COVERAGE ?= 80
 
 .DEFAULT_GOAL := help
-.PHONY: help go-build-binary go-build-dist check tidy-check go-test coverage integration lint vuln export draft validate validate-draft plan plan-draft run run-draft fwcheck-help site-install site-dev site-build site-gates
+.PHONY: help go-build-binary go-build-dist check tidy-check go-test coverage integration lint vuln export draft validate validate-draft plan plan-draft netns run run-draft fwcheck-help site-install site-dev site-build site-gates
 
 help: ## Outputs this help screen
 	@grep -E '(^[a-zA-Z0-9_-]+:.*?##.*$$)|(^##)' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}{printf "\033[32m%-30s\033[0m %s\n", $$1, $$2}' | sed -e 's/\[32m##/[33m/'
@@ -78,6 +78,9 @@ plan-draft: ## Drafts from the newest snapshot and shows the tests that draft re
 	@set -a; if [ -f .env ]; then . ./.env; fi; set +a; \
 	draft=$$(go run -ldflags "$(LDFLAGS)" . draft) && \
 	go run -ldflags "$(LDFLAGS)" . plan "$$draft"
+
+netns: ## Writes install-netns.sh for ./fwcheck.yaml and the newest snapshot (on the checker; review it, then run it as root)
+	go run -ldflags "$(LDFLAGS)" . netns
 
 run: ## Runs every test of ./fwcheck.yaml once as root via sudo (Linux, namespaces set up)
 	set -a; if [ -f .env ]; then . ./.env; fi; set +a; go run $(RUN_EXEC) -ldflags "$(LDFLAGS)" . run
