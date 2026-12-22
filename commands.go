@@ -31,7 +31,7 @@ func commands() []command {
 environment are read from the configuration file FWCHECK_CONFIG (default
 /etc/fwcheck/fwcheck.env), one FWCHECK_NAME=value per line. The environment wins.
 
-  show            the settings and where they come from; secrets are not shown (default)
+  show            the settings, marking those the environment overrides; secrets are not shown (default)
   mqtt            asks for the MQTT broker, tests the connection and saves it; the device fwcheck
                   appears in Home Assistant, runs with FWCHECK_MQTT_REPORT=on report to it
   unifi           asks for the console and the API key, checks the certificate and the key and

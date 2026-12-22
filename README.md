@@ -45,7 +45,7 @@ sudo fwcheck config internet     # host for tests to the internet (suggests fwch
 sudo fwcheck config mqtt         # MQTT broker for Home Assistant: tests the connection, then saves it
 sudo fwcheck config set FWCHECK_RUN_PARALLEL 8
 sudo fwcheck config unset FWCHECK_RUN_PARALLEL
-fwcheck config                   # every setting and where it comes from; secrets are not shown
+fwcheck config                   # every setting, marking those the environment overrides; secrets are not shown
 ```
 
 The file holds the API key and the MQTT password. `fwcheck config` writes it readable by root and by

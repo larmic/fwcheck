@@ -195,6 +195,25 @@ func TestConfigSetShowUnset(t *testing.T) {
 		!strings.Contains(out, "FWCHECK_MQTT_PASSWORD           (set)") || !strings.Contains(out, "FWCHECK_UNIFI_URL               –") {
 		t.Errorf("show:\n%s", out)
 	}
+	if !strings.Contains(out, "FWCHECK_MQTT_REPORT             – (the systemd unit sets it)") || strings.Contains(out, " file\n") {
+		t.Errorf("show:\n%s", out)
+	}
+
+	// a value from the environment is marked, a long fingerprint shortened
+	pin := strings.Repeat("AB", 32)
+	if _, _, err := configRun(t, path, "", false, "set", pinVar, pin); err != nil {
+		t.Fatal(err)
+	}
+	var shown bytes.Buffer
+	vars := map[string]string{"FWCHECK_CONFIG": path, "FWCHECK_INTERNET_HOST": "example.com"}
+	if err := run(context.Background(), []string{"config"}, env(vars), console{In: strings.NewReader(""), Out: &shown, Err: &bytes.Buffer{}}, time.Now); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(shown.String(), "FWCHECK_INTERNET_HOST           example.com (environment)") ||
+		!strings.Contains(shown.String(), "FWCHECK_UNIFI_CERT_FINGERPRINT  ABABABAB…ABABABAB\n") {
+		t.Errorf("show:\n%s", shown.String())
+	}
+
 	if _, _, err := configRun(t, path, "", false, "unset", "FWCHECK_INTERNET_HOST"); err != nil {
 		t.Fatal(err)
 	}

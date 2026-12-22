@@ -18,33 +18,34 @@ import (
 	"github.com/larmic/fwcheck/internal/unifi"
 )
 
-// variable is a setting of fwcheck. Secret ones are never shown.
+// variable is a setting of fwcheck. Secret ones are never shown; unset says why an empty one is fine.
 type variable struct {
 	name   string
 	secret bool
+	unset  string
 }
 
 // variables are the settings the configuration file can hold, in the order config show lists them.
 var variables = []variable{
-	{"FWCHECK_UNIFI_URL", false},
-	{"FWCHECK_UNIFI_API_KEY", true},
-	{pinVar, false},
-	{"FWCHECK_UNIFI_SITE", false},
-	{"FWCHECK_UNIFI_TIMEOUT", false},
-	{"FWCHECK_EXPORT_DIR", false},
-	{"FWCHECK_NETNS_PREFIX", false},
-	{"FWCHECK_INTERNET_HOST", false},
-	{"FWCHECK_INTERNET_PORTS", false},
-	{"FWCHECK_RUN_TIMEOUT", false},
-	{"FWCHECK_RUN_PARALLEL", false},
-	{"FWCHECK_MQTT_URL", false},
-	{"FWCHECK_MQTT_USERNAME", false},
-	{"FWCHECK_MQTT_PASSWORD", true},
-	{"FWCHECK_MQTT_TOPIC", false},
-	{"FWCHECK_MQTT_REPORT", false},
+	{name: "FWCHECK_UNIFI_URL"},
+	{name: "FWCHECK_UNIFI_API_KEY", secret: true},
+	{name: pinVar},
+	{name: "FWCHECK_UNIFI_SITE"},
+	{name: "FWCHECK_UNIFI_TIMEOUT"},
+	{name: "FWCHECK_EXPORT_DIR"},
+	{name: "FWCHECK_NETNS_PREFIX"},
+	{name: "FWCHECK_INTERNET_HOST"},
+	{name: "FWCHECK_INTERNET_PORTS"},
+	{name: "FWCHECK_RUN_TIMEOUT"},
+	{name: "FWCHECK_RUN_PARALLEL"},
+	{name: "FWCHECK_MQTT_URL"},
+	{name: "FWCHECK_MQTT_USERNAME"},
+	{name: "FWCHECK_MQTT_PASSWORD", secret: true},
+	{name: "FWCHECK_MQTT_TOPIC"},
+	{name: "FWCHECK_MQTT_REPORT", unset: "the systemd unit sets it"},
 }
 
-// runConfigCmd shows or changes the configuration file: show (the default), mqtt and unifi ask
+// runConfigCmd shows or changes the configuration file: show (the default), unifi, internet and mqtt ask
 // for their settings and test them before saving, set and unset change one value.
 func runConfigCmd(ctx context.Context, args []string, getenv func(string) string, con console) error {
 	path := envOr(getenv, "FWCHECK_CONFIG", configfile.DefaultPath)
@@ -83,19 +84,23 @@ func configShow(path string, getenv func(string) string, con console) error {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Configuration file: %s\n\n", path)
 	for _, v := range variables {
-		value, source := getenv(v.name), "environment"
+		value, note := getenv(v.name), " (environment)" // only an override of the file is worth a note
 		if value == "" || value == file[v.name] {
-			value, source = file[v.name], "file"
+			value, note = file[v.name], ""
 		}
-		if value == "" {
-			value, source = "–", ""
-		}
-		if v.secret && source != "" {
+		switch {
+		case value == "" && v.unset != "":
+			value = "– (" + v.unset + ")"
+		case value == "":
+			value = "–"
+		case v.secret:
 			value = "(set)"
+		case v.name == pinVar && len(value) > 20:
+			value = value[:8] + "…" + value[len(value)-8:]
 		}
-		fmt.Fprintf(&b, "  %-31s %-42s %s\n", v.name, value, source)
+		fmt.Fprintf(&b, "  %-31s %s%s\n", v.name, value, note)
 	}
-	b.WriteString("\nThe environment wins over the file. Change the file with fwcheck config mqtt, unifi, set or unset.\n")
+	b.WriteString("\nThe environment wins over the file. Change the file with fwcheck config unifi, internet, mqtt, set or unset.\n")
 	_, err = io.WriteString(con.Out, b.String())
 	return err
 }
