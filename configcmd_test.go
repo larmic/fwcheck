@@ -150,11 +150,11 @@ func TestRunReportsToMQTT(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "1 test(s) failed") {
 		t.Fatalf("err = %v, want the failed test", err)
 	}
-	if len(*sent) != 6 {
-		t.Fatalf("sent %d messages, want the discovery of 5 entities and the state", len(*sent))
+	if len(*sent) != 7 {
+		t.Fatalf("sent %d messages, want the discovery of 6 entities and the state", len(*sent))
 	}
-	state := string((*sent)[5].Payload)
-	if (*sent)[5].Topic != "fwcheck/state" || !strings.Contains(state, `"status":"failed"`) ||
+	state := string((*sent)[6].Payload)
+	if (*sent)[6].Topic != "fwcheck/state" || !strings.Contains(state, `"status":"failed"`) ||
 		!strings.Contains(state, `"failures":["Home → IoT tcp/443: expected block, got connected (line 7)"]`) {
 		t.Errorf("state %s", state)
 	}
@@ -245,7 +245,7 @@ func TestConfigMQTT(t *testing.T) {
 	if err != nil {
 		t.Fatalf("%v\n%s", err, stderr)
 	}
-	if len(*sent) != 5 || !strings.HasSuffix((*sent)[0].Topic, "/config") || !strings.HasSuffix((*sent)[4].Topic, "/config") ||
+	if len(*sent) != 6 || !strings.HasSuffix((*sent)[0].Topic, "/config") || !strings.HasSuffix((*sent)[5].Topic, "/config") ||
 		!strings.Contains(stderr, "Testing the connection to ha:1883 … ok") || !strings.Contains(stderr, "shows the device fwcheck") {
 		t.Errorf("want the discovery messages and no state: %v\n%s", *sent, stderr)
 	}

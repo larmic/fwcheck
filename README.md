@@ -496,6 +496,7 @@ Assistant finds the result by MQTT discovery: a device **fwcheck** with
 | Failed tests  | sensor                   | number                                              |
 | Passed tests  | sensor                   | number                                              |
 | Skipped tests | sensor                   | number                                              |
+| Failures      | sensor                   | `none`, or e.g. `2 failed: IoT → Home tcp/443: …; …`, cut at 255 characters. A state, so the logbook (Activity) and the history show what went wrong |
 | Last run      | sensor, `timestamp`      | when the last run ended                             |
 
 The discovery messages (`homeassistant/…/config`) and the result (`<topic>/state`, JSON) are

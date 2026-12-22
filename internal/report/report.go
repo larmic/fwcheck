@@ -7,7 +7,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/larmic/fwcheck/internal/mqtt"
 )
@@ -22,6 +24,9 @@ const ExpireAfter = 2 * time.Hour
 
 // maxFailures limits the failures listed in the state message; the count is always complete.
 const maxFailures = 20
+
+// maxStateLen is the longest state Home Assistant accepts (characters); a longer one is rejected.
+const maxStateLen = 255
 
 // Summary is the outcome of a run.
 type Summary struct {
@@ -40,6 +45,7 @@ type state struct {
 	Skipped   int      `json:"skipped"`
 	Failures  []string `json:"failures"`
 	More      int      `json:"failures_not_listed"`
+	Text      string   `json:"failures_text"` // the state of the entity Failures: "none" or "2 failed: …"
 	Finished  string   `json:"finished"`
 	DurationS int      `json:"duration_s"`
 }
@@ -69,6 +75,7 @@ func Messages(topic string, s Summary) ([]mqtt.Message, error) {
 	if st.Failures == nil {
 		st.Failures = []string{}
 	}
+	st.Text = failuresText(s.Failed, s.Failures)
 	if len(st.Failures) > maxFailures {
 		st.More = len(st.Failures) - maxFailures
 		st.Failures = st.Failures[:maxFailures]
@@ -81,6 +88,24 @@ func Messages(topic string, s Summary) ([]mqtt.Message, error) {
 		return nil, fmt.Errorf("state: %w", err)
 	}
 	return append(msgs, mqtt.Message{Topic: topic + "/state", Payload: payload, Retain: true}), nil
+}
+
+// failuresText is the failures as one line Home Assistant can keep as a state: its logbook and history
+// record state changes only, not attributes, so this is what shows there what went wrong. Cut at the
+// state's length limit; the attribute failures of Firewall keeps up to 20 lines in full.
+func failuresText(failed int, failures []string) string {
+	if failed == 0 {
+		return "none"
+	}
+	text := fmt.Sprintf("%d failed", failed)
+	if len(failures) > 0 {
+		text += ": " + strings.Join(failures, "; ")
+	}
+	if utf8.RuneCountInString(text) <= maxStateLen {
+		return text
+	}
+	runes := []rune(text)
+	return string(runes[:maxStateLen-1]) + "…"
 }
 
 // Discovery returns the retained discovery messages alone: they create the device and its
@@ -116,6 +141,11 @@ func Discovery(topic, version string) ([]mqtt.Message, error) {
 		{"sensor", "skipped", map[string]any{
 			"name": "Skipped tests", "icon": "mdi:shield-off-outline", "state_class": "measurement",
 			"value_template": "{{ value_json.skipped }}", "expire_after": expire,
+		}},
+		// the reasons as a state, so they reach the logbook ("Activity") and the history
+		{"sensor", "failures", map[string]any{
+			"name": "Failures", "icon": "mdi:alert-circle-outline",
+			"value_template": "{{ value_json.failures_text }}", "expire_after": expire,
 		}},
 		// no expiry: when the checker stops, this still tells since when
 		{"sensor", "last_run", map[string]any{
