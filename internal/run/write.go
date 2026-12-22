@@ -26,6 +26,19 @@ func Counts(results []Result) (passed, failed, skipped int) {
 	return passed, failed, skipped
 }
 
+// NotPresent lists the devices whose tests were skipped because they did not answer in their own
+// network (off or asleep), sorted.
+func NotPresent(results []Result) []string {
+	var names []string
+	for _, r := range results {
+		if r.NotPresent && !slices.Contains(names, r.To) {
+			names = append(names, r.To)
+		}
+	}
+	slices.Sort(names)
+	return names
+}
+
 // Write prints the results per source network like the plan: one row per target, expected
 // result and status, with the ports. Failed and skipped rows say why.
 func Write(w io.Writer, p *plan.Plan, results []Result) error {
@@ -34,6 +47,9 @@ func Write(w io.Writer, p *plan.Plan, results []Result) error {
 
 	passed, failed, skipped := Counts(results)
 	pr("%d tests: %d passed, %d failed, %d skipped\n", len(results), passed, failed, skipped)
+	if absent := NotPresent(results); len(absent) > 0 {
+		pr("not present, their tests skipped: %s\n", strings.Join(absent, ", "))
+	}
 
 	targetW := 0
 	for _, r := range results {

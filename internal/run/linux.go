@@ -73,11 +73,11 @@ func (s *linuxSystem) Network(name string, vlan int) (Network, error) {
 		if err != nil {
 			return fmt.Errorf("list interfaces: %w", err)
 		}
-		addr, ok := firstIPv4(ifaces, func(i net.Interface) ([]net.Addr, error) { return i.Addrs() })
+		prefix, iface, ok := firstIPv4(ifaces, func(i net.Interface) ([]net.Addr, error) { return i.Addrs() })
 		if !ok {
 			return errors.New("no interface with an IPv4 address")
 		}
-		n.Addr = addr
+		n.Addr, n.Prefix, n.Iface = prefix.Addr(), prefix.Masked(), iface
 		// thread-self: the routes of the namespace this thread is in, not those of the process
 		if route, err := os.ReadFile("/proc/thread-self/net/route"); err == nil {
 			n.Gateway, _ = defaultGateway(route)

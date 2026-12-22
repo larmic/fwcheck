@@ -280,6 +280,10 @@ func (n siteExampleNetwork) name(from testrun.Network, addr netip.Addr) string {
 	return ""
 }
 
+func (siteExampleNetwork) Present(context.Context, testrun.Network, netip.Addr) (bool, error) {
+	return true, nil
+}
+
 func (siteExampleNetwork) Resolve(context.Context, string) (netip.Addr, error) {
 	return netip.Addr{}, fmt.Errorf("not used: FWCHECK_INTERNET_HOST is not set in the example")
 }

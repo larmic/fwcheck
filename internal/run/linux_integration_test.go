@@ -31,8 +31,19 @@ func TestLinuxSystem(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if home.Addr != netip.MustParseAddr("10.10.0.2") || home.Gateway != netip.MustParseAddr("10.10.0.1") {
+	if home.Addr != netip.MustParseAddr("10.10.0.2") || home.Gateway != netip.MustParseAddr("10.10.0.1") ||
+		home.Prefix != netip.MustParsePrefix("10.10.0.0/24") || home.Iface != "v10" {
 		t.Fatalf("Home = %+v", home)
+	}
+
+	// ARP inside the network: the router answers for its address, nobody for .99
+	for addr, want := range map[string]bool{"10.10.0.1": true, "10.10.0.99": false} {
+		ctx, cancel := context.WithTimeout(context.Background(), 1500*time.Millisecond)
+		present, err := sys.Present(ctx, home, netip.MustParseAddr(addr))
+		cancel()
+		if err != nil || present != want {
+			t.Errorf("Present(%s) = %v %v, want %v", addr, present, err, want)
+		}
 	}
 
 	own := func(a netip.Addr) bool { return a == home.Addr || a == iot.Addr }

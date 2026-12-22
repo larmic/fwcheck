@@ -47,8 +47,10 @@ func (p Port) String() string { return p.Proto + "/" + strconv.Itoa(p.Num) }
 type Network struct {
 	Name    string
 	VLAN    int
-	Addr    netip.Addr // the checker's own address in the VLAN
-	Gateway netip.Addr // the default gateway of the VLAN, i.e. the UniFi gateway
+	Addr    netip.Addr   // the checker's own address in the VLAN
+	Prefix  netip.Prefix // the subnet of the VLAN, as the checker's address shows it
+	Iface   string       // the checker's interface in the VLAN
+	Gateway netip.Addr   // the default gateway of the VLAN, i.e. the UniFi gateway
 }
 
 // System is the access to the networks.
@@ -61,6 +63,9 @@ type System interface {
 	Probe(ctx context.Context, from Network, p Port, addr netip.Addr) Outcome
 	// Resolve looks up a host name.
 	Resolve(ctx context.Context, host string) (netip.Addr, error)
+	// Present asks with ARP inside the network whether addr answers there, i.e. whether a device
+	// with that address is on; no firewall is in between. It gives up when ctx is done.
+	Present(ctx context.Context, in Network, addr netip.Addr) (bool, error)
 }
 
 // Options configure a run.
@@ -90,6 +95,8 @@ type Result struct {
 	Status  Status
 	Outcome Outcome
 	Reason  string // why a test failed or was skipped
+	// NotPresent marks a test skipped because its target device did not answer in its own network
+	NotPresent bool
 }
 
 // Run executes every test of p once and returns the results in the order of the plan.
@@ -114,11 +121,15 @@ func Run(ctx context.Context, sys System, s *spec.Spec, p *plan.Plan, opts Optio
 		return nil, fmt.Errorf("cannot join any network, is fwcheck-netns.service running?\n  %s", strings.Join(missing, "\n  "))
 	}
 
-	r := &runner{sys: sys, opts: opts, networks: networks, notJoined: notJoined, devices: make(map[string]spec.Device)}
+	r := &runner{
+		sys: sys, opts: opts, networks: networks, notJoined: notJoined,
+		devices: make(map[string]spec.Device), absent: make(map[string]string),
+	}
 	for _, d := range s.Devices {
 		r.devices[d.Name] = d
 	}
 	r.resolveInternet(ctx)
+	r.checkPresence(ctx, p.Tests)
 
 	results := make([]Result, len(p.Tests))
 	for i, t := range p.Tests {
@@ -157,6 +168,7 @@ type runner struct {
 	networks    map[string]Network
 	notJoined   map[string]string // network → why the checker could not join it
 	devices     map[string]spec.Device
+	absent      map[string]string // device → why its tests are skipped: it did not answer in its network
 	internet    netip.Addr
 	internetErr string
 }
@@ -172,6 +184,72 @@ func (r *runner) resolveInternet(ctx context.Context) {
 		return
 	}
 	r.internet = addr
+}
+
+// checkPresence asks once per run, before any test, whether every device that is a target answers
+// in its own network: with ARP from the checker's namespace in that network, so without the firewall
+// in between. A device that does not answer is off or asleep; a test to it would time out whatever
+// the firewall does, so it says nothing: its tests are skipped. A device in a network the checker
+// does not join, or a check that fails, is tested as before.
+func (r *runner) checkPresence(ctx context.Context, tests []plan.Test) {
+	type check struct {
+		device string
+		addr   netip.Addr
+		in     Network
+	}
+	var checks []check
+	seen := make(map[string]bool)
+	for _, t := range tests {
+		if seen[t.To] {
+			continue
+		}
+		seen[t.To] = true
+		addr, ok := r.deviceAddr(t.To)
+		if !ok {
+			continue
+		}
+		for _, n := range r.networks {
+			if n.Prefix.IsValid() && n.Prefix.Contains(addr) {
+				checks = append(checks, check{t.To, addr, n})
+				break
+			}
+		}
+	}
+
+	var mu sync.Mutex
+	var wg sync.WaitGroup
+	sem := make(chan struct{}, max(1, r.opts.Parallel))
+	for _, c := range checks {
+		wg.Add(1)
+		sem <- struct{}{}
+		go func() {
+			defer func() { <-sem; wg.Done() }()
+			checkCtx, cancel := context.WithTimeout(ctx, r.opts.Timeout)
+			defer cancel()
+			present, err := r.sys.Present(checkCtx, c.in, c.addr)
+			if err != nil || present {
+				return // tested as before: a failed check proves nothing
+			}
+			mu.Lock()
+			r.absent[c.device] = fmt.Sprintf("%s does not answer in %s (ARP): off or asleep", c.device, c.in.Name)
+			mu.Unlock()
+		}()
+	}
+	wg.Wait()
+}
+
+// deviceAddr is the address a device is tested at: its first IPv4 address.
+func (r *runner) deviceAddr(name string) (netip.Addr, bool) {
+	d, ok := r.devices[name]
+	if !ok {
+		return netip.Addr{}, false
+	}
+	for _, a := range d.Addresses {
+		if ip, err := netip.ParseAddr(a); err == nil && ip.Is4() {
+			return ip, true
+		}
+	}
+	return netip.Addr{}, false
 }
 
 func (r *runner) port(s string) Port {
@@ -222,6 +300,10 @@ func (r *runner) test(ctx context.Context, res *Result) {
 		res.Status, res.Reason = Skipped, reason
 		return
 	}
+	if reason, ok := r.absent[res.To]; ok {
+		res.Status, res.Reason, res.NotPresent = Skipped, reason, true
+		return
+	}
 
 	probeCtx, cancel := context.WithTimeout(ctx, r.opts.Timeout)
 	defer cancel()
@@ -268,10 +350,8 @@ func (r *runner) target(from Network, to string, p Port) (addr netip.Addr, own b
 		}
 		return r.internet, false, ""
 	}
-	for _, a := range r.devices[to].Addresses {
-		if ip, err := netip.ParseAddr(a); err == nil && ip.Is4() {
-			return ip, false, ""
-		}
+	if ip, ok := r.deviceAddr(to); ok {
+		return ip, false, ""
 	}
 	return netip.Addr{}, false, "device has no IPv4 address; resolving MAC addresses via UniFi is not supported yet"
 }

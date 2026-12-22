@@ -32,6 +32,7 @@ const maxStateLen = 255
 type Summary struct {
 	Passed, Failed, Skipped int
 	Failures                []string // one line per failed test, e.g. "IoT → Home tcp/443: expected block, got connected (line 58)"
+	NotPresent              []string // devices that did not answer in their network, their tests skipped
 	Finished                time.Time
 	Duration                time.Duration
 	Version                 string // of fwcheck
@@ -46,6 +47,7 @@ type state struct {
 	Failures  []string `json:"failures"`
 	More      int      `json:"failures_not_listed"`
 	Text      string   `json:"failures_text"` // the state of the entity Failures: "none" or "2 failed: …"
+	Absent    []string `json:"not_present"`   // devices off or asleep: their tests were skipped
 	Finished  string   `json:"finished"`
 	DurationS int      `json:"duration_s"`
 }
@@ -76,6 +78,10 @@ func Messages(topic string, s Summary) ([]mqtt.Message, error) {
 		st.Failures = []string{}
 	}
 	st.Text = failuresText(s.Failed, s.Failures)
+	st.Absent = s.NotPresent
+	if st.Absent == nil {
+		st.Absent = []string{}
+	}
 	if len(st.Failures) > maxFailures {
 		st.More = len(st.Failures) - maxFailures
 		st.Failures = st.Failures[:maxFailures]
@@ -127,7 +133,7 @@ func Discovery(topic, version string) ([]mqtt.Message, error) {
 			"device_class":             "problem",
 			"value_template":           "{{ 'ON' if value_json.failed > 0 else 'OFF' }}",
 			"json_attributes_topic":    stateTopic,
-			"json_attributes_template": "{{ {'failures': value_json.failures, 'failures_not_listed': value_json.failures_not_listed} | tojson }}",
+			"json_attributes_template": "{{ {'failures': value_json.failures, 'failures_not_listed': value_json.failures_not_listed, 'not_present': value_json.not_present} | tojson }}",
 			"expire_after":             expire,
 		}},
 		{"sensor", "failed", map[string]any{

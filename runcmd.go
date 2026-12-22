@@ -102,6 +102,7 @@ func reportMQTT(ctx context.Context, cfg *mqttConfig, results []testrun.Result, 
 	summary := report.Summary{
 		Passed: passed, Failed: failed, Skipped: skipped,
 		Finished: time.Now(), Duration: time.Since(started), Version: version,
+		NotPresent: testrun.NotPresent(results),
 	}
 	for _, r := range results {
 		if r.Status == testrun.Failed {

@@ -55,7 +55,11 @@ const items: { q: string; a: string }[] = [
   },
   {
     q: 'An allow test to a device fails',
-    a: 'The device may be offline or drop packets itself: a silent device looks blocked. Run the tests while your devices are on.',
+    a: 'fwcheck checked that the device answers in its own network, so it is on: the firewall or the device itself drops the packet. A device whose own firewall drops silently looks blocked. Is the device in a network without namespace? Then it is not checked, and it may simply be off.',
+  },
+  {
+    q: 'Tests to a device are skipped: "does not answer … off or asleep"',
+    a: 'Before the tests fwcheck asks every device with ARP in its own network. No answer means it is off or asleep, e.g. a printer at night: a test to it would time out whatever the firewall does. The run lists it under "not present", Home Assistant as the attribute not_present of Firewall. It is tested again in the next run it is on.',
   },
 ];
 ---

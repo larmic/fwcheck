@@ -922,6 +922,13 @@ const sources = desired.networks.length;
                   as blocked.
                 </li>
                 <li>
+                  <strong>Is the device there?</strong> A device that is off or asleep does not answer either, which
+                  would look blocked. So before the tests fwcheck asks once per device with ARP, from its namespace in
+                  the device's own network: ARP stays inside the VLAN, no firewall is in between. A device that does not
+                  answer is listed as <em>not present</em> and its tests are skipped; the tests themselves still go
+                  through the firewall.
+                </li>
+                <li>
                   <strong>UDP</strong> to real targets is only tested on port 53, with a DNS query; other UDP ports are
                   skipped. Between networks any UDP port works.
                 </li>
@@ -935,7 +942,9 @@ const sources = desired.networks.length;
               <h3>Limits</h3>
               <ul>
                 <li>
-                  An offline device looks blocked: a block test passes, an allow test fails. Run with your devices on.
+                  A device in a network without namespace (e.g. Management) cannot be asked: it is tested as before, and
+                  if it is off, it looks blocked. A device that is never on is never tested; the run lists it as not
+                  present.
                 </li>
                 <li>A device's own firewall that silently drops looks the same as UniFi blocking.</li>
                 <li>Devices with only a MAC or IPv6 address are skipped; IPv6 and ICMP are not tested.</li>

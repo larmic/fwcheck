@@ -492,7 +492,7 @@ Assistant finds the result by MQTT discovery: a device **fwcheck** with
 
 | Entity        | Type                     | Value                                               |
 |---------------|--------------------------|-----------------------------------------------------|
-| Firewall      | binary sensor, `problem` | Problem when a test failed; the failed tests as attributes (up to 20) |
+| Firewall      | binary sensor, `problem` | Problem when a test failed; the failed tests (up to 20) and the devices not present as attributes |
 | Failed tests  | sensor                   | number                                              |
 | Passed tests  | sensor                   | number                                              |
 | Skipped tests | sensor                   | number                                              |
@@ -524,8 +524,17 @@ so every message is acknowledged. A broker that cannot be reached or refuses mak
   works the same way. To test every port, use a host of your own that refuses closed ports (a
   TCP reset, e.g. a small VPS without a firewall that drops) and set `FWCHECK_INTERNET_PORTS=all`.
 * `tcp/random` and `udp/random` use one random port from 20000–59999 per run.
-* An offline device does not answer either and therefore looks blocked: an `allow` test to it fails,
-  a `block` test passes. Run with the devices online.
+* **Is the device there?** A device that is off or asleep does not answer either and would look
+  blocked: an `allow` test to it would fail, a `block` test would pass without proving anything. So
+  before the tests, `run` asks every device that is a target once with ARP, from the checker's
+  namespace in the network whose subnet holds the device's address. ARP stays inside the VLAN; no
+  firewall is in between, so this only tells whether the device is on. A device that does not answer
+  within `FWCHECK_RUN_TIMEOUT` (ARP repeated every second) is *not present*: its tests are skipped with
+  "does not answer in <network> (ARP): off or asleep", the output lists it below the counts, and Home
+  Assistant gets it as the attribute `not_present` of *Firewall*. The tests themselves still go
+  through the firewall from the source network. A device in a network without namespace (e.g. the
+  default network left out by `fwcheck netns`), or a check that fails, is tested as before; then an
+  offline device still looks blocked. A device that is never on is never tested: watch the list.
 * Devices given only by MAC address are skipped for now; resolving them via UniFi comes later.
 
 ### Testing the namespace code

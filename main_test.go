@@ -595,6 +595,10 @@ func (fakeNetworks) Probe(_ context.Context, from testrun.Network, _ testrun.Por
 	return testrun.TimedOut
 }
 
+func (fakeNetworks) Present(context.Context, testrun.Network, netip.Addr) (bool, error) {
+	return true, nil
+}
+
 func (fakeNetworks) Resolve(context.Context, string) (netip.Addr, error) {
 	return netip.Addr{}, errors.New("no DNS in tests")
 }

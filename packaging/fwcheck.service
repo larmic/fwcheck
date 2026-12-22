@@ -10,11 +10,12 @@ Type=oneshot
 ExecStart=/usr/bin/fwcheck run /etc/fwcheck/fwcheck.yaml
 # report to Home Assistant, if fwcheck config mqtt set it up; a run by hand does not
 Environment=FWCHECK_MQTT_REPORT=on
-# root, but only with what fwcheck needs: enter namespaces, open test ports below 1024
-CapabilityBoundingSet=CAP_SYS_ADMIN CAP_NET_BIND_SERVICE
+# root, but only with what fwcheck needs: enter namespaces, open test ports below 1024, ask devices
+# with ARP whether they are on (AF_PACKET)
+CapabilityBoundingSet=CAP_SYS_ADMIN CAP_NET_BIND_SERVICE CAP_NET_RAW
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes
 RestrictNamespaces=net
-RestrictAddressFamilies=AF_INET AF_INET6 AF_NETLINK AF_UNIX
+RestrictAddressFamilies=AF_INET AF_INET6 AF_NETLINK AF_UNIX AF_PACKET

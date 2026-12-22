@@ -14,7 +14,8 @@ var finished = time.Date(2026, 12, 22, 13, 0, 12, 0, time.FixedZone("CET", 3600)
 func TestMessages(t *testing.T) {
 	msgs, err := Messages("fwcheck", Summary{
 		Passed: 297, Failed: 2, Skipped: 104, Finished: finished, Duration: 41400 * time.Millisecond, Version: "v1.2.3",
-		Failures: []string{"IoT → Home tcp/443: expected block, got connected (line 58)", "IoT → Home tcp/22: expected block, got connected (line 58)"},
+		NotPresent: []string{"printer"},
+		Failures:   []string{"IoT → Home tcp/443: expected block, got connected (line 58)", "IoT → Home tcp/22: expected block, got connected (line 58)"},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -43,6 +44,9 @@ func TestMessages(t *testing.T) {
 	if err := json.Unmarshal(msgs[0].Payload, &firewall); err != nil {
 		t.Fatal(err)
 	}
+	if tmpl, _ := firewall["json_attributes_template"].(string); !strings.Contains(tmpl, "'not_present': value_json.not_present") {
+		t.Errorf("firewall attributes = %s, want the devices not present", tmpl)
+	}
 	if firewall["unique_id"] != "fwcheck_firewall" || firewall["state_topic"] != "fwcheck/state" || firewall["device_class"] != "problem" ||
 		firewall["expire_after"] != float64(7200) || firewall["device"].(map[string]any)["sw_version"] != "v1.2.3" {
 		t.Errorf("firewall entity = %v", firewall)
@@ -62,7 +66,7 @@ func TestMessages(t *testing.T) {
 		t.Errorf("last run = %v, want a timestamp that never expires", lastRun)
 	}
 
-	wantState := `{"status":"failed","passed":297,"failed":2,"skipped":104,"failures":["IoT → Home tcp/443: expected block, got connected (line 58)","IoT → Home tcp/22: expected block, got connected (line 58)"],"failures_not_listed":0,"failures_text":"2 failed: IoT → Home tcp/443: expected block, got connected (line 58); IoT → Home tcp/22: expected block, got connected (line 58)","finished":"2026-12-22T12:00:12Z","duration_s":41}`
+	wantState := `{"status":"failed","passed":297,"failed":2,"skipped":104,"failures":["IoT → Home tcp/443: expected block, got connected (line 58)","IoT → Home tcp/22: expected block, got connected (line 58)"],"failures_not_listed":0,"failures_text":"2 failed: IoT → Home tcp/443: expected block, got connected (line 58); IoT → Home tcp/22: expected block, got connected (line 58)","not_present":["printer"],"finished":"2026-12-22T12:00:12Z","duration_s":41}`
 	if got := string(msgs[6].Payload); got != wantState {
 		t.Errorf("state = %s\nwant    %s", got, wantState)
 	}
@@ -78,7 +82,7 @@ func TestMessagesState(t *testing.T) {
 		s    Summary
 		want string // part of the state
 	}{
-		{"all passed", Summary{Passed: 3}, `"status":"ok","passed":3,"failed":0,"skipped":0,"failures":[],"failures_not_listed":0,"failures_text":"none"`},
+		{"all passed", Summary{Passed: 3}, `"status":"ok","passed":3,"failed":0,"skipped":0,"failures":[],"failures_not_listed":0,"failures_text":"none","not_present":[]`},
 		{"many failures", Summary{Failed: 25, Failures: many}, `"failures_not_listed":5`},
 		{"many failures as text", Summary{Failed: 25, Failures: many}, `"failures_text":"25 failed: failure 0; failure 1; `},
 	}

@@ -24,6 +24,9 @@ func TestLinuxSystemWithoutNamespace(t *testing.T) {
 	if got := sys.Probe(context.Background(), Network{VLAN: 4093}, Port{"tcp", 1}, netip.MustParseAddr("192.0.2.1")); got != Unreachable {
 		t.Errorf("Probe = %v, want unreachable", got)
 	}
+	if _, err := sys.Present(context.Background(), Network{VLAN: 4093, Iface: "fwc4093"}, netip.MustParseAddr("192.0.2.1")); err == nil {
+		t.Error("Present: want error")
+	}
 	if _, err := sys.Resolve(context.Background(), "name.invalid"); err == nil {
 		t.Error("Resolve: want error for .invalid")
 	}

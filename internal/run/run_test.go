@@ -27,7 +27,10 @@ type fakeSystem struct {
 	closed    int
 	listenErr error
 	resolved  netip.Addr
-	probes    []string // "from → addr port"
+	probes    []string        // "from → addr port"
+	absent    map[string]bool // addresses that do not answer ARP
+	presentEr error           // the error of every presence check
+	asked     []string        // "network addr" of every presence check
 }
 
 func (f *fakeSystem) Network(name string, vlan int) (Network, error) {
@@ -37,6 +40,7 @@ func (f *fakeSystem) Network(name string, vlan int) (Network, error) {
 	return Network{
 		Name: name, VLAN: vlan,
 		Addr:    netip.MustParseAddr(fmt.Sprintf("10.0.%d.2", vlan)),
+		Prefix:  netip.MustParsePrefix(fmt.Sprintf("10.0.%d.0/24", vlan)),
 		Gateway: netip.MustParseAddr(fmt.Sprintf("10.0.%d.1", vlan)),
 	}, nil
 }
@@ -61,6 +65,13 @@ func (f *fakeSystem) Probe(_ context.Context, from Network, p Port, addr netip.A
 		return o
 	}
 	return TimedOut
+}
+
+func (f *fakeSystem) Present(_ context.Context, in Network, addr netip.Addr) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.asked = append(f.asked, in.Name+" "+addr.String())
+	return !f.absent[addr.String()], f.presentEr
 }
 
 func (f *fakeSystem) Resolve(_ context.Context, host string) (netip.Addr, error) {
@@ -319,4 +330,68 @@ func TestOutcomeString(t *testing.T) {
 			t.Errorf("%d = %q", o, o.String())
 		}
 	}
+}
+
+// TestRunPresence: a device that does not answer ARP in its own network is off or asleep; its tests are
+// skipped, block ones included, since a timeout would say nothing about the firewall.
+func TestRunPresence(t *testing.T) {
+	s := desired()
+	s.Devices = append(s.Devices, spec.Device{Name: "printer", Addresses: []string{"10.0.30.40"}}, spec.Device{Name: "far", Addresses: []string{"192.0.2.9"}})
+	s.Expect = append(s.Expect,
+		spec.Expectation{From: []string{"Home"}, To: []string{"printer"}, Ports: []string{"tcp/631"}, Allow: true, Line: 8},
+		spec.Expectation{From: []string{"Home"}, To: []string{"printer"}, Ports: []string{"tcp/80"}, Allow: false, Line: 9},
+		spec.Expectation{From: []string{"Home"}, To: []string{"far"}, Ports: []string{"tcp/22"}, Allow: false, Line: 10},
+	)
+	p := plan.Build(s)
+
+	t.Run("off", func(t *testing.T) {
+		sys := &fakeSystem{absent: map[string]bool{"10.0.30.40": true}, outcomes: map[string]Outcome{"10.0.10.20 tcp/445": Refused}}
+		results, err := Run(context.Background(), sys, s, p, Options{RandomPort: 30000, Parallel: 2, Timeout: time.Second})
+		if err != nil {
+			t.Fatal(err)
+		}
+		const why = "printer does not answer in IoT (ARP): off or asleep"
+		for _, port := range []string{"tcp/631", "tcp/80"} {
+			if got := find(t, results, "Home", "printer", port); got.Status != Skipped || got.Reason != why || !got.NotPresent {
+				t.Errorf("Home → printer %s = %+v, want skipped: %s", port, got, why)
+			}
+		}
+		if got := find(t, results, "Home", "nas", "tcp/445"); got.Status != Passed || got.NotPresent {
+			t.Errorf("Home → nas = %+v, want tested: it answers", got)
+		}
+		if got := find(t, results, "Home", "far", "tcp/22"); got.Status != Passed {
+			t.Errorf("Home → far = %+v, want tested as before: no network of the checker holds it", got)
+		}
+		if slices.ContainsFunc(sys.probes, func(p string) bool { return strings.Contains(p, "10.0.30.40") }) {
+			t.Errorf("probed a device that is not there: %v", sys.probes)
+		}
+		// asked once per device, in its own network; never for networks, the gateway or the internet
+		slices.Sort(sys.asked)
+		if want := []string{"Home 10.0.10.20", "IoT 10.0.30.40"}; !slices.Equal(sys.asked, want) {
+			t.Errorf("asked = %v, want %v", sys.asked, want)
+		}
+		if got := NotPresent(results); !slices.Equal(got, []string{"printer"}) {
+			t.Errorf("NotPresent = %v", got)
+		}
+		var buf bytes.Buffer
+		if err := Write(&buf, p, results); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(buf.String(), " skipped\nnot present, their tests skipped: printer\n") {
+			t.Errorf("want the devices not present below the counts:\n%s", buf.String())
+		}
+	})
+	t.Run("check fails", func(t *testing.T) {
+		sys := &fakeSystem{absent: map[string]bool{"10.0.30.40": true}, presentEr: errors.New("arp socket: operation not permitted")}
+		results, err := Run(context.Background(), sys, s, p, Options{RandomPort: 30000, Timeout: time.Second})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := find(t, results, "Home", "printer", "tcp/631"); got.Status != Failed || got.NotPresent {
+			t.Errorf("Home → printer = %+v, want tested as before: a failed check proves nothing", got)
+		}
+		if len(NotPresent(results)) != 0 {
+			t.Errorf("NotPresent = %v", NotPresent(results))
+		}
+	})
 }
