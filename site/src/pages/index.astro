@@ -970,7 +970,7 @@ const sources = desired.networks.length;
           title="Run it every hour"
           icon="clock"
           summary="a systemd timer"
-          lead="Let systemd run the tests every hour, keep every result in the journal and tell you when one fails."
+          lead="Let systemd run the tests every hour and keep every result in the journal."
           input="one manual run"
           output="a timer"
         >
@@ -996,8 +996,6 @@ const sources = desired.networks.length;
               <li>
                 a failed test fails the unit: it shows up in <code>systemctl --failed</code>
               </li>
-              <li>Home Assistant or a push message tells you</li>
-              <li>the journal keeps the output of every run</li>
             </ol>
           </Fragment>
           <div class="ws-prose">
@@ -1035,28 +1033,52 @@ const sources = desired.networks.length;
           </div>
           <Snippet code={RESULTS} title="terminal" />
           <div class="ws-prose">
-            <h3>Get a message when a test fails</h3>
+            <p>Export from time to time and compare the new draft with your file: UniFi may have changed.</p>
+          </div>
+        </Step>
+
+        <Step
+          id="step-message"
+          topic="test"
+          n="14"
+          title="Get a message when a test fails"
+          icon="bell"
+          summary="Home Assistant or a push message"
+          lead="The timer runs quietly: without a message, nobody notices a failed test. Read the part that fits you."
+          input="a failed unit"
+          output="a message on your phone"
+        >
+          <Fragment slot="before">
             <p>
-              The timer runs quietly; without a message nobody notices a failed test. With{' '}
-              <a href="#step-ha">Home Assistant</a>, the line <code>FWCHECK_MQTT_REPORT=on</code> of the service makes
-              every scheduled run report there, and the device shows OK or Problem. A message to your phone needs an
-              automation, for example:
+              A failed test shows up in the journal and in <code>systemctl --failed</code>, where nobody looks.
+            </p>
+          </Fragment>
+          <Fragment slot="after">
+            <ol class="sched" role="list">
+              <li>a test fails, or no result comes for two hours</li>
+              <li>Home Assistant or a push service sends a message</li>
+              <li>the journal tells which test</li>
+            </ol>
+          </Fragment>
+          <div class="ws-prose">
+            <h3>With Home Assistant</h3>
+            <p>
+              Set up in <a href="#step-ha">step 5</a>, every scheduled run reports there (the line{' '}
+              <code>FWCHECK_MQTT_REPORT=on</code> of the service), and the device shows OK or Problem. A message to your
+              phone needs an automation, for example:
             </p>
           </div>
           <Snippet code={HA_AUTOMATION} lang="yaml" title="Home Assistant automation (YAML mode)" />
           <div class="ws-prose">
+            <h3>Without Home Assistant</h3>
             <p>
-              Without Home Assistant, let systemd tell you: when the service fails, it starts a second one that sends a
-              message. The example uses ntfy; a mail or any webhook works the same way.
+              Let systemd tell you: when the service fails, it starts a second one that sends a message. The example
+              uses ntfy; a mail or any webhook works the same way. It only knows that a run failed; which test, the
+              journal tells.
             </p>
           </div>
           <Snippet code={NOTIFY_UNIT} lang="ini" title="/etc/systemd/system/fwcheck-notify.service" />
           <Snippet code={NOTIFY} title="terminal" />
-          <div class="ws-prose">
-            <p>
-              Either way, export from time to time and compare the new draft with your file: UniFi may have changed.
-            </p>
-          </div>
         </Step>
       </Journey>
     </div>

@@ -112,11 +112,11 @@ test.describe('header and footer, as on larmic.de', () => {
 });
 
 test.describe('the journeys', () => {
-  test('three journeys in two columns with thirteen steps in order, all closed at first', async ({ page }) => {
+  test('three journeys in two columns with fourteen steps in order, all closed at first', async ({ page }) => {
     await page.goto('/');
     await expect(page.locator('#setup .step')).toHaveCount(5);
     await expect(page.locator('#check .step')).toHaveCount(7);
-    await expect(page.locator('#keep .step')).toHaveCount(1);
+    await expect(page.locator('#keep .step')).toHaveCount(2);
     await expect(page.locator('.step .title')).toHaveText([
       'Give the checker a trunk port',
       'Install fwcheck',
@@ -131,6 +131,7 @@ test.describe('the journeys', () => {
       'One namespace per VLAN',
       'Send real packets',
       'Run it every hour',
+      'Get a message when a test fails',
     ]);
     const [setup, check, keep] = await Promise.all(
       ['#setup', '#check', '#keep'].map((id) => page.locator(id).boundingBox()),
@@ -144,7 +145,7 @@ test.describe('the journeys', () => {
     await expect(page.locator('#setup .opt')).toHaveText(['optional', 'optional']);
     // the order is in the page, not only in the layout: parts and steps are numbered
     await expect(page.locator('.journey .part')).toHaveText(['Part 1', 'Part 2', 'Part 3']);
-    await expect(page.locator('.step .num')).toHaveText(Array.from({ length: 13 }, (_, i) => String(i + 1)));
+    await expect(page.locator('.step .num')).toHaveText(Array.from({ length: 14 }, (_, i) => String(i + 1)));
     await expect(page.locator('.step details.card[open]')).toHaveCount(0);
     await expect(page.locator('#drawer')).not.toHaveAttribute('open', '');
   });
