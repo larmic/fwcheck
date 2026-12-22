@@ -79,6 +79,7 @@ make draft      # run fwcheck draft on the newest snapshot
 make validate-draft # draft from the newest snapshot and validate that draft
 make plan-draft   # draft from the newest snapshot and plan that draft
 make netns        # write install-netns.sh for ./fwcheck.yaml (on the checker)
+make netns-draft  # draft from the newest snapshot and write install-netns.sh for that draft
 make site-gates # every gate of the guide (site/)
 make run-draft    # draft from the newest snapshot and run that draft (Linux, sudo)
 make vuln       # govulncheck

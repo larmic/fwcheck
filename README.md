@@ -342,6 +342,7 @@ review the script and run it as root.
 fwcheck netns                        # for ./fwcheck.yaml and the newest snapshot
 fwcheck netns path/to/file.yaml
 make netns                           # from a checkout: go run . netns
+make netns-draft                     # drafts from the newest snapshot and writes it for that draft
 less install-netns.sh                # review it
 sudo sh install-netns.sh             # install, start and check; undo: sudo sh install-netns.sh remove
 ```
@@ -465,6 +466,7 @@ make validate-draft # draft from the newest snapshot and validate that draft
 make plan         # run `fwcheck plan` on ./fwcheck.yaml
 make plan-draft   # draft from the newest snapshot and plan that draft
 make netns        # write install-netns.sh for ./fwcheck.yaml (on the checker)
+make netns-draft  # draft from the newest snapshot and write install-netns.sh for that draft
 make run          # run ./fwcheck.yaml once with sudo (go run -exec sudo)
 make run-draft    # draft from the newest snapshot and run that draft once with sudo
 make fwcheck-help # the help of fwcheck; CMD=plan for the help of one command
