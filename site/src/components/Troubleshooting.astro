@@ -43,7 +43,7 @@ const items: { q: string; a: string }[] = [
   },
   {
     q: 'export asks about the certificate, or stops',
-    a: 'The console uses its factory self-signed certificate. Check the fingerprint and set FWCHECK_UNIFI_CERT_FINGERPRINT. If export stops because the pinned certificate changed, update the line only if you changed the certificate yourself.',
+    a: 'The console uses its factory self-signed certificate and no fingerprint is saved for it: sudo fwcheck config unifi asks once and saves it. Without the configuration file, e.g. on a laptop, export asks in a terminal and prints the FWCHECK_UNIFI_CERT_FINGERPRINT line to set; without a terminal it only prints it. To read the fingerprint yourself: openssl s_client -connect <console>:443 </dev/null | openssl x509 -noout -fingerprint -sha256, the 64 hex digits after Fingerprint=, with or without colons. If export stops because the saved certificate changed, a habitual "y" must not wave it through: only if you changed the certificate yourself, unset FWCHECK_UNIFI_CERT_FINGERPRINT and run config unifi again.',
   },
   {
     q: 'export gets an HTTP error from the API',

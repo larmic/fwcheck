@@ -26,9 +26,6 @@ Site [default]:
 Testing the API key … ok (UniFi Network 10.1.84)
 Saved FWCHECK_UNIFI_API_KEY, FWCHECK_UNIFI_CERT_FINGERPRINT, FWCHECK_UNIFI_URL in /etc/fwcheck/fwcheck.env.`;
 
-export const FINGERPRINT = `openssl s_client -connect ${hostIn('Management', GATEWAY_HOST)}:443 </dev/null 2>/dev/null \\
-  | openssl x509 -noout -fingerprint -sha256 | cut -d= -f2    # only the hex digits after "Fingerprint="`;
-
 export const RUN = `sudo fwcheck run fwcheck.yaml`;
 
 export const CONFIG_RUN = `sudo fwcheck config set FWCHECK_INTERNET_HOST www.example.com   # optional, see the box above

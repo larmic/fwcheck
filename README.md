@@ -155,7 +155,8 @@ trusts. Verification is never switched off.
   accepts exactly this certificate, for whatever name it is issued, and nothing else, without asking.
 * **Certificate changed** (new certificate installed, console reset): fwcheck stops and shows the
   pinned and the presented fingerprint. It deliberately does not ask, so a habitual `y` cannot
-  accept a swapped certificate. Update the line only if you changed the certificate yourself.
+  accept a swapped certificate. Update the line only if you changed the certificate yourself, e.g. with
+  `sudo fwcheck config unset FWCHECK_UNIFI_CERT_FINGERPRINT` and then `sudo fwcheck config unifi`.
 
 The fingerprint can also be read with
 `openssl s_client -connect <host>:443 </dev/null 2>/dev/null | openssl x509 -noout -fingerprint -sha256`.

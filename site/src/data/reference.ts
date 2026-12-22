@@ -34,7 +34,7 @@ export const ENV_VARS: EnvVar[] = [
     name: 'FWCHECK_UNIFI_CERT_FINGERPRINT',
     command: 'export',
     description:
-      'SHA-256 fingerprint of the console certificate to trust (64 hex digits, colons allowed). Needed for the factory self-signed certificate when no terminal can ask.',
+      'SHA-256 fingerprint of the console certificate to trust (64 hex digits, colons allowed). Needed for the factory self-signed certificate; fwcheck config unifi asks and saves it.',
   },
   {
     name: 'FWCHECK_UNIFI_SITE',

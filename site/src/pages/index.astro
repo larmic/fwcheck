@@ -21,7 +21,6 @@ import {
   CONFIG_RUN,
   CONFIG_UNIFI,
   EXPORT,
-  FINGERPRINT,
   FWCHECK_TIMER,
   FWCHECK_UNIT,
   INSTALL,
@@ -324,28 +323,17 @@ const sources = desired.networks.length;
           <div class="ws-prose">
             <h3>The certificate of the console</h3>
             <p>
-              The API key is sent with every request, so fwcheck only talks to a certificate it trusts. A console with
-              the factory self-signed certificate is not trusted by your system. In a terminal, fwcheck shows its
-              fingerprint and asks; nothing has been sent at that point. Compare it with the fingerprint in your browser
-              while in your own network and answer <kbd>y</kbd>. <code>config unifi</code> then saves it. Without the
-              configuration file, e.g. on a laptop, export asks the same and prints the line to keep:
+              A console with its factory self-signed certificate makes <code>config unifi</code> show the certificate's
+              fingerprint and ask whether to trust it, before the API key is sent. Compare it with the fingerprint your
+              browser shows for the console, while in your own network, and answer <kbd>y</kbd>. fwcheck saves it and
+              from then on accepts exactly that certificate; if it ever changes, fwcheck stops.
             </p>
-          </div>
-          <Snippet
-            code="FWCHECK_UNIFI_CERT_FINGERPRINT=<64 hex digits>"
-            lang="text"
-            title="add to your configuration"
-          />
-          <div class="ws-prose">
             <p>
-              Without a terminal (systemd, cron) it never asks: it stops and prints that line. With the fingerprint set,
-              exactly that certificate is accepted. If it changes, fwcheck stops and does not ask, because a habitual
-              "y" must not wave through a changed certificate. Update the line only if you changed the certificate
-              yourself. You can also read the fingerprint yourself; the variable takes the 64 hex digits after{' '}
-              <code>Fingerprint=</code>, with or without colons:
+              Changed the certificate yourself? Remove the old fingerprint with{' '}
+              <code>sudo fwcheck config unset FWCHECK_UNIFI_CERT_FINGERPRINT</code> and run{' '}
+              <code>sudo fwcheck config unifi</code> again.
             </p>
           </div>
-          <Snippet code={FINGERPRINT} title="terminal" />
         </Step>
       </Journey>
 
