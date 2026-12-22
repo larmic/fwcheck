@@ -23,8 +23,6 @@ import {
   CONFIG_INTERNET_CMD,
   CONFIG_UNIFI,
   EXPORT,
-  FWCHECK_TIMER,
-  FWCHECK_UNIT,
   HA_AUTOMATION,
   INSTALL,
   NETNS,
@@ -204,39 +202,45 @@ const sources = desired.networks.length;
           n="2"
           title="Install fwcheck"
           icon="terminal"
-          summary="one binary, checksum verified"
-          lead="One static binary: download the release for your checker and verify its checksum."
+          summary="one package, checksum verified"
+          lead="One package with fwcheck and its systemd timer: download it for your checker, verify its checksum and install it."
           input="a shell on the checker"
           output="fwcheck version"
         >
           <Fragment slot="before">
-            <div class="ws-table">
+            <section class="ws-table" aria-label="Release packages (scrolls sideways)" tabindex="0">
               <table>
-                <caption class="ws-sr">Release binaries</caption>
+                <caption class="ws-sr">Release packages</caption>
                 <thead>
                   <tr>
-                    <th scope="col">Asset</th>
+                    <th scope="col">Package</th>
                     <th scope="col">For</th>
                   </tr>
                 </thead>
                 <tbody>
                   <tr>
                     <th scope="row">
-                      <code>fwcheck-linux-arm64</code>
+                      <code>fwcheck-linux-arm64.deb</code>
                     </th>
                     <td>Raspberry Pi 3, 4, 5 with a 64-bit OS</td>
                   </tr>
                   <tr>
                     <th scope="row">
-                      <code>fwcheck-linux-armv7</code>
+                      <code>fwcheck-linux-armv7.deb</code>
                     </th>
                     <td>Raspberry Pi 2, 3, 4 with a 32-bit OS</td>
                   </tr>
                   <tr>
                     <th scope="row">
-                      <code>fwcheck-linux-amd64</code>
+                      <code>fwcheck-linux-amd64.deb</code>
                     </th>
                     <td>Linux on x86-64</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">
+                      <code>….rpm</code>
+                    </th>
+                    <td>the same for Fedora</td>
                   </tr>
                   <tr>
                     <th scope="row">
@@ -246,7 +250,7 @@ const sources = desired.networks.length;
                   </tr>
                 </tbody>
               </table>
-            </div>
+            </section>
           </Fragment>
           <Fragment slot="after">
             <CodeFile
@@ -261,16 +265,16 @@ const sources = desired.networks.length;
           <Snippet code={INSTALL} title="terminal" />
           <div class="ws-prose">
             <p>
-              The link always points to the <a href={REPO.releases}>latest release</a>; pre-releases and older versions
-              are listed there too. To build fwcheck yourself, see <a href={REPO.readme}>the README</a>.
+              The package brings <code>fwcheck</code>, <code>arping</code> for the namespaces of step 11, the directory{' '}
+              <code>/etc/fwcheck</code> for its settings and a systemd timer, which stays off until step 13. The link
+              always points to the <a href={REPO.releases}>latest release</a>; pre-releases and older versions are
+              listed there too.
             </p>
-          </div>
-          <div class="ws-prose">
             <p>
-              <code>arping</code> checks every address of the checker before it is used (step 11). fwcheck keeps its
-              settings in <code>/etc/fwcheck/fwcheck.env</code>, written by <code>fwcheck config</code>; an{' '}
-              <code>FWCHECK_*</code> variable in your shell wins over it. All of them are in the{' '}
-              <a href="/reference/">reference</a>.
+              <strong>A newer version</strong> is installed the same way; your settings and the timer stay.{' '}
+              <code>sudo apt remove fwcheck</code> removes it. No .deb or .rpm on your Linux?{' '}
+              <a href="/install-by-hand/">Install by hand</a>. To build fwcheck yourself, see{' '}
+              <a href={REPO.readme}>the README</a>.
             </p>
           </div>
         </Step>
@@ -1000,18 +1004,23 @@ const sources = desired.networks.length;
           </Fragment>
           <div class="ws-prose">
             <p>
-              fwcheck runs once and exits; repeating it is the job of a scheduler. With systemd: the reviewed file in
-              <code>/etc/fwcheck</code> next to the configuration, a service and a timer.
+              fwcheck runs once and exits; repeating it is the job of systemd. The package of step 2 installed a service
+              and a timer: put the reviewed file next to the configuration and switch the timer on.
             </p>
           </div>
-          <Snippet code={FWCHECK_UNIT} lang="ini" title="/etc/systemd/system/fwcheck.service" />
-          <Snippet code={FWCHECK_TIMER} lang="ini" title="/etc/systemd/system/fwcheck.timer" />
           <Snippet code={SCHEDULE} title="terminal" />
+          <div class="ws-prose">
+            <p>
+              Installed by hand? Set up the two units first, as <a href="/install-by-hand/#timer">Install by hand</a>{' '}
+              shows.
+            </p>
+          </div>
           <Callout kind="example">
             <p>
               The service runs as root, limited to the two capabilities fwcheck needs: entering namespaces and opening
-              test ports below 1024. The sandboxing lines are a starting point; if run reports a missing namespace under
-              systemd but not in your shell, remove them first.
+              test ports below 1024. If run reports a missing namespace under systemd but not in your shell, the
+              sandboxing lines are the first suspect: <code>sudo systemctl edit fwcheck.service</code> changes them, and
+              an update keeps your change.
             </p>
           </Callout>
           <div class="ws-prose">

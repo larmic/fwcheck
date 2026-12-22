@@ -1,0 +1,92 @@
+---
+// Installing fwcheck without its .deb or .rpm: the binary, what install-netns.sh needs, and the two systemd units of
+// the package (setup.ts, kept equal to packaging/ by setup.test.ts). Linked from steps 2 and 13 of the guide.
+import SiteLayout from '../layouts/SiteLayout.astro';
+import Snippet from '../components/Snippet.astro';
+import {
+  ARPING,
+  FWCHECK_TIMER,
+  FWCHECK_UNIT,
+  INSTALL_BY_HAND,
+  SCHEDULE_BY_HAND,
+  UPGRADE_FROM_HAND,
+} from '../data/setup';
+---
+
+<SiteLayout
+  title="Install by hand"
+  description="Install fwcheck on a Linux without .deb or .rpm: the binary, arping and the systemd units."
+>
+  <section class="ws-hero" aria-labelledby="hand-title">
+    <div class="ws-wrap">
+      <h1 id="hand-title">Install fwcheck by hand</h1>
+      <p class="ws-lead">
+        For a Linux without .deb or .rpm: everything the package does, done yourself. With Debian, Ubuntu, Raspberry Pi
+        OS or Fedora, <a href="/#step-install">the package</a> is less work and keeps the units up to date.
+      </p>
+    </div>
+  </section>
+
+  <section class="ws-sec" aria-labelledby="binary-title">
+    <div class="ws-wrap">
+      <div class="hand">
+        <h2 class="ws-scribble" id="binary-title">
+          The binary
+        </h2>
+        <p>Instead of step 2 of the guide: the binary of your architecture, checked against the checksums.</p>
+        <Snippet code={INSTALL_BY_HAND} title="terminal" />
+        <p>
+          The setup script of step 11 needs <code>ip</code> and <code>arping</code> from iputils; most systems have
+          <code>ip</code> already:
+        </p>
+        <Snippet code={ARPING} title="terminal" />
+        <p>A newer version: the same commands again.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="ws-sec" id="timer" aria-labelledby="timer-title">
+    <div class="ws-wrap">
+      <div class="hand">
+        <h2 class="ws-scribble" id="timer-title">
+          The timer
+        </h2>
+        <p>
+          Before step 13 of the guide: the service and the timer the package would install, here in{' '}
+          <code>/etc/systemd/system</code> and with the binary in <code>/usr/local/bin</code>.
+        </p>
+        <Snippet code={FWCHECK_UNIT} lang="ini" title="/etc/systemd/system/fwcheck.service" />
+        <Snippet code={FWCHECK_TIMER} lang="ini" title="/etc/systemd/system/fwcheck.timer" />
+        <Snippet code={SCHEDULE_BY_HAND} title="terminal" />
+        <p>
+          Then continue with <a href="/#step-schedule">step 13</a>. These copies stay as they are: when a release
+          changes the units, compare them with{' '}
+          <a href="https://github.com/larmic/fwcheck/tree/main/packaging">packaging/</a>.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <section class="ws-sec" id="switch" aria-labelledby="switch-title">
+    <div class="ws-wrap">
+      <div class="hand">
+        <h2 class="ws-scribble" id="switch-title">
+          From by hand to the package
+        </h2>
+        <p>
+          Units in <code>/etc/systemd/system</code> win over those of a package, so the package could never update them.
+          Remove your copies first; the configuration and your fwcheck.yaml in <code>/etc/fwcheck</code> stay.
+        </p>
+        <Snippet code={UPGRADE_FROM_HAND} title="terminal" />
+      </div>
+    </div>
+  </section>
+</SiteLayout>
+
+<style>
+  .hand {
+    display: grid;
+    gap: 16px;
+    max-width: var(--ws-measure);
+  }
+</style>

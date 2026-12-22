@@ -40,7 +40,12 @@ const openAll = (page: Page) =>
   page.evaluate(() => document.querySelectorAll('details').forEach((d) => (d.open = true)));
 
 test('every page is found', () => {
-  expect(PAGES, 'dist/ is missing: run npm run build first').toEqual(['/', '/reference/', '/troubleshooting/']);
+  expect(PAGES, 'dist/ is missing: run npm run build first').toEqual([
+    '/',
+    '/install-by-hand/',
+    '/reference/',
+    '/troubleshooting/',
+  ]);
 });
 
 for (const path of PAGES)

@@ -1,6 +1,6 @@
 // The files and commands of the setup steps, written for the example network (example.ts). They are examples to
 // adapt: fwcheck itself never creates namespaces, interfaces or routes (fwcheck netns only writes a script), and
-// never schedules itself.
+// never schedules itself: its package installs the timer, the person enables it.
 import { GATEWAY_HOST, hostIn } from './example.ts';
 import { REPO } from './site.ts';
 
@@ -8,13 +8,26 @@ export const NETNS = `less install-netns.sh      # review it
 sudo sh install-netns.sh   # undo: sudo sh install-netns.sh remove`;
 
 export const INSTALL = `uname -m                 # aarch64: arm64, armv7l: armv7, x86_64: amd64
+PKG=fwcheck-linux-arm64.deb  # on Fedora the .rpm
+curl -fLO "${REPO.latest}/$PKG"
+curl -fLO "${REPO.latest}/checksums.txt"
+sha256sum --check --ignore-missing checksums.txt
+sudo apt install "./$PKG"    # on Fedora: sudo dnf install "./$PKG"
+fwcheck version`;
+
+// The same without a package, on the page Install by hand.
+export const INSTALL_BY_HAND = `uname -m                 # aarch64: arm64, armv7l: armv7, x86_64: amd64
 ASSET=fwcheck-linux-arm64
 curl -fLO "${REPO.latest}/$ASSET"
 curl -fLO "${REPO.latest}/checksums.txt"
 sha256sum --check --ignore-missing checksums.txt
 sudo install -m 0755 "$ASSET" /usr/local/bin/fwcheck
-sudo apt install iputils-arping   # used by the namespace setup of step 10
+sudo install -d /etc/fwcheck
 fwcheck version`;
+
+export const ARPING = `sudo apt install iproute2 iputils-arping   # Debian and the like
+sudo dnf install iproute iputils           # Fedora and the like
+sudo pacman -S iproute2 iputils            # Arch`;
 
 export const EXPORT = `fwcheck export`;
 
@@ -63,9 +76,11 @@ export const NOTIFY = `sudo systemctl edit fwcheck.service      # add the two li
 #   OnFailure=fwcheck-notify.service
 sudo systemctl start fwcheck-notify.service   # try it once: the message arrives`;
 
+// The units of the package (packaging/), for an install by hand: setup.test.ts keeps them equal.
 export const FWCHECK_UNIT = `# /etc/systemd/system/fwcheck.service
 [Unit]
 Description=fwcheck: test the firewall against the desired state
+Documentation=https://fwcheck.larmic.de
 Requires=fwcheck-netns.service
 After=fwcheck-netns.service
 
@@ -88,6 +103,7 @@ RestrictAddressFamilies=AF_INET AF_INET6 AF_NETLINK AF_UNIX
 export const FWCHECK_TIMER = `# /etc/systemd/system/fwcheck.timer
 [Unit]
 Description=Run fwcheck regularly
+Documentation=https://fwcheck.larmic.de
 
 [Timer]
 OnBootSec=5min
@@ -98,9 +114,16 @@ RandomizedDelaySec=2min
 WantedBy=timers.target
 `;
 
-export const SCHEDULE = `sudo install -d /etc/fwcheck
-sudo cp fwcheck.yaml /etc/fwcheck/fwcheck.yaml
+export const SCHEDULE = `sudo cp fwcheck.yaml /etc/fwcheck/fwcheck.yaml
+sudo systemctl enable --now fwcheck.timer`;
+
+// Without a package: the units of packaging/, with the binary in /usr/local/bin.
+export const SCHEDULE_BY_HAND = `sudo systemctl daemon-reload`;
+
+export const UPGRADE_FROM_HAND = `sudo systemctl disable --now fwcheck.timer
+sudo rm /etc/systemd/system/fwcheck.service /etc/systemd/system/fwcheck.timer /usr/local/bin/fwcheck
 sudo systemctl daemon-reload
+sudo apt install ./fwcheck-linux-arm64.deb   # step 2 of the guide
 sudo systemctl enable --now fwcheck.timer`;
 
 export const TRY_NOW = `sudo systemctl start fwcheck.service        # one run now instead of waiting for the timer
