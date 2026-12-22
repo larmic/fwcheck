@@ -141,6 +141,9 @@ test.describe('the journeys', () => {
     expect(keep!.y).toBeGreaterThan(setup!.y + setup!.height);
     expect(keep!.y).toBeLessThan(check!.y + check!.height);
     await expect(page.locator('#step-ha .opt')).toHaveText('optional');
+    // the order is in the page, not only in the layout: parts and steps are numbered
+    await expect(page.locator('.journey .part')).toHaveText(['Part 1', 'Part 2', 'Part 3']);
+    await expect(page.locator('.step .num')).toHaveText(Array.from({ length: 12 }, (_, i) => String(i + 1)));
     await expect(page.locator('.step details.card[open]')).toHaveCount(0);
     await expect(page.locator('#drawer')).not.toHaveAttribute('open', '');
   });

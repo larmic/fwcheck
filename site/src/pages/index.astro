@@ -155,7 +155,7 @@ const sources = desired.networks.length;
 
   <div class="ws-sec">
     <div class="ws-wrap two">
-      <Journey id="setup" title="Set up once">
+      <Journey id="setup" part={1} title="Set up once">
         <p slot="intro">Four steps, about half an hour; the last one is optional. Open one for the details.</p>
 
         <Step
@@ -391,7 +391,7 @@ const sources = desired.networks.length;
         </Step>
       </Journey>
 
-      <Journey id="check" title="Run a check">
+      <Journey id="check" part={2} title="Run a check">
         <p slot="intro">From UniFi to a result, one command each.</p>
         <p slot="outro" class="again">
           <Illustration name="clock" />
@@ -925,8 +925,8 @@ const sources = desired.networks.length;
         </Step>
       </Journey>
 
-      <Journey id="keep" title="Keep checking">
-        <p slot="intro">Every hour from now on, and a message when something breaks.</p>
+      <Journey id="keep" part={3} title="Keep checking">
+        <p slot="intro">Once your first check passes: every hour from now on, and a message when something breaks.</p>
 
         <Step
           id="step-schedule"

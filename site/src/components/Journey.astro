@@ -5,13 +5,15 @@
 // its cell; hints marked data-js-only appear.
 interface Props {
   id: string;
+  part: number; // the journeys are done in this order, whatever the layout shows first
   title: string;
 }
-const { id, title } = Astro.props;
+const { id, part, title } = Astro.props;
 ---
 
 <section class="journey" id={id} aria-labelledby={`${id}-title`}>
   <div class="ws-sec-head">
+    <p class="ws-kicker part">Part {part}</p>
     <h2 class="ws-scribble" id={`${id}-title`}>
       {title}
     </h2>
@@ -24,6 +26,11 @@ const { id, title } = Astro.props;
 </section>
 
 <style>
+  .part {
+    flex-basis: 100%;
+    width: 100%;
+    margin: 0 0 4px;
+  }
   .journey {
     min-width: 0;
     scroll-margin-top: 16px;

@@ -10,7 +10,7 @@ import type { IllustrationName } from '../data/illustrations';
 import Illustration from './Illustration.astro';
 interface Props {
   id: string; // anchor, e.g. "step-run"; a link to it opens the step (Journey.astro)
-  n: string; // the number of the step, for screen readers
+  n: string; // the number of the step, shown before its title
   title: string;
   topic: Topic;
   icon: IllustrationName;
@@ -51,9 +51,12 @@ const hasBoards = Astro.slots.has('before') || Astro.slots.has('after');
         <span class="ws-sr">
           Step {n}, {TOPICS[topic].label}:{' '}
         </span>
+        <span class="num" aria-hidden="true">
+          {n}
+        </span>
         <span class="title">{title}</span>
-        {optional && <span class="opt">optional</span>}
         <span class="sum">
+          {optional && <span class="opt">optional</span>}
           {command ? (
             <code>{command}</code>
           ) : (
@@ -123,13 +126,25 @@ const hasBoards = Astro.slots.has('before') || Astro.slots.has('after');
   .step {
     scroll-margin-top: 16px;
   }
-  .opt {
-    justify-self: start;
-    padding: 0 8px;
-    font-size: 13px;
-    line-height: 1.6;
+  /* the number in a column of its own, so a long title wraps beside it, not below it */
+  .num {
+    grid-row: 1;
+    grid-column: 1;
+    font-size: 15px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
     color: var(--ws-muted);
-    border: 1px dashed var(--ws-line);
+  }
+  /* the optional mark leads the second line, before the command */
+  .opt {
+    align-self: center;
+    padding: 0 9px;
+    font-size: 12.5px;
+    font-weight: 700;
+    line-height: 1.55;
+    letter-spacing: 0.02em;
+    color: var(--ws-muted);
+    border: 1px dashed var(--ws-muted);
     border-radius: 999px;
   }
   /* A card with the bar in the colour of its topic, like the cards of larmic.de */
@@ -179,7 +194,13 @@ const hasBoards = Astro.slots.has('before') || Astro.slots.has('after');
   .head {
     min-width: 0;
     display: grid;
-    gap: 1px;
+    grid-template-columns: 1.6em minmax(0, 1fr);
+    align-items: baseline;
+    gap: 1px 4px;
+  }
+  .title,
+  .sum {
+    grid-column: 2;
   }
   .title {
     font-size: 18px;
