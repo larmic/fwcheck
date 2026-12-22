@@ -1,45 +1,53 @@
-fwcheck.yaml: 127 tests from 5 networks
+fwcheck.yaml: 159 tests from 5 networks
 
 from Management (VLAN 1, zone Management)
-  → Home        allow  line 29   tcp/22, tcp/80, tcp/443, tcp/random
-  → Smart Home  allow  line 30   tcp/22, tcp/80, tcp/443, tcp/random
-  → Media       allow  line 30   tcp/22, tcp/80, tcp/443, tcp/random
-  → Guest       block  line 31   tcp/22, tcp/80, tcp/443, tcp/random
-  → gateway     allow  line 32   tcp/22, tcp/80, tcp/443, tcp/random
-  → internet    allow  line 33   tcp/22, tcp/80, tcp/443, tcp/random
+  → Home            allow  line 31   tcp/22, tcp/80, tcp/443, tcp/random
+  → Smart Home      allow  line 32   tcp/22, tcp/80, tcp/443, tcp/random
+  → Media           allow  line 32   tcp/22, tcp/80, tcp/443, tcp/random
+  → Guest           block  line 33   tcp/22, tcp/80, tcp/443, tcp/random
+  → gateway         allow  line 34   tcp/22, tcp/80, tcp/443, tcp/random
+  → internet        allow  line 35   tcp/22, tcp/80, tcp/443, tcp/random
 
 from Home (VLAN 10, zone Internal)
-  → Management  allow  line 36   tcp/22, tcp/80, tcp/443, tcp/random
-  → Smart Home  allow  line 37   tcp/22, tcp/80, tcp/443, tcp/random
-  → Media       allow  line 37   tcp/22, tcp/80, tcp/443, tcp/random
-  → Guest       block  line 38   tcp/22, tcp/80, tcp/443, tcp/random
-  → gateway     allow  line 39   tcp/22, tcp/80, tcp/443, tcp/random
-  → internet    allow  line 40   tcp/22, tcp/80, tcp/443, tcp/random
+  → Management      allow  line 38   tcp/22, tcp/80, tcp/443, tcp/random
+  → Smart Home      allow  line 40   tcp/22, tcp/80, tcp/443, tcp/random
+  → Media           allow  line 40   tcp/22, tcp/80, tcp/443, tcp/random
+  → Guest           block  line 41   tcp/22, tcp/80, tcp/443, tcp/random
+  → switch-office   allow  line 39   tcp/22, tcp/80, tcp/443, tcp/random
+  → ap-living-room  allow  line 39   tcp/22, tcp/80, tcp/443, tcp/random
+  → gateway         allow  line 42   tcp/22, tcp/80, tcp/443, tcp/random
+  → internet        allow  line 43   tcp/22, tcp/80, tcp/443, tcp/random
 
 from Smart Home (VLAN 30, zone IoT)
-  → Management  block  line 43   tcp/22, tcp/80, tcp/443, tcp/random
-  → Home        block  line 44   tcp/22, tcp/80, tcp/443, tcp/random
-  → Media       allow  line 47   tcp/22, tcp/80, tcp/443, tcp/random
-  → Guest       block  line 48   tcp/22, tcp/80, tcp/443, tcp/random
-  → gateway     block  line 49   tcp/22, tcp/80, tcp/443, tcp/random
-  → gateway     allow  line 50   tcp/53, udp/53
-  → internet    allow  line 51   tcp/22, tcp/80, tcp/443, tcp/random
+  → Management      block  line 46   tcp/22, tcp/80, tcp/443, tcp/random
+  → Home            block  line 48   tcp/22, tcp/80, tcp/443, tcp/random
+  → Media           allow  line 51   tcp/22, tcp/80, tcp/443, tcp/random
+  → Guest           block  line 52   tcp/22, tcp/80, tcp/443, tcp/random
+  → switch-office   block  line 47   tcp/22, tcp/80, tcp/443, tcp/random
+  → ap-living-room  block  line 47   tcp/22, tcp/80, tcp/443, tcp/random
+  → gateway         block  line 53   tcp/22, tcp/80, tcp/443, tcp/random
+  → gateway         allow  line 54   tcp/53, udp/53
+  → internet        allow  line 55   tcp/22, tcp/80, tcp/443, tcp/random
 
 from Media (VLAN 31, zone IoT)
-  → Management  block  line 43   tcp/22, tcp/80, tcp/443, tcp/random
-  → Home        block  line 44   tcp/22, tcp/80, tcp/443, tcp/random
-  → Smart Home  allow  line 47   tcp/22, tcp/80, tcp/443, tcp/random
-  → Guest       block  line 48   tcp/22, tcp/80, tcp/443, tcp/random
-  → nas         allow  line 45   tcp/32400
-  → gateway     block  line 49   tcp/22, tcp/80, tcp/443, tcp/random
-  → gateway     allow  line 50   tcp/53, udp/53
-  → internet    allow  line 51   tcp/22, tcp/80, tcp/443, tcp/random
+  → Management      block  line 46   tcp/22, tcp/80, tcp/443, tcp/random
+  → Home            block  line 48   tcp/22, tcp/80, tcp/443, tcp/random
+  → Smart Home      allow  line 51   tcp/22, tcp/80, tcp/443, tcp/random
+  → Guest           block  line 52   tcp/22, tcp/80, tcp/443, tcp/random
+  → nas             allow  line 49   tcp/32400
+  → switch-office   block  line 47   tcp/22, tcp/80, tcp/443, tcp/random
+  → ap-living-room  block  line 47   tcp/22, tcp/80, tcp/443, tcp/random
+  → gateway         block  line 53   tcp/22, tcp/80, tcp/443, tcp/random
+  → gateway         allow  line 54   tcp/53, udp/53
+  → internet        allow  line 55   tcp/22, tcp/80, tcp/443, tcp/random
 
 from Guest (VLAN 50, zone Hotspot)
-  → Management  block  line 54   tcp/22, tcp/80, tcp/443, tcp/random
-  → Home        block  line 55   tcp/22, tcp/80, tcp/443, tcp/random
-  → Smart Home  block  line 56   tcp/22, tcp/80, tcp/443, tcp/random
-  → Media       block  line 56   tcp/22, tcp/80, tcp/443, tcp/random
-  → gateway     block  line 57   tcp/22, tcp/80, tcp/443, tcp/random
-  → gateway     allow  line 58   tcp/53, udp/53
-  → internet    allow  line 59   tcp/22, tcp/80, tcp/443, tcp/random
+  → Management      block  line 58   tcp/22, tcp/80, tcp/443, tcp/random
+  → Home            block  line 60   tcp/22, tcp/80, tcp/443, tcp/random
+  → Smart Home      block  line 61   tcp/22, tcp/80, tcp/443, tcp/random
+  → Media           block  line 61   tcp/22, tcp/80, tcp/443, tcp/random
+  → switch-office   block  line 59   tcp/22, tcp/80, tcp/443, tcp/random
+  → ap-living-room  block  line 59   tcp/22, tcp/80, tcp/443, tcp/random
+  → gateway         block  line 62   tcp/22, tcp/80, tcp/443, tcp/random
+  → gateway         allow  line 63   tcp/53, udp/53
+  → internet        allow  line 64   tcp/22, tcp/80, tcp/443, tcp/random

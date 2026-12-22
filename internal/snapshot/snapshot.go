@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -19,6 +20,7 @@ const (
 	TrafficMatchingListsFile = "traffic-matching-lists.json"
 	NetworksFile             = "networks.json"
 	ClientsFile              = "clients.json"
+	DevicesFile              = "devices.json"
 	ManifestFile             = "snapshot.json"
 
 	// DraftFile is written by `fwcheck draft` next to the files it is derived from.
@@ -99,6 +101,21 @@ type Client struct {
 	IPAddress  string `json:"ipAddress"`
 	MACAddress string `json:"macAddress"`
 }
+
+// Device is a UniFi device adopted by the console: a switch, an access point, the gateway. Its
+// management address is what fwcheck draft tests directly, as a target.
+type Device struct {
+	ID         string   `json:"id"`
+	Name       string   `json:"name"`
+	Model      string   `json:"model"`
+	MACAddress string   `json:"macAddress"`
+	IPAddress  string   `json:"ipAddress"`
+	State      string   `json:"state"`    // ONLINE when it is up
+	Features   []string `json:"features"` // e.g. switching, accessPoint
+}
+
+// DeviceOnline is the State of a device that is up.
+const DeviceOnline = "ONLINE"
 
 // TrafficMatchingList is a named list of ports or IP addresses that policies refer to.
 type TrafficMatchingList struct {
@@ -238,6 +255,7 @@ type Snapshot struct {
 	Policies []Policy
 	Lists    []TrafficMatchingList
 	Clients  []Client
+	Devices  []Device // nil for a snapshot from before fwcheck exported devices
 }
 
 // Read reads the snapshot in dir.
@@ -257,15 +275,26 @@ func Read(dir string) (*Snapshot, error) {
 		TrafficMatchingListsFile: &s.Lists,
 		ClientsFile:              &s.Clients,
 	} {
-		data, err := root.ReadFile(file)
-		if err != nil {
-			return nil, fmt.Errorf("read snapshot: %w", err)
-		}
-		if err := json.Unmarshal(data, into); err != nil {
-			return nil, fmt.Errorf("decode %s: %w", filepath.Join(dir, file), err)
+		if err := readJSON(root, dir, file, into); err != nil {
+			return nil, err
 		}
 	}
+	// optional: snapshots of older versions of fwcheck have no devices
+	if err := readJSON(root, dir, DevicesFile, &s.Devices); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, err
+	}
 	return s, nil
+}
+
+func readJSON(root *os.Root, dir, file string, into any) error {
+	data, err := root.ReadFile(file)
+	if err != nil {
+		return fmt.Errorf("read snapshot: %w", err)
+	}
+	if err := json.Unmarshal(data, into); err != nil {
+		return fmt.Errorf("decode %s: %w", filepath.Join(dir, file), err)
+	}
+	return nil
 }
 
 // Latest returns the newest snapshot directory in exportDir.

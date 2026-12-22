@@ -572,3 +572,49 @@ func TestAnswers(t *testing.T) {
 		})
 	}
 }
+
+// TestUnifiDevices: switches and access points become targets with the verdict of their network, so
+// their management is tested even where the checker has no namespace in that network.
+func TestUnifiDevices(t *testing.T) {
+	s := base()
+	s.Devices = []snapshot.Device{
+		{ID: "d-sw", Name: "Switch Hall", Model: "USW Lite 8", IPAddress: "192.168.10.2", State: "ONLINE", Features: []string{"switching"}},
+		{ID: "d-ap", Name: "AP Attic", Model: "U7 Pro", IPAddress: "192.168.10.3", State: "OFFLINE", Features: []string{"accessPoint"}},
+		{ID: "d-gw", Name: "Gateway", Model: "UCG Ultra", IPAddress: "192.168.10.1", State: "ONLINE", Features: []string{"switching"}},
+		{ID: "d-gw2", Name: "Gateway 2", IPAddress: "203.0.113.9", State: "ONLINE", Features: []string{"gateway"}},
+		{ID: "d-far", Name: "Remote", IPAddress: "198.51.100.7", State: "ONLINE"},
+		{ID: "d-new", Model: "U6 Lite", State: "ONLINE"},
+	}
+	// a policy naming the switch by its address: the same device, under its name
+	s.Policies = append(s.Policies, user("ALLOW", nil, filter(`{"ipAddressFilter":{"items":[{"type":"IP_ADDRESS","value":"192.168.10.2"}]}}`), tcp()))
+	s.Policies[len(s.Policies)-1].Destination.TrafficFilter.Port = &snapshot.ValueFilter{Items: items(`{"type":"PORT_NUMBER","value":161}`)}
+
+	got := render(t, s)
+	for _, want := range []string{
+		"  switch-hall: 192.168.10.2  # UniFi USW Lite 8\n",
+		// the zone line, then the same for the switch
+		"  - { from: zone:IoT, to: zone:Internal, allow: false }\n  - { from: zone:IoT, to: switch-hall,   allow: false }                   # UniFi devices in Home, as above\n",
+		"to: switch-hall,   ports: [tcp/161], allow: true",
+		`UniFi device "AP Attic" was offline at the export, not tested`,
+		`UniFi device "Remote": 198.51.100.7 is in no network of the snapshot, not tested`,
+		`UniFi device "U6 Lite" has no IPv4 address, not tested`,
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in\n%s", want, got)
+		}
+	}
+	for _, unwanted := range []string{"gateway-2", "  gateway:", "ucg-ultra", "from: zone:Internal, to: switch-hall", "the snapshot has no UniFi devices"} {
+		if strings.Contains(got, unwanted) {
+			t.Errorf("unexpected %q in\n%s", unwanted, got)
+		}
+	}
+}
+
+// A UniFi device named like a reserved target keeps a name the file accepts.
+func TestUnifiDeviceReservedName(t *testing.T) {
+	s := base()
+	s.Devices = []snapshot.Device{{ID: "d1", Name: "Gateway", IPAddress: "192.168.10.9", State: "ONLINE"}}
+	if got := render(t, s); !strings.Contains(got, "  gateway-device: 192.168.10.9") {
+		t.Errorf("want gateway-device:\n%s", got)
+	}
+}

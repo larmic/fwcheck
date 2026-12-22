@@ -272,6 +272,11 @@ func (n siteExampleNetwork) name(from testrun.Network, addr netip.Addr) string {
 	if addr == netip.MustParseAddr("10.0.10.20") {
 		return "nas"
 	}
+	for name, ip := range map[string]string{"switch-office": "10.0.1.2", "ap-living-room": "10.0.1.3"} {
+		if addr == netip.MustParseAddr(ip) {
+			return name
+		}
+	}
 	for _, src := range n.plan.Sources {
 		if addr == netip.MustParseAddr(fmt.Sprintf("10.0.%d.5", src.VLAN)) {
 			return src.Name

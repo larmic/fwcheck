@@ -199,11 +199,11 @@ test.describe('the journeys', () => {
   test('a matrix cell links to its YAML lines and lights them up', async ({ page }) => {
     await page.goto('/#step-draft');
     const cell = page.locator('#draft-iot-internal');
-    await expect(cell.locator('a')).toHaveText(['44', '45']);
+    await expect(cell.locator('a')).toHaveText(['48', '49']);
     await cell.hover();
-    await expect(page.locator('#draft-L45')).toHaveClass(/is-hot/);
-    await expect(page.locator('#draft-L45')).toContainText('to: nas');
-    await page.locator('#draft-L38').hover();
+    await expect(page.locator('#draft-L49')).toHaveClass(/is-hot/);
+    await expect(page.locator('#draft-L49')).toContainText('to: nas');
+    await page.locator('#draft-L41').hover();
     await expect(page.locator('#draft-internal-hotspot')).toHaveClass(/is-hot/);
   });
 
@@ -257,7 +257,7 @@ test.describe('without JavaScript', () => {
     await expect(page.locator('#step-checker figure.code').nth(1)).toContainText('Native network: Management (VLAN 1)');
     await expect(page.locator('#step-draft .zm-cell a').first()).toBeVisible();
     await page.locator('#draft-iot-internal a').first().click();
-    await expect(page).toHaveURL(/#draft-L44$/);
+    await expect(page).toHaveURL(/#draft-L48$/);
   });
 });
 

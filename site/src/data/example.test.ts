@@ -88,9 +88,14 @@ describe('the example network', () => {
     expect(Object.keys(SUBNET).sort()).toEqual(desired.networks.map((n) => n.name).sort());
     for (const n of desired.networks) expect(hostIn(n.name, 5)).toBe(`10.0.${n.vlan}.5`);
   });
-  it('has the device nas in Home, at the address site_example_test.go simulates', () => {
-    expect(desired.devices.map((d) => [d.name, d.addresses])).toEqual([['nas', ['10.0.10.20']]]);
+  it('has the device nas in Home and two UniFi devices in Management, at the addresses site_example_test.go simulates', () => {
+    expect(desired.devices.map((d) => [d.name, d.addresses])).toEqual([
+      ['nas', ['10.0.10.20']],
+      ['switch-office', ['10.0.1.2']],
+      ['ap-living-room', ['10.0.1.3']],
+    ]);
     expect(ZONING.zoneOf('nas')).toBe('Internal');
+    expect(ZONING.zoneOf('switch-office')).toBe('Management');
     expect(ZONING.zoneOf('nobody')).toBeUndefined();
   });
   it('only zones with networks are sources', () => {

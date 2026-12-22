@@ -20,7 +20,9 @@ networks:                    # grouped by firewall zone
   Guest:      { vlan: 50, zone: Hotspot }
 
 devices:                     # IP or MAC addresses, resolved at run time via the UniFi client list
-  nas: 10.0.10.20
+  nas:            10.0.10.20
+  switch-office:  10.0.1.2    # UniFi USW Lite 8 PoE
+  ap-living-room: 10.0.1.3    # UniFi U7 Pro
 
 # from/to: a network or device name, zone:<name>, gateway (the UniFi gateway) or internet.
 # The most specific line wins: device before network before zone, with ports before without.
@@ -34,6 +36,7 @@ expect:
 
   # from zone Internal
   - { from: zone:Internal, to: zone:Management, allow: true }
+  - { from: zone:Internal, to: [switch-office, ap-living-room], allow: true }  # UniFi devices in Management, as above
   - { from: zone:Internal, to: zone:IoT,        allow: true }
   - { from: zone:Internal, to: zone:Hotspot,    allow: false }
   - { from: zone:Internal, to: gateway,         allow: true }
@@ -41,6 +44,7 @@ expect:
 
   # from zone IoT
   - { from: zone:IoT, to: zone:Management, allow: false }
+  - { from: zone:IoT, to: [switch-office, ap-living-room], allow: false }          # UniFi devices in Management, as above
   - { from: zone:IoT, to: zone:Internal,   allow: false }
   - { from: Media,    to: nas,             ports: [tcp/32400], allow: true }       # policy "TV to NAS"
   - { from: zone:IoT, to: zone:IoT,        allow: true }
@@ -51,6 +55,7 @@ expect:
 
   # from zone Hotspot
   - { from: zone:Hotspot, to: zone:Management, allow: false }
+  - { from: zone:Hotspot, to: [switch-office, ap-living-room], allow: false }          # UniFi devices in Management, as above
   - { from: zone:Hotspot, to: zone:Internal,   allow: false }
   - { from: zone:Hotspot, to: zone:IoT,        allow: false }
   - { from: zone:Hotspot, to: gateway,         allow: false }

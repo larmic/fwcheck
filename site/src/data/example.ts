@@ -147,6 +147,7 @@ export const SNAPSHOT_FILES = [
   { name: 'traffic-matching-lists.json', what: 'port and address lists' },
   { name: 'networks.json', what: 'networks with VLAN and zone' },
   { name: 'clients.json', what: 'connected clients, to name devices' },
+  { name: 'devices.json', what: 'UniFi devices: switches and access points to test' },
 ];
 /** The random port of the example run (fixed in ../site_example_test.go) */
 export const RANDOM_PORT = 41237;

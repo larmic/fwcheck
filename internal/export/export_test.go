@@ -30,6 +30,7 @@ func collections() map[string]string {
 		"sites/site-1/networks":               `[{"id":"n1","name":"IoT","vlanId":30}]`,
 		"sites/site-1/networks/n1":            `{"id":"n1","name":"IoT","vlanId":30,"ipv4Configuration":{"hostIpAddress":"192.0.2.1","prefixLength":24}}`,
 		"sites/site-1/clients":                `[{"id":"c1","name":"nas","ipAddress":"192.0.2.5"}]`,
+		"sites/site-1/devices":                `[{"id":"d1","name":"Switch","model":"USW Lite 8","ipAddress":"192.0.2.2","state":"ONLINE"}]`,
 	}
 }
 
@@ -92,6 +93,7 @@ func TestRun(t *testing.T) {
 		"traffic-matching-lists.json": `[]`,
 		"networks.json":               `[{"id":"n1","name":"IoT","vlanId":30,"ipv4Configuration":{"hostIpAddress":"192.0.2.1","prefixLength":24}}]`,
 		"clients.json":                `[{"id":"c1","name":"nas","ipAddress":"192.0.2.5"}]`,
+		"devices.json":                `[{"id":"d1","name":"Switch","model":"USW Lite 8","ipAddress":"192.0.2.2","state":"ONLINE"}]`,
 	} {
 		got := readCompact(t, dir, file)
 		if got != want {

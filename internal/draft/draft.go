@@ -66,10 +66,12 @@ func Build(s *snapshot.Snapshot) *spec.Spec {
 		}
 	}
 
+	b.registerUnifiDevices()
 	b.header()
 	sources := b.networksAndSourceZones()
 	b.expectations(sources)
 	b.answers()
+	b.unifiDevices()
 	b.unusedLists()
 	return b.spec
 }

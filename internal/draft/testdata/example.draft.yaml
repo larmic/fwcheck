@@ -79,4 +79,5 @@ expect:
 #   internet → Internal: policy "Blocklist" (source is the internet)
 
 # Notes:
+#   the snapshot has no UniFi devices (devices.json): export again with this version to test switches and access points
 #   list "Old Ports" is not used by any policy

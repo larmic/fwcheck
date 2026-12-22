@@ -13,6 +13,7 @@
     "networks.json": 5,
     "policies.json": 63,
     "traffic-matching-lists.json": 0,
-    "clients.json": 2
+    "clients.json": 2,
+    "devices.json": 3
   }
 }

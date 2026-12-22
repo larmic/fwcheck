@@ -1,2 +1,2 @@
-fwcheck.yaml:45: to: "NAS" is no network or device (did you mean "nas"?)
+fwcheck.yaml:49: to: "NAS" is no network or device (did you mean "nas"?)
 fwcheck: validate: fwcheck.yaml has 1 problem(s)

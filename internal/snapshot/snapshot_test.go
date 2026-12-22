@@ -28,6 +28,7 @@ func complete() map[string]string {
 		PoliciesFile:             `[{"id":"p1","name":"rule","enabled":true,"index":1,"action":{"type":"ALLOW"},"source":{"zoneId":"z1","trafficFilter":{"type":"X","portFilter":{"items":[{"type":"PORT_NUMBER","value":53}]},"geoFilter":{},"appFilter":{}}},"destination":{"zoneId":"z1"},"ipProtocolScope":{"ipVersion":"IPV4"},"metadata":{"origin":"USER_DEFINED"}}]`,
 		TrafficMatchingListsFile: `[]`,
 		ClientsFile:              `[{"name":"nas","ipAddress":"192.0.2.5","macAddress":"aa:bb:cc:dd:ee:ff"}]`,
+		DevicesFile:              `[{"id":"d1","name":"Switch","model":"USW Lite 8","ipAddress":"192.0.2.2","state":"ONLINE","features":["switching"]}]`,
 	}
 }
 
@@ -49,6 +50,21 @@ func TestRead(t *testing.T) {
 	}
 	if strings.Join(f.Other, ",") != "appFilter,geoFilter" {
 		t.Errorf("Other = %v, want the unknown filters sorted", f.Other)
+	}
+	if len(s.Devices) != 1 || s.Devices[0].IPAddress != "192.0.2.2" || s.Devices[0].State != DeviceOnline || s.Devices[0].Features[0] != "switching" {
+		t.Errorf("Devices = %+v", s.Devices)
+	}
+}
+
+// A snapshot of an older fwcheck has no devices.json: it is read without devices.
+func TestReadWithoutDevices(t *testing.T) {
+	files := complete()
+	delete(files, DevicesFile)
+	dir := t.TempDir()
+	writeSnapshot(t, dir, files)
+	s, err := Read(dir)
+	if err != nil || s.Devices != nil {
+		t.Fatalf("Read = %+v, %v; want no devices and no error", s, err)
 	}
 }
 
@@ -93,6 +109,7 @@ func TestReadErrors(t *testing.T) {
 	}{
 		{name: "missing file", change: func(m map[string]string) { delete(m, ClientsFile) }, wantErr: "read snapshot"},
 		{name: "invalid json", change: func(m map[string]string) { m[ZonesFile] = `{` }, wantErr: "decode "},
+		{name: "invalid devices", change: func(m map[string]string) { m[DevicesFile] = `{` }, wantErr: "decode "},
 		{name: "invalid filter", change: func(m map[string]string) {
 			m[PoliciesFile] = `[{"source":{"trafficFilter":[]}}]`
 		}, wantErr: "decode traffic filter"},

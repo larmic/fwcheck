@@ -33,6 +33,7 @@ var Resources = []Resource{
 	{File: snapshot.TrafficMatchingListsFile, Path: []string{"traffic-matching-lists"}},
 	{File: snapshot.NetworksFile, Path: []string{"networks"}, Details: true},
 	{File: snapshot.ClientsFile, Path: []string{"clients"}},
+	{File: snapshot.DevicesFile, Path: []string{"devices"}},
 }
 
 // ManifestFile describes the snapshot it is part of.

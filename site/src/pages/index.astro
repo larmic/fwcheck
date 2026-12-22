@@ -461,7 +461,7 @@ const sources = desired.networks.length;
           <Fragment slot="before">
             <ZoneMatrix mode="unifi" label="The zone matrix fwcheck export reads" />
             <p class="ws-muted small">
-              Plus the own policies, the networks, port and address lists and the connected clients.
+              Plus the own policies, the networks, port and address lists, the connected clients and the UniFi devices.
             </p>
           </Fragment>
           <Fragment slot="after">
@@ -572,6 +572,12 @@ const sources = desired.networks.length;
               <li>
                 An own policy becomes an extra, more specific line: "TV to NAS" is{' '}
                 <code>from: Media, to: nas, ports: [tcp/32400]</code>. Devices are named after their UniFi client.
+              </li>
+              <li>
+                Switches and access points become devices too, with the verdict of their network: below{' '}
+                <code>zone:IoT → zone:Management</code> comes{' '}
+                <code>to: [switch-office, ap-living-room], allow: false</code>. A test to a device needs no namespace in
+                its network, so this covers UniFi's default network even where the checker cannot join it.
               </li>
               <li>
                 <code>why</code> is the description of the policy. "TV to NAS" has none, so its line has no why yet.

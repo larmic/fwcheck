@@ -113,7 +113,8 @@ export/2026-12-20T140405Z/
 ├── policies.json                # firewall policies
 ├── traffic-matching-lists.json  # port and IP lists referenced by policies
 ├── networks.json                # networks / VLANs, with subnet, gateway and DHCP range
-└── clients.json                 # clients, used later to resolve names to IP addresses
+├── clients.json                 # clients, used later to resolve names to IP addresses
+└── devices.json                 # UniFi devices (gateway, switches, access points) with address and state
 ```
 
 Each file contains the items exactly as the API returns them (all pages), as an indented JSON array. For networks
@@ -167,7 +168,8 @@ On Linux a custom CA can be added with `SSL_CERT_FILE` (or `SSL_CERT_DIR`).
 
 The API paths are taken from the Integration API documentation of Network 10.1 and work with Network
 11.1.61: `sites`, `info`, `sites/{siteId}/firewall/zones`, `sites/{siteId}/firewall/policies`,
-`sites/{siteId}/traffic-matching-lists`, `sites/{siteId}/networks`, `sites/{siteId}/clients`, paginated with
+`sites/{siteId}/traffic-matching-lists`, `sites/{siteId}/networks`, `sites/{siteId}/clients`,
+`sites/{siteId}/devices`, paginated with
 `offset` and `limit`. A path that differs in your Network version shows up as `404 Not Found` with the
 failing path in the error message.
 
@@ -283,6 +285,17 @@ A complete draft of an example network is in
   `{ from: zone:Internal, to: Guests, allow: false }  # answers blocked by system rule "Post-Authorization Restrictions" (Hotspot → Internal)`.
   UniFi's own rules do this for guest networks and isolated networks, while the matrix still shows
   *Allow All*; **Notes** then says that the matrix allows but the firewall blocks.
+* **UniFi devices** (switches, access points; from `devices.json`) become devices of the draft,
+  named after their UniFi name, with their management address: whoever reaches a switch can
+  reconfigure the network. Every line to a device's zone or network gets a line below it with the
+  same verdict for the devices, e.g.
+  `{ from: zone:IoT, to: [switch-office, ap-living-room], allow: false }  # UniFi devices in Management, as above`.
+  A test to a device needs no namespace in its network, so this also covers UniFi's default network
+  (VLAN 1), which a checker whose port has another native network cannot join. Lines from the
+  device's own zone or network are left out (that traffic does not pass the firewall), the gateway
+  is tested as `gateway`, and a device that was not online at the export, or has no IPv4 address in
+  one of the networks, is listed under **Notes**. A snapshot from before `devices.json` gets a note
+  to export again.
 * Return traffic rules and system rules that change nothing for a new connection are left out.
 * A policy for a single source device (by MAC or IP) becomes a line `from: <device>`. It belongs to
   the desired state, but the checker cannot send as that device, so the line is marked
