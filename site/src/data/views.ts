@@ -90,6 +90,8 @@ export const validateOk = output(TEXT.validate);
 export const validateError = output(TEXT.validateError, /^fwcheck\.yaml:\d+:/);
 export const planOutput = output(TEXT.plan);
 export const runOutput = output(TEXT.run, /^ {2}FAIL/);
+export const netnsOutput = output(TEXT.netns);
+export const installNetnsLines = numbered(TEXT.installNetns);
 
 /** The block of the run output for the source with the failed test, with the summary line on top */
 export function runExcerpt(): Line[] {

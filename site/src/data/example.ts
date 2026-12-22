@@ -5,6 +5,8 @@
 // Nothing here describes a real network: names are invented, addresses are from 10.0.0.0/8.
 import draftText from '../example/fwcheck.draft.yaml?raw';
 import desiredText from '../example/fwcheck.yaml?raw';
+import installNetnsText from '../example/install-netns.sh?raw';
+import netnsText from '../example/netns.txt?raw';
 import planText from '../example/plan.txt?raw';
 import runText from '../example/run.txt?raw';
 import validateText from '../example/validate.txt?raw';
@@ -149,6 +151,8 @@ export const TEXT = {
   run: runText,
   validate: validateText,
   validateError: validateErrorText,
+  netns: netnsText,
+  installNetns: installNetnsText,
 };
 
 export const desired = readDesired(desiredText);

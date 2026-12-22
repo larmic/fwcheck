@@ -15,17 +15,7 @@ import Step from '../components/Step.astro';
 import StepDrawer from '../components/StepDrawer.astro';
 import PortSettings from '../components/PortSettings.astro';
 import ZoneMatrix from '../components/ZoneMatrix.astro';
-import {
-  CHECKER_HOST,
-  NATIVE_NETWORK,
-  POLICIES,
-  RANDOM_PORT,
-  SNAPSHOT_DIR,
-  SUBNET,
-  desired,
-  plan,
-  run,
-} from '../data/example';
+import { CHECKER_HOST, POLICIES, RANDOM_PORT, SNAPSHOT_DIR, SUBNET, desired, plan, run } from '../data/example';
 import {
   BUILD,
   EXPORT,
@@ -34,12 +24,7 @@ import {
   FWCHECK_TIMER,
   FWCHECK_UNIT,
   INSTALL,
-  NETNS_INSTALL,
-  NETNS_SCRIPT,
-  NETNS_UNIT,
-  NETNS_VERIFY,
-  NM_CONF,
-  NM_RELOAD,
+  NETNS,
   RUN,
   SCHEDULE,
 } from '../data/setup';
@@ -48,7 +33,9 @@ import { matClass } from '../data/topics';
 import {
   REVIEWED_LINE,
   draftLines,
+  installNetnsLines,
   iotLines,
+  netnsOutput,
   planOutput,
   reviewAfter,
   reviewBefore,
@@ -161,7 +148,7 @@ const sources = desired.networks.length;
   <div class="ws-sec">
     <div class="ws-wrap two">
       <Journey id="setup" title="Set up once">
-        <p slot="intro">Four steps, about an hour. Open one for the details.</p>
+        <p slot="intro">Three steps, about half an hour. Open one for the details.</p>
 
         <Step
           id="step-trunk"
@@ -242,89 +229,9 @@ const sources = desired.networks.length;
         </Step>
 
         <Step
-          id="step-checker"
-          topic="checker"
-          n="3"
-          title="One namespace per VLAN"
-          icon="namespace"
-          summary="fwcheck-vlan30 and friends"
-          lead="One network namespace per VLAN, so every test leaves the checker from the right network and crosses the firewall."
-          input="Linux on the trunk port"
-          output={`${sources} network namespaces`}
-        >
-          <Fragment slot="before">
-            <p>
-              A Raspberry Pi (or any Linux) with <code>eth0</code> on the trunk port. All its addresses would live in
-              one network stack.
-            </p>
-            <Callout kind="note" label="Why that is not enough">
-              <p>
-                If the checker had an address in Smart Home and one in Home in the same network stack, the kernel would
-                deliver a packet from one to the other internally. It would never leave the box, and the firewall would
-                never be asked.
-              </p>
-            </Callout>
-          </Fragment>
-          <Fragment slot="after">
-            <NamespaceDiagram />
-          </Fragment>
-
-          <div class="ws-prose">
-            <p>
-              A network namespace is a separate network stack: its own interfaces, addresses and routes. The checker
-              gets one per VLAN, named <code>fwcheck-vlan&lt;VLAN ID&gt;</code>. Each needs an interface in that VLAN
-              that is up, the checker's IPv4 address and a default route to the UniFi gateway. <code>fwcheck run</code>{' '}
-              enters the namespace of the source network for every test, so a test from Smart Home really leaves through
-              VLAN 30.
-            </p>
-            <p>
-              Pick the address per network outside its DHCP range, so it never changes. The example gives the checker .
-              {CHECKER_HOST} everywhere and lets DHCP hand out .100 to .254. In the native network it is a second
-              address next to the one the checker already has.
-            </p>
-            <p>
-              fwcheck never creates, changes or removes namespaces, interfaces or routes. The system sets them up, for
-              example with this script and a systemd unit that runs it at every boot (<code>/run</code> is emptied on
-              reboot).
-            </p>
-          </div>
-          <Callout kind="example">
-            <p>
-              The values are those of the example network. The native network {NATIVE_NETWORK} arrives untagged, so its
-              namespace gets a macvlan interface on <code>eth0</code> with a fixed MAC address; every other network a
-              VLAN interface. Run it as root.
-            </p>
-          </Callout>
-          <Snippet code={NETNS_SCRIPT} title="fwcheck-netns" />
-          <div class="ws-prose">
-            <p>
-              With NetworkManager (Raspberry Pi OS Bookworm uses it), first keep it away from these interfaces and
-              reload it, so the setting applies right away:
-            </p>
-          </div>
-          <Snippet code={NM_CONF} lang="ini" title="/etc/NetworkManager/conf.d/fwcheck.conf" />
-          <Snippet code={NM_RELOAD} title="terminal" />
-          <div class="ws-prose">
-            <p>Then install the script, try it once and let systemd create the namespaces at every boot:</p>
-          </div>
-          <Snippet code={NETNS_INSTALL} title="terminal" />
-          <Snippet code={NETNS_UNIT} lang="ini" title="/etc/systemd/system/fwcheck-netns.service" />
-          <div class="ws-prose">
-            <p>Check that every namespace exists and reaches its gateway:</p>
-          </div>
-          <Snippet code={NETNS_VERIFY} title="terminal" />
-          <Callout kind="tip">
-            <p>
-              The setup and <code>fwcheck run</code> need root. fwcheck itself only enters the namespaces and opens
-              short-lived test ports in them; it changes nothing on the system.
-            </p>
-          </Callout>
-        </Step>
-
-        <Step
           id="step-install"
           topic="checker"
-          n="4"
+          n="3"
           title="Install fwcheck"
           icon="terminal"
           summary="one binary, checksum verified"
@@ -412,7 +319,7 @@ const sources = desired.networks.length;
           id="step-export"
           topic="unifi"
           stack
-          n="5"
+          n="4"
           title="Read the firewall"
           icon="gateway"
           command="fwcheck export"
@@ -513,7 +420,7 @@ const sources = desired.networks.length;
           id="step-draft"
           topic="state"
           stack
-          n="6"
+          n="5"
           title="Draft what you want"
           icon="yaml"
           command="fwcheck draft"
@@ -576,7 +483,7 @@ const sources = desired.networks.length;
           id="step-review"
           topic="state"
           stack
-          n="7"
+          n="6"
           title="Review it, add a why"
           icon="pen"
           summary="save it as fwcheck.yaml"
@@ -657,7 +564,7 @@ const sources = desired.networks.length;
           id="step-validate"
           topic="state"
           stack
-          n="8"
+          n="7"
           title="Check the file"
           icon="check"
           command="fwcheck validate"
@@ -717,7 +624,7 @@ const sources = desired.networks.length;
           id="step-plan"
           topic="state"
           stack
-          n="9"
+          n="8"
           title="See the tests"
           icon="vlan"
           command="fwcheck plan"
@@ -762,6 +669,78 @@ const sources = desired.networks.length;
               </li>
             </ul>
           </div>
+        </Step>
+
+        <Step
+          id="step-checker"
+          topic="checker"
+          stack
+          n="9"
+          title="One namespace per VLAN"
+          icon="namespace"
+          command="fwcheck netns"
+          summary="written for you, reviewed by you"
+          lead="fwcheck netns writes the setup of one network namespace per VLAN for your checker. You review it and run it once."
+          input="fwcheck.yaml + snapshot"
+          output={`${sources} network namespaces`}
+        >
+          <Fragment slot="before">
+            <p>
+              The checker with <code>eth0</code> on the trunk port. All its addresses would live in one network stack.
+            </p>
+            <Callout kind="note" label="Why that is not enough">
+              <p>
+                If the checker had an address in Smart Home and one in Home in the same network stack, the kernel would
+                deliver a packet from one to the other internally. It would never leave the box, and the firewall would
+                never be asked.
+              </p>
+            </Callout>
+          </Fragment>
+          <Fragment slot="after">
+            <NamespaceDiagram />
+          </Fragment>
+
+          <div class="ws-prose">
+            <p>
+              A network namespace is a separate network stack: its own interface in one VLAN, its own address and a
+              default route to the gateway. <code>fwcheck run</code> enters the namespace of the source network for
+              every test, so a test from Smart Home really leaves through VLAN 30.
+            </p>
+            <p>
+              On the checker, <code>fwcheck netns</code> works them out from your fwcheck.yaml and the newest snapshot:
+              per network a fixed address outside DHCP (.{CHECKER_HOST} if it is free), the gateway and a fixed MAC
+              address, so UniFi shows one client per network. The network <code>eth0</code> is in arrives untagged; if
+              that is not clear, it asks.
+            </p>
+          </div>
+          <Snippet code="fwcheck netns" title="terminal" />
+          <CodeFile name="fwcheck netns" terminal kind="output" lines={netnsOutput} label="Output of fwcheck netns" />
+          <details class="out">
+            <summary>
+              The whole <code>install-netns.sh</code> it writes
+            </summary>
+            <CodeFile name="install-netns.sh" lines={installNetnsLines} label="install-netns.sh of the example" />
+          </details>
+          <div class="ws-prose">
+            <p>
+              fwcheck changes nothing itself. Read the script, then run it as root. It checks every address with{' '}
+              <code>arping</code> before it uses it, sets up the namespaces now and at every boot, and pings every
+              gateway:
+            </p>
+          </div>
+          <Snippet code={NETNS} title="terminal" />
+          <div class="ws-prose">
+            <p>
+              Then give the test clients a name in UniFi once, as the output lists them: they send no name of their own,
+              and their MAC addresses never change.
+            </p>
+          </div>
+          <Callout kind="tip">
+            <p>
+              Changed a network in UniFi? Export, run <code>fwcheck netns</code> again and the new script. A VLAN that
+              fails the ping is usually not tagged on the switch port.
+            </p>
+          </Callout>
         </Step>
 
         <Step

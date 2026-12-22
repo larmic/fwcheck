@@ -114,18 +114,18 @@ test.describe('header and footer, as on larmic.de', () => {
 test.describe('the journeys', () => {
   test('two journeys side by side with eleven steps in order, all closed at first', async ({ page }) => {
     await page.goto('/');
-    await expect(page.locator('#setup .step')).toHaveCount(4);
-    await expect(page.locator('#check .step')).toHaveCount(7);
+    await expect(page.locator('#setup .step')).toHaveCount(3);
+    await expect(page.locator('#check .step')).toHaveCount(8);
     await expect(page.locator('.step .title')).toHaveText([
       'Give the checker a trunk port',
       'Create a view-only API key',
-      'One namespace per VLAN',
       'Install fwcheck',
       'Read the firewall',
       'Draft what you want',
       'Review it, add a why',
       'Check the file',
       'See the tests',
+      'One namespace per VLAN',
       'Send real packets',
       'Run it every hour',
     ]);
@@ -161,7 +161,6 @@ test.describe('the journeys', () => {
     await page.locator('#drawer-next').click();
     await expect(drawer.locator('h2')).toHaveText('Read the firewall');
     await expect(page.locator('#drawer-prev')).toHaveText('← Install fwcheck');
-    await page.locator('#drawer-prev').click();
     await page.locator('#drawer-prev').click();
     await page.locator('#drawer-prev').click();
     await page.locator('#drawer-prev').click();
@@ -238,7 +237,7 @@ test.describe('without JavaScript', () => {
     await page.goto('/');
     for (const summary of await page.locator('.step details.card > summary').all()) await summary.click();
     await expect(page.locator('.step details.card:not([open])')).toHaveCount(0);
-    await expect(page.locator('#step-checker figure.code').first()).toContainText('ip netns add');
+    await expect(page.locator('#step-checker figure.code').nth(1)).toContainText('Native network: Management (VLAN 1)');
     await expect(page.locator('#step-draft .zm-cell a').first()).toBeVisible();
     await page.locator('#draft-iot-internal a').first().click();
     await expect(page).toHaveURL(/#draft-L44$/);

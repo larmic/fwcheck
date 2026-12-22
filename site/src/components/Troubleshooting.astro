@@ -3,7 +3,7 @@
 const items: { q: string; a: string }[] = [
   {
     q: 'run stops with "cannot use every network"',
-    a: 'A namespace of a network in your file is missing or has no IPv4 address. Check ip netns list and sudo ip -n fwcheck-vlan<VLAN> addr show, start fwcheck-netns.service, and check that FWCHECK_NETNS_PREFIX matches the names. run stops before sending anything, so nothing was tested.',
+    a: 'A namespace of a network in your file is missing or has no IPv4 address. systemctl status fwcheck-netns.service and journalctl -u fwcheck-netns.service tell why, e.g. an address another device uses. Added a network to fwcheck.yaml? Run fwcheck netns and the new install-netns.sh. Check that FWCHECK_NETNS_PREFIX is the same for netns and run. run stops before sending anything, so nothing was tested.',
   },
   {
     q: 'Everything from one network times out',
@@ -18,8 +18,12 @@ const items: { q: string; a: string }[] = [
     a: 'Expected: the VLAN interfaces use the MAC address of eth0, so UniFi may show one client in several networks. It does not break the tests. The native network uses a macvlan with the fixed NATIVE_MAC of the setup script, so UniFi sees the same client after every reboot.',
   },
   {
+    q: 'netns writes no script',
+    a: 'It names every network it cannot set up. No IPv4 configuration: export again with this fwcheck; if it stays missing, your UniFi Network does not provide it, or the network is not managed by the gateway. DHCP not run by the gateway: fwcheck cannot know which addresses are free. Not clear which network eth0 is in: run netns on the checker, in a terminal, and choose.',
+  },
+  {
     q: 'Tests to the gateway are skipped',
-    a: 'The namespace has no default route, so fwcheck does not know the gateway. Add the default route in the setup script.',
+    a: 'The namespace has no default route, so fwcheck does not know the gateway. Run fwcheck netns and the new install-netns.sh, which sets it.',
   },
   {
     q: 'Tests to the internet are skipped',

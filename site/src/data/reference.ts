@@ -4,7 +4,7 @@
 
 export type EnvVar = {
   name: string;
-  command: 'export' | 'export, draft' | 'run';
+  command: 'export' | 'export, draft, netns' | 'netns, run' | 'run';
   default?: string;
   required?: boolean;
   description: string;
@@ -43,13 +43,13 @@ export const ENV_VARS: EnvVar[] = [
   },
   {
     name: 'FWCHECK_EXPORT_DIR',
-    command: 'export, draft',
+    command: 'export, draft, netns',
     default: 'export',
-    description: 'Directory the snapshots are written to; draft reads the newest one from here.',
+    description: 'Directory the snapshots are written to; draft and netns read the newest one from here.',
   },
   {
     name: 'FWCHECK_NETNS_PREFIX',
-    command: 'run',
+    command: 'netns, run',
     default: 'fwcheck-vlan',
     description: 'Prefix of the network namespace per VLAN: fwcheck-vlan + 30 = fwcheck-vlan30.',
   },
@@ -80,6 +80,12 @@ export const COMMANDS: Command[] = [
   { name: 'draft', summary: 'Derives a desired state (YAML) from the newest snapshot. Offline.' },
   { name: 'validate', args: '[file]', summary: 'Checks a desired state and reports problems as file:line.' },
   { name: 'plan', args: '[file]', summary: 'Shows every test the desired state results in. A dry run.' },
+  {
+    name: 'netns',
+    args: '[file]',
+    summary:
+      'Writes install-netns.sh: the network namespaces of the desired state for this checker, to review and run.',
+  },
   { name: 'run', args: '[file]', summary: 'Runs every test once on the checker. Exit code 1 if one failed.' },
   { name: 'version', summary: 'Prints the version.' },
   { name: 'help', args: '[command]', summary: 'Shows the help, or the help of one command.' },

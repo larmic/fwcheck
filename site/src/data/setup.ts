@@ -1,103 +1,12 @@
 // The files and commands of the setup steps, written for the example network (example.ts). They are examples to
-// adapt: fwcheck itself never creates namespaces, interfaces or routes, and never schedules itself.
-import { CHECKER_HOST, GATEWAY_HOST, NATIVE_NETWORK, SUBNET, desired, hostIn } from './example.ts';
+// adapt: fwcheck itself never creates namespaces, interfaces or routes (fwcheck netns only writes a script), and
+// never schedules itself.
+import { GATEWAY_HOST, hostIn } from './example.ts';
 import { REPO } from './site.ts';
 
-const networks = desired.networks.toSorted((a, b) => a.vlan - b.vlan);
-const prefix = (network: string) => (SUBNET[network] ?? '').split('/')[1] ?? '24';
-const native = networks.find((n) => n.name === NATIVE_NETWORK);
-
-const rows = networks
-  .map(
-    (n) =>
-      `${String(n.vlan).padEnd(3)} ${`${hostIn(n.name, CHECKER_HOST)}/${prefix(n.name)}`.padEnd(14)} ${hostIn(n.name, GATEWAY_HOST).padEnd(10)}  # ${n.name}`,
-  )
-  .join('\n');
-
-export const NETNS_SCRIPT = `#!/bin/sh
-# One network namespace per VLAN for fwcheck: fwcheck-vlan<VLAN ID>, each with an interface in
-# that VLAN, the checker's address and a default route to the UniFi gateway.
-# Usage: fwcheck-netns up | down        (as root; values of the example network, adapt them)
-set -eu
-
-PARENT=eth0       # the wired interface on the trunk port
-NATIVE=${native?.vlan ?? 1}          # the VLAN the switch port sends untagged (native network)
-NATIVE_MAC=02:00:00:00:00:01   # fixed MAC of the native interface: pick your own (02:... is locally administered)
-
-# VLAN  address of the checker  gateway
-NETWORKS="
-${rows}
-"
-
-down() {
-  echo "$NETWORKS" | while read -r vlan addr gw rest; do
-    [ -n "$vlan" ] || continue
-    ip -n "fwcheck-vlan$vlan" link del "fwc$vlan" 2>/dev/null || true
-    ip link del "fwc$vlan" 2>/dev/null || true    # left over by an interrupted up
-    ip netns del "fwcheck-vlan$vlan" 2>/dev/null || true
-  done
-}
-
-up() {
-  down
-  echo "$NETWORKS" | while read -r vlan addr gw rest; do
-    [ -n "$vlan" ] || continue
-    ns="fwcheck-vlan$vlan"
-    dev="fwc$vlan"
-    ip netns add "$ns"
-    if [ "$vlan" = "$NATIVE" ]; then
-      # untagged: a second interface on eth0 with its own, fixed MAC address
-      ip link add link "$PARENT" name "$dev" address "$NATIVE_MAC" type macvlan mode bridge
-    else
-      # tagged with the VLAN ID
-      ip link add link "$PARENT" name "$dev" type vlan id "$vlan"
-    fi
-    ip link set dev "$dev" netns "$ns"
-    ip -n "$ns" link set lo up
-    ip -n "$ns" link set "$dev" up
-    ip -n "$ns" addr add "$addr" dev "$dev"
-    ip -n "$ns" route add default via "$gw"
-  done
-}
-
-case "\${1:-}" in
-  up) up ;;
-  down) down ;;
-  *) echo "usage: $0 up|down" >&2; exit 2 ;;
-esac
-`;
-
-export const NETNS_INSTALL = `sudo install -m 0755 fwcheck-netns /usr/local/sbin/fwcheck-netns
-sudo fwcheck-netns up`;
-
-export const NM_RELOAD = `sudo systemctl reload NetworkManager`;
-
-export const NM_CONF = `# /etc/NetworkManager/conf.d/fwcheck.conf: leave the interfaces of fwcheck alone
-[keyfile]
-unmanaged-devices=interface-name:fwc*
-`;
-
-export const NETNS_UNIT = `# /etc/systemd/system/fwcheck-netns.service
-[Unit]
-Description=Network namespaces for fwcheck
-Wants=network-online.target
-After=network-online.target
-
-[Service]
-Type=oneshot
-RemainAfterExit=yes
-ExecStart=/usr/local/sbin/fwcheck-netns up
-ExecStop=/usr/local/sbin/fwcheck-netns down
-
-[Install]
-WantedBy=multi-user.target
-`;
-
-const from = networks.find((n) => n.name === 'Smart Home') ?? networks[0]!;
-export const NETNS_VERIFY = `sudo systemctl enable --now fwcheck-netns.service
-ip netns list                                         # fwcheck-vlan1, fwcheck-vlan10, ...
-sudo ip -n fwcheck-vlan${from.vlan} addr show                     # ${hostIn(from.name, CHECKER_HOST)} on fwc${from.vlan}
-sudo ip netns exec fwcheck-vlan${from.vlan} ping -c 3 ${hostIn(from.name, GATEWAY_HOST)}     # the gateway answers`;
+export const NETNS = `sudo apt install iputils-arping   # once: arping checks every address before it is used
+less install-netns.sh             # review it
+sudo sh install-netns.sh          # undo: sudo sh install-netns.sh remove`;
 
 export const INSTALL = `uname -m                 # aarch64: arm64, armv7l: armv7, x86_64: amd64
 ASSET=fwcheck-linux-arm64
