@@ -635,6 +635,7 @@ architecture:
 `aarch64`):
 
 ```sh
+cd "$(mktemp -d)" && chmod 755 .   # a fresh directory: no old download is checked, and apt may read it
 curl -fLO https://github.com/larmic/fwcheck/releases/latest/download/fwcheck-linux-arm64.deb
 curl -fLO https://github.com/larmic/fwcheck/releases/latest/download/checksums.txt
 sha256sum --check --ignore-missing checksums.txt

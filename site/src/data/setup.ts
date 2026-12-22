@@ -7,7 +7,8 @@ import { REPO } from './site.ts';
 export const NETNS = `less install-netns.sh      # review it
 sudo sh install-netns.sh   # undo: sudo sh install-netns.sh remove`;
 
-export const INSTALL = `uname -m                 # aarch64: arm64, armv7l: armv7, x86_64: amd64
+export const INSTALL = `cd "$(mktemp -d)" && chmod 755 .   # a fresh directory: no old download is checked
+uname -m                 # aarch64: arm64, armv7l: armv7, x86_64: amd64
 PKG=fwcheck-linux-arm64.deb  # on Fedora the .rpm
 curl -fLO "${REPO.latest}/$PKG"
 curl -fLO "${REPO.latest}/checksums.txt"
@@ -16,7 +17,8 @@ sudo apt install "./$PKG"    # on Fedora: sudo dnf install "./$PKG"
 fwcheck version`;
 
 // The same without a package, on the page Install by hand.
-export const INSTALL_BY_HAND = `uname -m                 # aarch64: arm64, armv7l: armv7, x86_64: amd64
+export const INSTALL_BY_HAND = `cd "$(mktemp -d)"        # a fresh directory: no old download is checked
+uname -m                 # aarch64: arm64, armv7l: armv7, x86_64: amd64
 ASSET=fwcheck-linux-arm64
 curl -fLO "${REPO.latest}/$ASSET"
 curl -fLO "${REPO.latest}/checksums.txt"
@@ -124,6 +126,7 @@ export const UPGRADE_FROM_HAND = `sudo systemctl disable --now fwcheck.timer
 sudo rm /etc/systemd/system/fwcheck.service /etc/systemd/system/fwcheck.timer /usr/local/bin/fwcheck
 sudo systemctl daemon-reload
 sudo apt install ./fwcheck-linux-arm64.deb   # step 2 of the guide
+hash -r                                      # the shell forgets /usr/local/bin/fwcheck
 sudo systemctl enable --now fwcheck.timer`;
 
 export const TRY_NOW = `sudo systemctl start fwcheck.service        # one run now instead of waiting for the timer
