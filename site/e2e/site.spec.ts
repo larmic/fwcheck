@@ -112,14 +112,16 @@ test.describe('header and footer, as on larmic.de', () => {
 });
 
 test.describe('the journeys', () => {
-  test('two journeys side by side with eleven steps in order, all closed at first', async ({ page }) => {
+  test('three journeys in two columns with twelve steps in order, all closed at first', async ({ page }) => {
     await page.goto('/');
-    await expect(page.locator('#setup .step')).toHaveCount(3);
-    await expect(page.locator('#check .step')).toHaveCount(8);
+    await expect(page.locator('#setup .step')).toHaveCount(4);
+    await expect(page.locator('#check .step')).toHaveCount(7);
+    await expect(page.locator('#keep .step')).toHaveCount(1);
     await expect(page.locator('.step .title')).toHaveText([
       'Give the checker a trunk port',
       'Install fwcheck',
       'Connect it to UniFi',
+      'Connect to Home Assistant',
       'Read the firewall',
       'Draft what you want',
       'Review it, add a why',
@@ -129,9 +131,16 @@ test.describe('the journeys', () => {
       'Send real packets',
       'Run it every hour',
     ]);
-    const [setup, check] = await Promise.all(['#setup', '#check'].map((id) => page.locator(id).boundingBox()));
+    const [setup, check, keep] = await Promise.all(
+      ['#setup', '#check', '#keep'].map((id) => page.locator(id).boundingBox()),
+    );
     expect(setup!.y).toBe(check!.y);
     expect(setup!.x + setup!.width).toBeLessThan(check!.x);
+    // Keep checking sits below Set up once, next to Run a check
+    expect(keep!.x).toBe(setup!.x);
+    expect(keep!.y).toBeGreaterThan(setup!.y + setup!.height);
+    expect(keep!.y).toBeLessThan(check!.y + check!.height);
+    await expect(page.locator('#step-ha .opt')).toHaveText('optional');
     await expect(page.locator('.step details.card[open]')).toHaveCount(0);
     await expect(page.locator('#drawer')).not.toHaveAttribute('open', '');
   });
@@ -155,15 +164,13 @@ test.describe('the journeys', () => {
 
   test('previous and next walk through every step', async ({ page }) => {
     await page.goto('/');
-    await page.locator('#step-key details.card > summary').click();
+    await page.locator('#step-ha details.card > summary').click();
     const drawer = page.locator('#drawer');
-    await expect(drawer.locator('h2')).toHaveText('Connect it to UniFi');
+    await expect(drawer.locator('h2')).toHaveText('Connect to Home Assistant');
     await page.locator('#drawer-next').click();
     await expect(drawer.locator('h2')).toHaveText('Read the firewall');
-    await expect(page.locator('#drawer-prev')).toHaveText('← Connect it to UniFi');
-    await page.locator('#drawer-prev').click();
-    await page.locator('#drawer-prev').click();
-    await page.locator('#drawer-prev').click();
+    await expect(page.locator('#drawer-prev')).toHaveText('← Connect to Home Assistant');
+    for (let i = 0; i < 4; i++) await page.locator('#drawer-prev').click();
     await expect(drawer.locator('h2')).toHaveText('Give the checker a trunk port');
     await expect(page.locator('#drawer-prev')).toBeDisabled();
     await page.locator('#drawer-close').click();

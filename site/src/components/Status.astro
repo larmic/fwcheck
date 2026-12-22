@@ -17,9 +17,11 @@ import { REPO } from '../data/site';
           <h3>Works today</h3>
           <ul role="list" class="check">
             <li>
-              <code>export</code>, <code>draft</code>, <code>validate</code>, <code>plan</code> and <code>run</code>
+              <code>export</code>, <code>draft</code>, <code>validate</code>, <code>plan</code>, <code>netns</code>,{' '}
+              <code>run</code> and <code>config</code>
             </li>
             <li>Results on the console, exit code 0 or 1 for schedulers</li>
+            <li>Results to Home Assistant over MQTT</li>
             <li>TCP tests and DNS over UDP, IPv4</li>
             <li>Release binaries for Linux arm64, armv7 and amd64</li>
           </ul>
@@ -32,7 +34,6 @@ import { REPO } from '../data/site';
             <li>
               <code>drift</code>: compare a new export with your file, without the checker
             </li>
-            <li>Results to Home Assistant over MQTT</li>
             <li>Devices known only by their MAC address, resolved through UniFi</li>
           </ul>
           <p class="ws-muted small">

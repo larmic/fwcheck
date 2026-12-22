@@ -21,8 +21,23 @@ interface Props {
   output: string;
   open?: boolean;
   stack?: boolean; // Before above After at every width, for wide content such as the zone matrix
+  optional?: boolean; // a step that can be skipped, marked next to its title
 }
-const { id, n, title, topic, icon, command, summary, lead, input, output, open = false, stack = false } = Astro.props;
+const {
+  id,
+  n,
+  title,
+  topic,
+  icon,
+  command,
+  summary,
+  lead,
+  input,
+  output,
+  open = false,
+  stack = false,
+  optional = false,
+} = Astro.props;
 const hasBoards = Astro.slots.has('before') || Astro.slots.has('after');
 ---
 
@@ -37,6 +52,7 @@ const hasBoards = Astro.slots.has('before') || Astro.slots.has('after');
           Step {n}, {TOPICS[topic].label}:{' '}
         </span>
         <span class="title">{title}</span>
+        {optional && <span class="opt">optional</span>}
         <span class="sum">
           {command ? (
             <code>{command}</code>
@@ -106,6 +122,15 @@ const hasBoards = Astro.slots.has('before') || Astro.slots.has('after');
 <style>
   .step {
     scroll-margin-top: 16px;
+  }
+  .opt {
+    justify-self: start;
+    padding: 0 8px;
+    font-size: 13px;
+    line-height: 1.6;
+    color: var(--ws-muted);
+    border: 1px dashed var(--ws-line);
+    border-radius: 999px;
   }
   /* A card with the bar in the colour of its topic, like the cards of larmic.de */
   .card {

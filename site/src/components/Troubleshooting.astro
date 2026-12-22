@@ -30,6 +30,10 @@ const items: { q: string; a: string }[] = [
     a: 'FWCHECK_INTERNET_HOST is not set, on purpose by default. Set it with sudo fwcheck config set FWCHECK_INTERNET_HOST <host>, after reading the box about it in Send real packets.',
   },
   {
+    q: 'Home Assistant shows fwcheck as unavailable',
+    a: 'No result for two hours. Is the timer running (systemctl list-timers fwcheck.timer)? Does the unit set FWCHECK_MQTT_REPORT=on? A run by hand never reports, it says "not reported to Home Assistant". Otherwise journalctl -u fwcheck.service shows whether the report failed.',
+  },
+  {
     q: 'run fails with "report to MQTT"',
     a: "The tests ran and their results are in the output, but the broker did not take them. Test the connection again with sudo fwcheck config mqtt: it says whether the broker is not reachable (address, port, a firewall rule from the checker's network to the broker) or refuses the user name and password.",
   },

@@ -82,7 +82,7 @@ export const ENV_VARS: EnvVar[] = [
     name: 'FWCHECK_MQTT_URL',
     command: 'run',
     description:
-      'MQTT broker every run reports to, for Home Assistant: mqtt://host (port 1883) or mqtts://host (port 8883). Unset reports nothing.',
+      'MQTT broker for Home Assistant: mqtt://host (port 1883) or mqtts://host (port 8883). Unset reports nothing.',
   },
   {
     name: 'FWCHECK_MQTT_USERNAME',
@@ -100,6 +100,12 @@ export const ENV_VARS: EnvVar[] = [
     command: 'run',
     default: 'fwcheck',
     description: 'Base topic: the result goes to <topic>/state. It also names the device in Home Assistant.',
+  },
+  {
+    name: 'FWCHECK_MQTT_REPORT',
+    command: 'run',
+    description:
+      'on: report this run to the MQTT broker. The systemd unit of the guide sets it, so a run by hand does not report.',
   },
 ];
 

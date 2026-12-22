@@ -13,7 +13,7 @@ curl -fLO "${REPO.latest}/$ASSET"
 curl -fLO "${REPO.latest}/checksums.txt"
 sha256sum --check --ignore-missing checksums.txt
 sudo install -m 0755 "$ASSET" /usr/local/bin/fwcheck
-sudo apt install iputils-arping   # used by the namespace setup of step 9
+sudo apt install iputils-arping   # used by the namespace setup of step 10
 fwcheck version`;
 
 export const EXPORT = `fwcheck export`;
@@ -31,12 +31,32 @@ export const RUN = `sudo fwcheck run fwcheck.yaml`;
 export const CONFIG_RUN = `sudo fwcheck config set FWCHECK_INTERNET_HOST www.example.com   # optional, see the box above
 sudo fwcheck config show                                          # every setting and where it comes from`;
 
+export const CONFIG_MQTT_CMD = `sudo fwcheck config mqtt`;
+
 export const CONFIG_MQTT = `$ sudo fwcheck config mqtt
 MQTT broker, e.g. mqtt://homeassistant.local:1883: mqtt://homeassistant.local
 User name (empty for none): fwcheck
 Password:
 Testing the connection to homeassistant.local:1883 … ok
-Saved FWCHECK_MQTT_PASSWORD, FWCHECK_MQTT_URL, FWCHECK_MQTT_USERNAME in /etc/fwcheck/fwcheck.env.`;
+Saved FWCHECK_MQTT_PASSWORD, FWCHECK_MQTT_URL, FWCHECK_MQTT_USERNAME in /etc/fwcheck/fwcheck.env.
+Home Assistant now shows the device fwcheck, without values yet: the timer of fwcheck run reports them.`;
+
+// Without Home Assistant: systemd starts this unit when fwcheck.service fails. ntfy is one example.
+export const NOTIFY_UNIT = `# /etc/systemd/system/fwcheck-notify.service
+[Unit]
+Description=fwcheck: tell someone that a run failed
+
+[Service]
+Type=oneshot
+# an example with ntfy: pick a long topic name nobody guesses, or send a mail instead
+ExecStart=/usr/bin/curl -fsS -H "Title: fwcheck found a problem" \\
+  -d "See journalctl -u fwcheck.service" https://ntfy.sh/YOUR-TOPIC
+`;
+
+export const NOTIFY = `sudo systemctl edit fwcheck.service      # add the two lines below, then save
+#   [Unit]
+#   OnFailure=fwcheck-notify.service
+sudo systemctl start fwcheck-notify.service   # try it once: the message arrives`;
 
 export const FWCHECK_UNIT = `# /etc/systemd/system/fwcheck.service
 [Unit]
@@ -48,6 +68,8 @@ After=fwcheck-netns.service
 Type=oneshot
 # the settings come from /etc/fwcheck/fwcheck.env, which fwcheck reads itself
 ExecStart=/usr/local/bin/fwcheck run /etc/fwcheck/fwcheck.yaml
+# report to Home Assistant, if fwcheck config mqtt set it up; a run by hand does not
+Environment=FWCHECK_MQTT_REPORT=on
 # root, but only with what fwcheck needs: enter namespaces, open test ports below 1024
 CapabilityBoundingSet=CAP_SYS_ADMIN CAP_NET_BIND_SERVICE
 NoNewPrivileges=yes

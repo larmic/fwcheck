@@ -1,5 +1,5 @@
 ---
-// The guide: why fwcheck, the example network, two journeys of steps (set up once, check your firewall) and the
+// The guide: why fwcheck, the example network, three journeys of steps (set up once, run a check, keep checking) and the
 // reference around them. Every view of the example comes from src/data/example.ts and the files in src/example.
 import SiteLayout from '../layouts/SiteLayout.astro';
 import Callout from '../components/Callout.astro';
@@ -18,6 +18,7 @@ import ZoneMatrix from '../components/ZoneMatrix.astro';
 import { CHECKER_HOST, POLICIES, RANDOM_PORT, SNAPSHOT_DIR, SUBNET, desired, plan, run } from '../data/example';
 import {
   CONFIG_MQTT,
+  CONFIG_MQTT_CMD,
   CONFIG_RUN,
   CONFIG_UNIFI,
   EXPORT,
@@ -25,6 +26,8 @@ import {
   FWCHECK_UNIT,
   INSTALL,
   NETNS,
+  NOTIFY,
+  NOTIFY_UNIT,
   RUN,
   SCHEDULE,
 } from '../data/setup';
@@ -141,6 +144,11 @@ const sources = desired.networks.length;
           <strong>fwcheck</strong>
           <span>one binary: arm64, armv7, amd64</span>
         </li>
+        <li class:list={['tile', 'tile--optional', matClass('test')]}>
+          <Illustration name="home" />
+          <strong>Home Assistant with MQTT</strong>
+          <span>optional: tells you when a test fails</span>
+        </li>
       </ul>
     </div>
   </section>
@@ -148,7 +156,7 @@ const sources = desired.networks.length;
   <div class="ws-sec">
     <div class="ws-wrap two">
       <Journey id="setup" title="Set up once">
-        <p slot="intro">Three steps, about half an hour. Open one for the details.</p>
+        <p slot="intro">Four steps, about half an hour; the last one is optional. Open one for the details.</p>
 
         <Step
           id="step-trunk"
@@ -255,7 +263,7 @@ const sources = desired.networks.length;
           </div>
           <div class="ws-prose">
             <p>
-              <code>arping</code> checks every address of the checker before it is used (step 9). fwcheck keeps its
+              <code>arping</code> checks every address of the checker before it is used (step 10). fwcheck keeps its
               settings in <code>/etc/fwcheck/fwcheck.env</code>, written by <code>fwcheck config</code>; an{' '}
               <code>FWCHECK_*</code> variable in your shell wins over it. All of them are in the{' '}
               <a href="/reference/">reference</a>.
@@ -335,6 +343,52 @@ const sources = desired.networks.length;
             </p>
           </div>
         </Step>
+        <Step
+          id="step-ha"
+          topic="test"
+          n="4"
+          optional
+          title="Connect to Home Assistant"
+          icon="home"
+          command="fwcheck config mqtt"
+          summary="where failed tests show up"
+          lead="fwcheck sends its results to your MQTT broker; Home Assistant picks them up as a device. Skip this step without Home Assistant."
+          input="results in the journal"
+          output="a device in Home Assistant"
+        >
+          <Fragment slot="before">
+            <p>The results of a run end up in the terminal or the journal, where nobody looks.</p>
+          </Fragment>
+          <Fragment slot="after">
+            <ol class="sched" role="list">
+              <li>Firewall: OK or Problem, the failed tests as attributes</li>
+              <li>failed, passed and skipped tests</li>
+              <li>the time of the last run</li>
+            </ol>
+          </Fragment>
+          <div class="ws-prose">
+            <p>
+              You need an MQTT broker, e.g. the Mosquitto add-on of Home Assistant, and a user for fwcheck there.{' '}
+              <code>fwcheck config mqtt</code> asks for both, tests the connection and saves it. The device{' '}
+              <strong>fwcheck</strong> appears in Home Assistant right away, still without values.
+            </p>
+          </div>
+          <Snippet code={CONFIG_MQTT_CMD} title="terminal" />
+          <CodeFile
+            name="terminal"
+            terminal
+            kind="output"
+            label="fwcheck config mqtt asks, tests and saves"
+            lines={CONFIG_MQTT.split('\n').map((text) => ({ text }))}
+          />
+          <div class="ws-prose">
+            <p>
+              The values come from the timer of <a href="#step-schedule">Keep checking</a>, not from a run by hand:
+              while you work on your file, Home Assistant raises no alarm. Without a result for two hours the entities
+              become unavailable, so a checker that stopped is noticed too.
+            </p>
+          </div>
+        </Step>
       </Journey>
 
       <Journey id="check" title="Run a check">
@@ -348,7 +402,7 @@ const sources = desired.networks.length;
           id="step-export"
           topic="unifi"
           stack
-          n="4"
+          n="5"
           title="Read the firewall"
           icon="gateway"
           command="fwcheck export"
@@ -427,7 +481,7 @@ const sources = desired.networks.length;
           id="step-draft"
           topic="state"
           stack
-          n="5"
+          n="6"
           title="Draft what you want"
           icon="yaml"
           command="fwcheck draft"
@@ -490,7 +544,7 @@ const sources = desired.networks.length;
           id="step-review"
           topic="state"
           stack
-          n="6"
+          n="7"
           title="Review it, add a why"
           icon="pen"
           summary="save it as fwcheck.yaml"
@@ -571,7 +625,7 @@ const sources = desired.networks.length;
           id="step-validate"
           topic="state"
           stack
-          n="7"
+          n="8"
           title="Check the file"
           icon="check"
           command="fwcheck validate"
@@ -631,7 +685,7 @@ const sources = desired.networks.length;
           id="step-plan"
           topic="state"
           stack
-          n="8"
+          n="9"
           title="See the tests"
           icon="vlan"
           command="fwcheck plan"
@@ -682,7 +736,7 @@ const sources = desired.networks.length;
           id="step-checker"
           topic="checker"
           stack
-          n="9"
+          n="10"
           title="One namespace per VLAN"
           icon="namespace"
           command="fwcheck netns"
@@ -756,7 +810,7 @@ const sources = desired.networks.length;
           id="step-run"
           topic="test"
           stack
-          n="10"
+          n="11"
           title="Send real packets"
           icon="wall"
           command="sudo fwcheck run"
@@ -869,15 +923,19 @@ const sources = desired.networks.length;
             </div>
           </details>
         </Step>
+      </Journey>
+
+      <Journey id="keep" title="Keep checking">
+        <p slot="intro">Every hour from now on, and a message when something breaks.</p>
 
         <Step
           id="step-schedule"
           topic="test"
-          n="11"
+          n="12"
           title="Run it every hour"
           icon="clock"
           summary="a systemd timer"
-          lead="Let systemd run the tests every hour and keep every result in the journal."
+          lead="Let systemd run the tests every hour, keep every result in the journal and tell you when one fails."
           input="one manual run"
           output="a timer"
         >
@@ -903,6 +961,7 @@ const sources = desired.networks.length;
               <li>
                 a failed test fails the unit: it shows up in <code>systemctl --failed</code>
               </li>
+              <li>Home Assistant or a push message tells you</li>
             </ol>
           </Fragment>
           <div class="ws-prose">
@@ -929,26 +988,19 @@ const sources = desired.networks.length;
             </p>
           </Callout>
           <div class="ws-prose">
-            <h3>Report to Home Assistant</h3>
+            <h3>Tell someone</h3>
             <p>
-              With an MQTT broker, e.g. the Mosquitto add-on, every run reports its result. Home Assistant finds the
-              device <strong>fwcheck</strong> by itself: a sensor <em>Firewall</em> (OK or Problem, the failed tests as
-              attributes), the numbers of failed, passed and skipped tests and the time of the last run. Without a
-              result for two hours they become unavailable, so a checker that stopped is noticed too. Nothing is sent
-              until you set it up:
+              With <a href="#step-ha">Home Assistant</a> set up, the line <code>FWCHECK_MQTT_REPORT=on</code> of the
+              service makes every scheduled run report there; nothing else to do. Without it, let systemd tell you: when
+              the service fails, it starts a second one that sends a message. The example uses ntfy; a mail or any
+              webhook works the same way.
             </p>
           </div>
-          <CodeFile
-            name="terminal"
-            terminal
-            kind="output"
-            label="fwcheck config mqtt asks, tests and saves"
-            lines={CONFIG_MQTT.split('\n').map((text) => ({ text }))}
-          />
+          <Snippet code={NOTIFY_UNIT} lang="ini" title="/etc/systemd/system/fwcheck-notify.service" />
+          <Snippet code={NOTIFY} title="terminal" />
           <div class="ws-prose">
             <p>
-              Without MQTT the exit code and the journal are the alarm. Export from time to time and compare the new
-              draft with your file: UniFi may have changed.
+              Either way, export from time to time and compare the new draft with your file: UniFi may have changed.
             </p>
           </div>
         </Step>
@@ -1078,8 +1130,13 @@ const sources = desired.networks.length;
   }
   @container ws (min-width: 860px) {
     .need {
-      grid-template-columns: repeat(4, minmax(0, 1fr));
+      grid-template-columns: repeat(5, minmax(0, 1fr));
     }
+  }
+  .tile--optional {
+    background: transparent;
+    border-style: dashed;
+    border-left-style: solid;
   }
   .tile {
     display: grid;
@@ -1124,7 +1181,8 @@ const sources = desired.networks.length;
     display: grid;
     gap: 16px;
   }
-  /* Set up next to Run a check, as two columns of one-line steps */
+  /* Set up once and Keep checking in the left column, Run a check next to them: two columns of one-line steps.
+     In the page the journeys stay in their order, so a narrow screen and the drawer walk through them in turn. */
   .two {
     display: grid;
     gap: 48px;
@@ -1133,7 +1191,18 @@ const sources = desired.networks.length;
   @container ws (min-width: 960px) {
     .two {
       grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-rows: auto 1fr;
       gap: 40px;
+    }
+    .two > :global(#setup) {
+      grid-area: 1 / 1;
+    }
+    .two > :global(#check) {
+      grid-area: 1 / 2 / span 2;
+    }
+    .two > :global(#keep) {
+      grid-area: 2 / 1;
+      align-self: start;
     }
   }
   .more {
