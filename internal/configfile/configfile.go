@@ -129,6 +129,24 @@ func Update(path string, set map[string]string, unset []string, gid int) error {
 	return write(path, []byte(strings.Join(out, "\n")+"\n"), gid)
 }
 
+// mkdir creates the directory of the file if it is missing. Its group is gid, like the file's: a
+// file the group may read is no use in a directory the group may not enter. An existing directory
+// is left as it is (the package of fwcheck installs /etc/fwcheck with 0755).
+func mkdir(dir string, gid int) error {
+	if _, err := os.Stat(dir); err == nil {
+		return nil
+	}
+	if err := os.MkdirAll(dir, 0o750); err != nil {
+		return fmt.Errorf("create %s: %w", dir, err)
+	}
+	if gid >= 0 {
+		if err := os.Chown(dir, -1, gid); err != nil {
+			return fmt.Errorf("create %s: %w", dir, err)
+		}
+	}
+	return nil
+}
+
 // readFile reads the file at path, through its directory like the rest of fwcheck reads files.
 func readFile(path string) ([]byte, error) {
 	return fs.ReadFile(os.DirFS(filepath.Dir(path)), filepath.Base(path))
@@ -152,8 +170,8 @@ func quote(v string) string {
 
 func write(path string, data []byte, gid int) (err error) {
 	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0o750); err != nil {
-		return fmt.Errorf("create %s: %w", dir, err)
+	if err := mkdir(dir, gid); err != nil {
+		return err
 	}
 	f, err := os.CreateTemp(dir, ".tmp-"+filepath.Base(path)+"-")
 	if err != nil {

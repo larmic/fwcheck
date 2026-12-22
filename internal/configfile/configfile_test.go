@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -115,12 +116,31 @@ func TestQuote(t *testing.T) {
 }
 
 func TestUpdateGroup(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "fwcheck.env")
-	if err := Update(path, map[string]string{"FWCHECK_X": "1"}, nil, os.Getgid()); err != nil {
+	// another group of ours than the default one shows that fwcheck sets it, not the system
+	gid := os.Getgid()
+	if groups, err := os.Getgroups(); err == nil {
+		for _, g := range groups {
+			if g != gid {
+				gid = g
+				break
+			}
+		}
+	}
+	path := filepath.Join(t.TempDir(), "etc", "fwcheck", "fwcheck.env")
+	if err := Update(path, map[string]string{"FWCHECK_X": "1"}, nil, gid); err != nil {
 		t.Fatal(err)
 	}
-	info, err := os.Stat(path)
-	if err != nil || info.Mode().Perm() != 0o640 {
-		t.Errorf("mode = %v, %v; want 0640: readable for the group of whoever called sudo", info.Mode().Perm(), err)
+	for _, p := range []struct {
+		path string
+		mode os.FileMode
+	}{{path, 0o640}, {filepath.Dir(path), 0o750}} {
+		info, err := os.Stat(p.path)
+		if err != nil || info.Mode().Perm() != p.mode {
+			t.Fatalf("%s: mode = %v, %v; want %v", p.path, info.Mode().Perm(), err, p.mode)
+		}
+		// the group must be able to enter the directory fwcheck created, or it cannot read the file
+		if st, ok := info.Sys().(*syscall.Stat_t); ok && int(st.Gid) != gid {
+			t.Errorf("%s: group = %d, want %d", p.path, st.Gid, gid)
+		}
 	}
 }
