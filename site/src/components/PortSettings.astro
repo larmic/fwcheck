@@ -1,0 +1,105 @@
+---
+// The two settings of the checker's switch port that matter, drawn like the port settings in UniFi: the native
+// network stays as it is, Tagged VLAN Management becomes Allow All. A sketch, not a form: nothing here is a control.
+import { NATIVE_NETWORK, desired } from '../data/example';
+
+const networks = desired.networks.toSorted((a, b) => a.vlan - b.vlan);
+const native = networks.find((n) => n.name === NATIVE_NETWORK);
+const tagged = networks.filter((n) => n.name !== NATIVE_NETWORK);
+const choices = ['Allow All', 'Block All', 'Custom'];
+---
+
+<figure class="port">
+  <div class="panel" aria-hidden="true">
+    <p class="head">Port settings of the checker</p>
+    <p class="label">Native VLAN / Network</p>
+    <p class="select">
+      <span>
+        {native?.name} ({native?.vlan})
+      </span>
+      <span class="chev">⌄</span>
+    </p>
+    <p class="note">leave it: the checker is already reachable there</p>
+    <p class="label">Tagged VLAN Management</p>
+    <p class="radios">
+      {choices.map((c) => (
+        <span class:list={['radio', { on: c === 'Allow All' }]}>
+          <span class="dot" />
+          {c}
+        </span>
+      ))}
+    </p>
+    <p class="note">set this: {tagged.map((n) => `${n.name} (${n.vlan})`).join(', ')} arrive tagged</p>
+  </div>
+  <figcaption class="ws-sr">
+    Port settings of the checker: Native VLAN / Network stays {native?.name} ({native?.vlan}), where the checker is
+    already reachable. Tagged VLAN Management is set to Allow All, so {tagged.map((n) => n.name).join(', ')} arrive
+    tagged on the same cable.
+  </figcaption>
+</figure>
+
+<style>
+  .port {
+    font-size: 15px;
+  }
+  .panel {
+    display: grid;
+    gap: 6px;
+    background: var(--ws-surface);
+    border: 1px solid var(--ws-line);
+    border-radius: 8px;
+    padding: 14px 16px;
+  }
+  .head {
+    font-weight: 800;
+    margin-bottom: 4px;
+  }
+  .label {
+    color: var(--ws-muted);
+    font-size: 14px;
+    margin-top: 6px;
+  }
+  .select {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: var(--ws-surface-2);
+    border-radius: 6px;
+    padding: 6px 10px;
+    font-weight: 700;
+  }
+  .chev {
+    color: var(--ws-muted);
+  }
+  .radios {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 18px;
+  }
+  .radio {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .dot {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    border: 2px solid var(--ws-line);
+    flex: none;
+  }
+  .radio.on {
+    font-weight: 700;
+    outline: 2px dashed var(--ws-marker);
+    outline-offset: 3px;
+    border-radius: 4px;
+  }
+  .radio.on .dot {
+    border-color: var(--ws-marker);
+    background: radial-gradient(var(--ws-marker) 0 3px, transparent 3.5px);
+  }
+  .note {
+    font-size: 14px;
+    color: var(--ws-muted);
+  }
+</style>

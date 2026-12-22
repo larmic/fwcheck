@@ -7,7 +7,15 @@ const items: { q: string; a: string }[] = [
   },
   {
     q: 'Everything from one network times out',
-    a: 'Usually the path, not the firewall: a wrong default route in that namespace, the VLAN not tagged on the checker port, a hotspot portal that has not authorized the checker, isolation or 802.1X on the port, or intrusion prevention blocking the checker. Try sudo ip netns exec fwcheck-vlan<VLAN> ping <gateway>.',
+    a: 'Usually the path, not the firewall: a wrong default route in that namespace, the VLAN not tagged on the checker port, a hotspot portal that has not authorized the checker, isolation or 802.1X on the port, or intrusion prevention blocking the checker (add its addresses to the allow list, or lower FWCHECK_RUN_PARALLEL). Try sudo ip netns exec fwcheck-vlan<VLAN> ping <gateway>.',
+  },
+  {
+    q: 'Results look too good for one network',
+    a: 'Check that the checker has no firewall exception: no own policy, no group or zone of its own that others do not have. fwcheck must be treated like every other device, or it tests the exception.',
+  },
+  {
+    q: 'UniFi lists the checker in several networks',
+    a: 'Expected: the VLAN interfaces use the MAC address of eth0, so UniFi may show one client in several networks. It does not break the tests. The native network uses a macvlan with the fixed NATIVE_MAC of the setup script, so UniFi sees the same client after every reboot.',
   },
   {
     q: 'Tests to the gateway are skipped',
