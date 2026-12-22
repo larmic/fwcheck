@@ -79,8 +79,8 @@ func base() *snapshot.Snapshot {
 			{ID: "z-ext", Name: "External"},
 		},
 		Networks: []snapshot.Network{
-			{ID: "n-home", Name: "Home", Enabled: true, VLANID: 10, ZoneID: "z-int"},
-			{ID: "n-iot", Name: "Smart Home", Enabled: true, VLANID: 30, ZoneID: "z-iot"},
+			{ID: "n-home", Name: "Home", Enabled: true, VLANID: 10, ZoneID: "z-int", IPv4: &snapshot.IPv4Config{HostIPAddress: "192.168.10.1", PrefixLength: 24}},
+			{ID: "n-iot", Name: "Smart Home", Enabled: true, VLANID: 30, ZoneID: "z-iot", IPv4: &snapshot.IPv4Config{HostIPAddress: "192.168.30.1", PrefixLength: 24}},
 		},
 		Clients: []snapshot.Client{
 			{Name: "NAS", IPAddress: "192.168.10.20", MACAddress: "aa:aa:aa:aa:aa:01"},
@@ -278,6 +278,24 @@ func TestPolicies(t *testing.T) {
 		{name: "source subnet", policy: func(p *snapshot.Policy) {
 			p.Source.TrafficFilter = filter(`{"ipAddressFilter":{"items":[{"type":"IP_ADDRESS","value":"198.51.100.0/24"}]}}`)
 		}, want: []string{"(source subnet 198.51.100.0/24)"}},
+		{name: "a source subnet that is a network", policy: func(p *snapshot.Policy) {
+			*p = user("BLOCK", filter(`{"ipAddressFilter":{"items":[{"type":"SUBNET","value":"192.168.30.0/24"}]}}`), nil, nil)
+			p.Source.ZoneID, p.Destination.ZoneID = "z-int", "z-iot"
+			p.Source.TrafficFilter = filter(`{"ipAddressFilter":{"items":[{"type":"SUBNET","value":"192.168.10.0/24"}]}}`)
+			p.Metadata.Origin, p.Name = snapshot.OriginSystem, "Isolated Networks"
+		}, want: []string{`# system rule "Isolated Networks"`, "{ from: Home, to: zone:IoT, allow: false }"}, absent: []string{"Not tested"}},
+		{name: "a destination subnet that is a network", policy: func(p *snapshot.Policy) {
+			p.Destination.TrafficFilter = filter(`{"ipAddressFilter":{"items":[{"type":"SUBNET","value":"192.168.10.0/24"}]}}`)
+		}, want: []string{`# policy "rule"`, "{ from: zone:IoT, to: Home, allow: true }"}, absent: []string{"Not tested"}},
+		{name: "a subnet that is no network", policy: func(p *snapshot.Policy) {
+			p.Source.TrafficFilter = filter(`{"ipAddressFilter":{"items":[{"type":"SUBNET","value":"192.168.30.0/24"},{"type":"SUBNET","value":"198.51.100.0/24"}]}}`)
+		}, want: []string{"(source subnet 192.168.30.0/24)"}},
+		{name: "a subnet that is part of a network", policy: func(p *snapshot.Policy) {
+			p.Destination.TrafficFilter = filter(`{"ipAddressFilter":{"items":[{"type":"SUBNET","value":"192.168.10.0/25"}]}}`)
+		}, want: []string{"(destination subnet 192.168.10.0/25)"}},
+		{name: "a subnet that is no prefix", policy: func(p *snapshot.Policy) {
+			p.Destination.TrafficFilter = filter(`{"ipAddressFilter":{"items":[{"type":"SUBNET","value":"192.168.10.7/24"}]}}`)
+		}, want: []string{"(destination subnet 192.168.10.7/24)"}},
 		{name: "unknown destination filter", policy: func(p *snapshot.Policy) { p.Destination.TrafficFilter = filter(`{"appFilter":{}}`) }, want: []string{"(destination filter appFilter)"}},
 		{name: "destination MAC", policy: func(p *snapshot.Policy) { p.Destination.TrafficFilter = filter(`{"macAddressFilter":{}}`) }, want: []string{"(destination MAC address)"}},
 		{name: "combined destination filters", policy: func(p *snapshot.Policy) {

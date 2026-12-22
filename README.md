@@ -246,13 +246,18 @@ A complete draft of an example network is in
   yours without filters) becomes the zone line.
 * Policies applied before it become additional lines: networks, devices (single IP addresses or
   address lists) and TCP/UDP ports.
+* A filter of subnets that are exactly the subnets of networks counts as those networks. That is
+  how UniFi isolates a network ("Isolate Network" in its settings): the system rule *Isolated
+  Networks* blocks its subnet, and the draft turns it into lines like
+  `{ from: Guest Flat, to: zone:Internal, allow: false }  # system rule "Isolated Networks"`.
+  This needs a snapshot with the subnets of the networks (`fwcheck export` since `netns`).
 * Return traffic rules and system rules that change nothing for a new connection are left out.
 * A policy for a single source device (by MAC or IP) becomes a line `from: <device>`. It belongs to
   the desired state, but the checker cannot send as that device, so the line is marked
   `# not testable` and only `drift` compares it. Next to it the draft adds the line the checker
   can test: the rest of the zone cannot reach the target. Both lines come from the same policy and
   share its `why`.
-* Everything else (ICMP, IPv6 only, subnets, source ports, traffic from the internet, …) is listed as
+* Everything else (ICMP, IPv6 only, other subnets, source ports, traffic from the internet, …) is listed as
   a comment under **Not tested**, so nothing disappears silently. **Notes** lists port and address
   lists no policy uses.
 

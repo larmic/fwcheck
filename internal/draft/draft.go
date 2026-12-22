@@ -7,6 +7,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"fmt"
+	"net/netip"
 	"slices"
 	"strconv"
 	"strings"
@@ -257,6 +258,7 @@ func (b *builder) policy(p snapshot.Policy, src, dst snapshot.Zone, defaultAllow
 
 	from := []string{spec.Zone(src.Name)}
 	var sourceDevices []string
+	bySubnet := false // a filter of subnets that stand for whole networks, e.g. UniFi's "Isolated Networks"
 	if f := p.Source.TrafficFilter; f != nil {
 		switch {
 		case len(f.Other) > 0:
@@ -278,6 +280,10 @@ func (b *builder) policy(p snapshot.Policy, src, dst snapshot.Zone, defaultAllow
 				sourceDevices = append(sourceDevices, b.addressDevice(strings.ToLower(mac)))
 			}
 		case f.IPAddress != nil:
+			if names, ok := b.subnetNetworks(f.IPAddress); ok {
+				from, bySubnet = names, true
+				break
+			}
 			addrs, reason := b.addresses(f.IPAddress)
 			if reason != "" {
 				notTested("source " + reason)
@@ -308,13 +314,17 @@ func (b *builder) policy(p snapshot.Policy, src, dst snapshot.Zone, defaultAllow
 			}
 			wholeTarget = false
 		case f.IPAddress != nil:
+			wholeTarget = false
+			if names, ok := b.subnetNetworks(f.IPAddress); ok {
+				to, bySubnet = names, true
+				break
+			}
 			addrs, reason := b.addresses(f.IPAddress)
 			if reason != "" {
 				notTested("destination " + reason)
 				return
 			}
 			to = b.devices(f.IPAddress, addrs)
-			wholeTarget = false
 		}
 		if f.Port != nil {
 			if ports, reason = b.ports(f.Port, protocols); reason != "" {
@@ -325,8 +335,10 @@ func (b *builder) policy(p snapshot.Policy, src, dst snapshot.Zone, defaultAllow
 	}
 
 	line := spec.Expectation{Group: group, From: from, To: to, Ports: ports, Allow: allow, Why: why(p)}
-	if p.Metadata.Origin != snapshot.OriginSystem {
-		line.Comment = ref(p) // only own policies are named; UniFi's own rules are defaults like the zone lines
+	if p.Metadata.Origin != snapshot.OriginSystem || bySubnet {
+		// own policies are named; UniFi's own rules are defaults like the zone lines, except where
+		// a subnet became a network: that line says why it is there
+		line.Comment = ref(p)
 	}
 	if sourceDevices == nil {
 		b.spec.Expect = append(b.spec.Expect, line)
@@ -420,6 +432,51 @@ func (b *builder) addresses(f *snapshot.ValueFilter) ([]string, string) {
 		addrs = append(addrs, v)
 	}
 	return addrs, ""
+}
+
+// subnetNetworks returns the networks a filter of subnets stands for: every item is exactly the
+// subnet of a network, as in UniFi's own rules for isolated networks ("Isolated Networks", source
+// 192.168.3.0/24). ok is false for anything else, which is then handled as addresses.
+func (b *builder) subnetNetworks(f *snapshot.ValueFilter) (names []string, ok bool) {
+	if f.MatchOpposite {
+		return nil, false
+	}
+	items, reason := b.items(f)
+	if reason != "" || len(items) == 0 {
+		return nil, false
+	}
+	for _, it := range items {
+		var v string
+		if json.Unmarshal(it.Value, &v) != nil {
+			return nil, false
+		}
+		p, err := netip.ParsePrefix(v)
+		if err != nil || p != p.Masked() {
+			return nil, false
+		}
+		i := slices.IndexFunc(b.s.Networks, func(n snapshot.Network) bool { return subnetOf(n) == p })
+		if i < 0 {
+			return nil, false
+		}
+		names = append(names, b.s.Networks[i].Name)
+	}
+	return names, true
+}
+
+// subnetOf is the subnet of a network, if the snapshot has its IPv4 configuration.
+func subnetOf(n snapshot.Network) netip.Prefix {
+	if n.IPv4 == nil {
+		return netip.Prefix{}
+	}
+	gw, err := netip.ParseAddr(n.IPv4.HostIPAddress)
+	if err != nil {
+		return netip.Prefix{}
+	}
+	p, err := gw.Prefix(n.IPv4.PrefixLength)
+	if err != nil {
+		return netip.Prefix{}
+	}
+	return p
 }
 
 // ports returns the ports a filter matches as "tcp/445", sorted by number.
