@@ -13,6 +13,8 @@ import (
 	"runtime"
 	"strconv"
 	"syscall"
+
+	"github.com/larmic/fwcheck/internal/spec"
 )
 
 // netnsDir is where `ip netns add` and systemd keep named network namespaces.
@@ -78,22 +80,32 @@ func (s *linuxSystem) Network(name string, vlan int) (Network, error) {
 			return errors.New("no interface with an IPv4 address")
 		}
 		n.Addr, n.Prefix, n.Iface = prefix.Addr(), prefix.Masked(), iface
+		n.Addrs6 = globalIPv6(ifaces, func(i net.Interface) ([]net.Addr, error) { return i.Addrs() })
 		// thread-self: the routes of the namespace this thread is in, not those of the process
 		if route, err := os.ReadFile("/proc/thread-self/net/route"); err == nil {
 			n.Gateway, _ = defaultGateway(route)
+		}
+		if len(n.Addrs6) > 0 {
+			if route, err := os.ReadFile("/proc/thread-self/net/ipv6_route"); err == nil {
+				n.Gateway6, _ = defaultGateway6(route)
+			}
 		}
 		return nil
 	})
 	return n, err
 }
 
-func (s *linuxSystem) Listen(n Network, p Port, allowed func(netip.Addr) bool) (func() error, error) {
+func (s *linuxSystem) Listen(n Network, p Port, ip int, allowed func(netip.Addr) bool) (func() error, error) {
 	var closeFn func() error
+	family := "4"
+	if ip == spec.IPv6 {
+		family = "6"
+	}
 	err := inNamespace(s.namespace(n.VLAN), func() error {
 		var lc net.ListenConfig
 		addr := ":" + strconv.Itoa(p.Num)
 		if p.Proto == "udp" {
-			pc, err := lc.ListenPacket(context.Background(), "udp4", addr)
+			pc, err := lc.ListenPacket(context.Background(), "udp"+family, addr)
 			if err != nil {
 				return fmt.Errorf("listen: %w", err)
 			}
@@ -101,7 +113,7 @@ func (s *linuxSystem) Listen(n Network, p Port, allowed func(netip.Addr) bool) (
 			closeFn = pc.Close
 			return nil
 		}
-		ln, err := lc.Listen(context.Background(), "tcp4", addr)
+		ln, err := lc.Listen(context.Background(), "tcp"+family, addr)
 		if err != nil {
 			return fmt.Errorf("listen: %w", err)
 		}
@@ -140,9 +152,13 @@ func echo(pc net.PacketConn, allowed func(netip.Addr) bool) {
 func (s *linuxSystem) Probe(ctx context.Context, from Network, p Port, addr netip.Addr) Outcome {
 	outcome := Unreachable
 	target := net.JoinHostPort(addr.String(), strconv.Itoa(p.Num))
+	family := "4"
+	if !addr.Is4() {
+		family = "6"
+	}
 	err := inNamespace(s.namespace(from.VLAN), func() error {
 		var d net.Dialer
-		conn, err := d.DialContext(ctx, p.Proto+"4", target)
+		conn, err := d.DialContext(ctx, p.Proto+family, target)
 		if err != nil || p.Proto == "tcp" {
 			outcome = classify(err)
 			if conn != nil {
@@ -168,8 +184,12 @@ func (s *linuxSystem) Probe(ctx context.Context, from Network, p Port, addr neti
 	return outcome
 }
 
-func (s *linuxSystem) Resolve(ctx context.Context, host string) (netip.Addr, error) {
-	addrs, err := net.DefaultResolver.LookupNetIP(ctx, "ip4", host)
+func (s *linuxSystem) Resolve(ctx context.Context, host string, ip int) (netip.Addr, error) {
+	network := "ip4"
+	if ip == spec.IPv6 {
+		network = "ip6"
+	}
+	addrs, err := net.DefaultResolver.LookupNetIP(ctx, network, host)
 	if err != nil {
 		return netip.Addr{}, fmt.Errorf("resolve %s: %w", host, err)
 	}

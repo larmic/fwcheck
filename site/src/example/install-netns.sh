@@ -17,12 +17,12 @@
 #   5. checks every namespace sees its gateway (arping: the VLAN arrives, whatever the firewall allows)
 #
 # The namespaces, one per network of fwcheck.yaml:
-#   VLAN  network           address             gateway          MAC
-#   1     Management *      10.0.1.5/24         10.0.1.1         02:12:34:56:00:01
-#   10    Home              10.0.10.5/24        10.0.10.1        02:12:34:56:00:0a
-#   30    Smart Home        10.0.30.5/24        10.0.30.1        02:12:34:56:00:1e
-#   31    Media             10.0.31.5/24        10.0.31.1        02:12:34:56:00:1f
-#   50    Guest             10.0.50.5/24        10.0.50.1        02:12:34:56:00:32
+#   VLAN  network           address             gateway          MAC                IPv6
+#   1     Management *      10.0.1.5/24         10.0.1.1         02:12:34:56:00:01  -
+#   10    Home              10.0.10.5/24        10.0.10.1        02:12:34:56:00:0a  -
+#   30    Smart Home        10.0.30.5/24        10.0.30.1        02:12:34:56:00:1e  -
+#   31    Media             10.0.31.5/24        10.0.31.1        02:12:34:56:00:1f  -
+#   50    Guest             10.0.50.5/24        10.0.50.1        02:12:34:56:00:32  -
 #   * untagged on eth0 (the network it is in): a macvlan, all others are VLAN interfaces
 #
 # fwcheck itself never changes this machine; to change the setup, run fwcheck netns again
@@ -91,7 +91,7 @@ down() {
 up() {
   down
   failed=0
-  while read -r vlan kind addr gw mac name; do
+  while read -r vlan kind addr gw mac family name; do
     ns="$PREFIX$vlan"
     dev="fwc$vlan"
     ip netns add "$ns"
@@ -103,8 +103,16 @@ up() {
       ip link add link "$PARENT" name "$dev" address "$mac" type vlan id "$vlan"
     fi
     ip link set dev "$dev" netns "$ns"
-    # fwcheck tests IPv4 only: no IPv6 addresses that would show up as more clients in UniFi
-    ip netns exec "$ns" sysctl -q -w net.ipv6.conf.all.disable_ipv6=1 net.ipv6.conf.default.disable_ipv6=1
+    if [ "$family" = ipv6 ]; then
+      # IPv6 by SLAAC: address and default route from the gateway's router advertisements. A stable
+      # address from the fixed MAC, no temporary ones that would show up as more clients in UniFi
+      ip netns exec "$ns" sysctl -q -w net.ipv6.conf.all.disable_ipv6=0 net.ipv6.conf.default.disable_ipv6=0 \
+        "net.ipv6.conf.$dev.disable_ipv6=0" "net.ipv6.conf.$dev.accept_ra=1" "net.ipv6.conf.$dev.autoconf=1" \
+        "net.ipv6.conf.$dev.use_tempaddr=0" "net.ipv6.conf.$dev.addr_gen_mode=0"
+    else
+      # no IPv6 in this network: no IPv6 addresses that would show up as more clients in UniFi
+      ip netns exec "$ns" sysctl -q -w net.ipv6.conf.all.disable_ipv6=1 net.ipv6.conf.default.disable_ipv6=1
+    fi
     ip -n "$ns" link set lo up
     ip -n "$ns" link set "$dev" up
     # duplicate address detection: does another device answer for this address already?
@@ -117,11 +125,11 @@ up() {
     ip -n "$ns" addr add "$addr" dev "$dev"
     ip -n "$ns" route add default via "$gw"
   done <<'NETWORKS'
-1    native 10.0.1.5/24        10.0.1.1        02:12:34:56:00:01 Management
-10   tagged 10.0.10.5/24       10.0.10.1       02:12:34:56:00:0a Home
-30   tagged 10.0.30.5/24       10.0.30.1       02:12:34:56:00:1e Smart Home
-31   tagged 10.0.31.5/24       10.0.31.1       02:12:34:56:00:1f Media
-50   tagged 10.0.50.5/24       10.0.50.1       02:12:34:56:00:32 Guest
+1    native 10.0.1.5/24        10.0.1.1        02:12:34:56:00:01 ipv4 Management
+10   tagged 10.0.10.5/24       10.0.10.1       02:12:34:56:00:0a ipv4 Home
+30   tagged 10.0.30.5/24       10.0.30.1       02:12:34:56:00:1e ipv4 Smart Home
+31   tagged 10.0.31.5/24       10.0.31.1       02:12:34:56:00:1f ipv4 Media
+50   tagged 10.0.50.5/24       10.0.50.1       02:12:34:56:00:32 ipv4 Guest
 NETWORKS
   return "$failed"
 }
@@ -175,19 +183,33 @@ systemctl restart fwcheck-netns.service || {
 # 5. every namespace sees its gateway. ARP, not ping: the firewall may block ping to the gateway
 # (a guest network usually does), but the gateway answers ARP whenever the VLAN arrives.
 echo "Checking every namespace sees its gateway (arping):"
-while read -r vlan _ addr gw _ name; do
+while read -r vlan _ addr gw _ family name; do
   if ip netns exec "$PREFIX$vlan" arping -q -c 2 -w 3 -I "fwc$vlan" "$gw" >/dev/null 2>&1; then
     echo "  ok    VLAN $vlan $name: $addr sees $gw"
   else
     echo "  FAIL  VLAN $vlan $name: $addr does not see $gw"
     status=1
   fi
+  if [ "$family" = ipv6 ]; then
+    # SLAAC needs a router advertisement, which the gateway sends every few seconds
+    addr6=""
+    for _ in 1 2 3 4 5 6 7 8 9 10; do
+      addr6=$(ip -n "$PREFIX$vlan" -6 -o addr show dev "fwc$vlan" scope global | awk '{print $4; exit}')
+      [ -z "$addr6" ] || break
+      sleep 1
+    done
+    if [ -n "$addr6" ]; then
+      echo "  ok    VLAN $vlan $name: IPv6 $addr6"
+    else
+      echo "  warn  VLAN $vlan $name: no IPv6 address yet (no router advertisement); its IPv6 tests are skipped until it has one"
+    fi
+  fi
 done <<'NETWORKS'
-1    native 10.0.1.5/24        10.0.1.1        02:12:34:56:00:01 Management
-10   tagged 10.0.10.5/24       10.0.10.1       02:12:34:56:00:0a Home
-30   tagged 10.0.30.5/24       10.0.30.1       02:12:34:56:00:1e Smart Home
-31   tagged 10.0.31.5/24       10.0.31.1       02:12:34:56:00:1f Media
-50   tagged 10.0.50.5/24       10.0.50.1       02:12:34:56:00:32 Guest
+1    native 10.0.1.5/24        10.0.1.1        02:12:34:56:00:01 ipv4 Management
+10   tagged 10.0.10.5/24       10.0.10.1       02:12:34:56:00:0a ipv4 Home
+30   tagged 10.0.30.5/24       10.0.30.1       02:12:34:56:00:1e ipv4 Smart Home
+31   tagged 10.0.31.5/24       10.0.31.1       02:12:34:56:00:1f ipv4 Media
+50   tagged 10.0.50.5/24       10.0.50.1       02:12:34:56:00:32 ipv4 Guest
 NETWORKS
 if [ "$status" -ne 0 ]; then
   die "not every namespace works yet, see above. A VLAN that is not tagged on the switch port fails like this."

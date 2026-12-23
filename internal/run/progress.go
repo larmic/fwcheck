@@ -66,7 +66,7 @@ func (p *Progress) line(last Result, now time.Time) string {
 		filled = p.done * width / p.total
 	}
 	bar := strings.Repeat("#", filled) + strings.Repeat("·", width-filled)
-	test := fmt.Sprintf("from %s → %s %s", last.From, last.To, last.Port)
+	test := fmt.Sprintf("from %s → %s %s", last.From, last.Target(), last.Port)
 	if utf8.RuneCountInString(test) > 40 {
 		test = string([]rune(test)[:39]) + "…"
 	}

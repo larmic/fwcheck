@@ -27,6 +27,8 @@ type fakeSystem struct {
 	closed    int
 	listenErr error
 	resolved  netip.Addr
+	resolved6 netip.Addr
+	ipv6      map[int]bool    // VLANs where the checker has IPv6
 	probes    []string        // "from → addr port"
 	absent    map[string]bool // addresses that do not answer ARP
 	presentEr error           // the error of every presence check
@@ -37,21 +39,30 @@ func (f *fakeSystem) Network(name string, vlan int) (Network, error) {
 	if f.missing[vlan] {
 		return Network{}, errors.New("network namespace does not exist")
 	}
-	return Network{
+	n := Network{
 		Name: name, VLAN: vlan,
 		Addr:    netip.MustParseAddr(fmt.Sprintf("10.0.%d.2", vlan)),
 		Prefix:  netip.MustParsePrefix(fmt.Sprintf("10.0.%d.0/24", vlan)),
 		Gateway: netip.MustParseAddr(fmt.Sprintf("10.0.%d.1", vlan)),
-	}, nil
+	}
+	if f.ipv6[vlan] {
+		n.Addrs6 = []netip.Addr{netip.MustParseAddr(fmt.Sprintf("2001:db8:%d::2", vlan))}
+		n.Gateway6 = netip.MustParseAddr(fmt.Sprintf("fe80::1%%fwc%d", vlan))
+	}
+	return n, nil
 }
 
-func (f *fakeSystem) Listen(n Network, p Port, allowed func(netip.Addr) bool) (func() error, error) {
+func (f *fakeSystem) Listen(n Network, p Port, ip int, allowed func(netip.Addr) bool) (func() error, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.listenErr != nil {
 		return nil, f.listenErr
 	}
-	f.listening = append(f.listening, n.Name+" "+p.String())
+	key := n.Name + " " + p.String()
+	if ip == spec.IPv6 {
+		key += " IPv6"
+	}
+	f.listening = append(f.listening, key)
 	f.allowed = allowed
 	return func() error { f.mu.Lock(); f.closed++; f.mu.Unlock(); return nil }, nil
 }
@@ -74,11 +85,15 @@ func (f *fakeSystem) Present(_ context.Context, in Network, addr netip.Addr) (bo
 	return !f.absent[addr.String()], f.presentEr
 }
 
-func (f *fakeSystem) Resolve(_ context.Context, host string) (netip.Addr, error) {
-	if !f.resolved.IsValid() {
+func (f *fakeSystem) Resolve(_ context.Context, host string, ip int) (netip.Addr, error) {
+	addr := f.resolved
+	if ip == spec.IPv6 {
+		addr = f.resolved6
+	}
+	if !addr.IsValid() {
 		return netip.Addr{}, errors.New("no such host " + host)
 	}
-	return f.resolved, nil
+	return addr, nil
 }
 
 // desired is Home (VLAN 10) and IoT (VLAN 30) with a device nas, a MAC-only device ha and lines
@@ -394,4 +409,89 @@ func TestRunPresence(t *testing.T) {
 			t.Errorf("NotPresent = %v", NotPresent(results))
 		}
 	})
+}
+
+func TestRunIPv6(t *testing.T) {
+	s := &spec.Spec{
+		Ports: []string{"tcp/443"},
+		Networks: []spec.Network{
+			{Name: "Home", VLAN: 10, Zone: "Internal", IPv6: true},
+			{Name: "IoT", VLAN: 30, Zone: "IoT", IPv6: true},
+			{Name: "Lab", VLAN: 40, Zone: "Lab", IPv6: true}, // IPv6 in the file, but not in the namespace
+		},
+		Devices: []spec.Device{{Name: "printer", Addresses: []string{"10.0.10.30", "2001:db8:10::30"}}},
+		Expect: []spec.Expectation{
+			{From: []string{"Home"}, To: []string{"IoT", "Lab", "gateway", "internet", "printer"}, Allow: true, Line: 1},
+			{From: []string{"IoT", "Lab"}, To: []string{"Home"}, Allow: false, Line: 2},
+		},
+	}
+	sys := &fakeSystem{
+		ipv6:      map[int]bool{10: true, 30: true},
+		resolved:  netip.MustParseAddr("203.0.113.7"),
+		resolved6: netip.MustParseAddr("2001:db8:ff::7"),
+		outcomes: map[string]Outcome{
+			"10.0.30.2 tcp/443":       Connected,
+			"2001:db8:30::2 tcp/443":  TimedOut, // IPv6 is dropped where IPv4 passes: fails
+			"fe80::1%fwc10 tcp/443":   Connected,
+			"2001:db8:ff::7 tcp/443":  Connected,
+			"2001:db8:10::30 tcp/443": Connected,
+			"10.0.10.1 tcp/443":       Connected,
+			"203.0.113.7 tcp/443":     Connected,
+			"10.0.10.30 tcp/443":      Connected,
+			"2001:db8:10::2 tcp/443":  Connected, // IoT → Home over IPv6 passes: fails
+		},
+	}
+	results, err := Run(context.Background(), sys, s, plan.Build(s), Options{Parallel: 2, Timeout: time.Second, InternetHost: "example.org"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	get := func(from, target string) Result {
+		t.Helper()
+		i := slices.IndexFunc(results, func(r Result) bool { return r.From == from && r.Target() == target })
+		if i < 0 {
+			t.Fatalf("no result for %s → %s", from, target)
+		}
+		return results[i]
+	}
+	for _, tt := range []struct {
+		from, target string
+		want         Status
+		reason       string
+	}{
+		{"Home", "IoT", Passed, ""},
+		{"Home", "IoT (IPv6)", Failed, "expected allow, got timeout"},
+		{"Home", "Lab (IPv6)", Skipped, "no IPv6 address in Lab"},
+		{"Home", "gateway (IPv6)", Passed, ""},
+		{"Home", "internet (IPv6)", Passed, ""},
+		{"Home", "printer (IPv6)", Passed, ""},
+		{"IoT", "Home (IPv6)", Failed, "expected block, got connected"},
+		{"Lab", "Home", Passed, ""},
+		{"Lab", "Home (IPv6)", Skipped, "the checker has no IPv6 address in Lab"},
+	} {
+		got := get(tt.from, tt.target)
+		if got.Status != tt.want || !strings.Contains(got.Reason, tt.reason) {
+			t.Errorf("%s → %s = %v %q, want %v %q", tt.from, tt.target, got.Status, got.Reason, tt.want, tt.reason)
+		}
+	}
+	slices.Sort(sys.listening)
+	want := []string{"Home tcp/443", "Home tcp/443 IPv6", "IoT tcp/443", "IoT tcp/443 IPv6", "Lab tcp/443"}
+	if !slices.Equal(sys.listening, want) {
+		t.Errorf("listening = %v, want %v", sys.listening, want)
+	}
+	if !sys.allowed(netip.MustParseAddr("2001:db8:30::2")) || sys.allowed(netip.MustParseAddr("2001:db8:30::99")) {
+		t.Error("test ports must answer exactly the checker's own addresses, IPv6 included")
+	}
+
+	// a host without an IPv6 address skips only the IPv6 tests to the internet
+	sys.resolved6 = netip.Addr{}
+	results, err = Run(context.Background(), sys, s, plan.Build(s), Options{Parallel: 2, Timeout: time.Second, InternetHost: "example.org"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := get("Home", "internet (IPv6)"); got.Status != Skipped || !strings.Contains(got.Reason, "cannot resolve example.org for IPv6") {
+		t.Errorf("internet (IPv6) = %v %q", got.Status, got.Reason)
+	}
+	if got := get("Home", "internet"); got.Status != Passed {
+		t.Errorf("internet = %v %q", got.Status, got.Reason)
+	}
 }

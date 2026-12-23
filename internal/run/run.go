@@ -51,18 +51,23 @@ type Network struct {
 	Prefix  netip.Prefix // the subnet of the VLAN, as the checker's address shows it
 	Iface   string       // the checker's interface in the VLAN
 	Gateway netip.Addr   // the default gateway of the VLAN, i.e. the UniFi gateway
+	// IPv6: the checker's global addresses (from SLAAC) and the IPv6 default gateway, usually
+	// link-local with the interface as zone; none in a network without IPv6
+	Addrs6   []netip.Addr
+	Gateway6 netip.Addr
 }
 
 // System is the access to the networks.
 type System interface {
 	// Network describes the network the checker joins for the VLAN.
 	Network(name string, vlan int) (Network, error)
-	// Listen opens a test port in the network, answering only connections from allowed addresses.
-	Listen(n Network, p Port, allowed func(netip.Addr) bool) (func() error, error)
+	// Listen opens a test port in the network over IP version ip (spec.IPv4 or spec.IPv6),
+	// answering only connections from allowed addresses.
+	Listen(n Network, p Port, ip int, allowed func(netip.Addr) bool) (func() error, error)
 	// Probe connects from the network to addr on port p.
 	Probe(ctx context.Context, from Network, p Port, addr netip.Addr) Outcome
-	// Resolve looks up a host name.
-	Resolve(ctx context.Context, host string) (netip.Addr, error)
+	// Resolve looks up the address of a host name for IP version ip.
+	Resolve(ctx context.Context, host string, ip int) (netip.Addr, error)
 	// Present asks with ARP inside the network whether addr answers there, i.e. whether a device
 	// with that address is on; no firewall is in between. It gives up when ctx is done.
 	Present(ctx context.Context, in Network, addr netip.Addr) (bool, error)
@@ -128,7 +133,7 @@ func Run(ctx context.Context, sys System, s *spec.Spec, p *plan.Plan, opts Optio
 	for _, d := range s.Devices {
 		r.devices[d.Name] = d
 	}
-	r.resolveInternet(ctx)
+	r.resolveInternet(ctx, p.Tests)
 	r.checkPresence(ctx, p.Tests)
 
 	results := make([]Result, len(p.Tests))
@@ -168,22 +173,28 @@ type runner struct {
 	networks    map[string]Network
 	notJoined   map[string]string // network → why the checker could not join it
 	devices     map[string]spec.Device
-	absent      map[string]string // device → why its tests are skipped: it did not answer in its network
-	internet    netip.Addr
-	internetErr string
+	absent      map[string]string  // device → why its tests are skipped: it did not answer in its network
+	internet    map[int]netip.Addr // by IP version
+	internetErr map[int]string
 }
 
-func (r *runner) resolveInternet(ctx context.Context) {
-	if r.opts.InternetHost == "" {
-		r.internetErr = "no internet target configured (FWCHECK_INTERNET_HOST)"
-		return
+func (r *runner) resolveInternet(ctx context.Context, tests []plan.Test) {
+	r.internet, r.internetErr = make(map[int]netip.Addr), make(map[int]string)
+	for _, ip := range []int{spec.IPv4, spec.IPv6} {
+		if !slices.ContainsFunc(tests, func(t plan.Test) bool { return t.To == spec.Internet && t.IP == ip }) {
+			continue
+		}
+		if r.opts.InternetHost == "" {
+			r.internetErr[ip] = "no internet target configured (FWCHECK_INTERNET_HOST)"
+			continue
+		}
+		addr, err := r.sys.Resolve(ctx, r.opts.InternetHost, ip)
+		if err != nil {
+			r.internetErr[ip] = fmt.Sprintf("cannot resolve %s for IPv%d: %v", r.opts.InternetHost, ip, err)
+			continue
+		}
+		r.internet[ip] = addr
 	}
-	addr, err := r.sys.Resolve(ctx, r.opts.InternetHost)
-	if err != nil {
-		r.internetErr = fmt.Sprintf("cannot resolve %s: %v", r.opts.InternetHost, err)
-		return
-	}
-	r.internet = addr
 }
 
 // checkPresence asks once per run, before any test, whether every device that is a target answers
@@ -239,13 +250,16 @@ func (r *runner) checkPresence(ctx context.Context, tests []plan.Test) {
 }
 
 // deviceAddr is the address a device is tested at: its first IPv4 address.
-func (r *runner) deviceAddr(name string) (netip.Addr, bool) {
+func (r *runner) deviceAddr(name string) (netip.Addr, bool) { return r.deviceAddrFor(name, spec.IPv4) }
+
+// deviceAddrFor is the first address of a device for IP version ip.
+func (r *runner) deviceAddrFor(name string, version int) (netip.Addr, bool) {
 	d, ok := r.devices[name]
 	if !ok {
 		return netip.Addr{}, false
 	}
 	for _, a := range d.Addresses {
-		if ip, err := netip.ParseAddr(a); err == nil && ip.Is4() {
+		if ip, err := netip.ParseAddr(a); err == nil && ip.Is4() == (version == spec.IPv4) && !ip.Is4In6() {
 			return ip, true
 		}
 	}
@@ -267,21 +281,22 @@ func (r *runner) listen(results []Result) ([]func() error, error) {
 	own := make([]netip.Addr, 0, len(r.networks))
 	for _, n := range r.networks {
 		own = append(own, n.Addr)
+		own = append(own, n.Addrs6...)
 	}
-	allowed := func(a netip.Addr) bool { return slices.Contains(own, a.Unmap()) }
+	allowed := func(a netip.Addr) bool { return slices.Contains(own, a.Unmap().WithZone("")) }
 
 	var closers []func() error
 	opened := make(map[string]bool)
 	for _, res := range results {
 		target, ok := r.networks[res.To]
-		key := res.To + " " + res.Port.String()
-		if !ok || opened[key] {
+		key := res.Target() + " " + res.Port.String()
+		if !ok || opened[key] || (res.IP == spec.IPv6 && len(target.Addrs6) == 0) {
 			continue
 		}
 		opened[key] = true
-		closeFn, err := r.sys.Listen(target, res.Port, allowed)
+		closeFn, err := r.sys.Listen(target, res.Port, ip(res.IP), allowed)
 		if err != nil {
-			return closers, fmt.Errorf("open test port %s in %s: %w", res.Port, res.To, err)
+			return closers, fmt.Errorf("open test port %s in %s: %w", res.Port, res.Target(), err)
 		}
 		closers = append(closers, closeFn)
 	}
@@ -295,7 +310,11 @@ func (r *runner) test(ctx context.Context, res *Result) {
 		return
 	}
 	from := r.networks[res.From]
-	addr, own, reason := r.target(from, res.To, res.Port)
+	if res.IP == spec.IPv6 && len(from.Addrs6) == 0 {
+		res.Status, res.Reason = Skipped, fmt.Sprintf("the checker has no IPv6 address in %s (yet): is IPv6 on there, and did fwcheck netns run since?", res.From)
+		return
+	}
+	addr, own, reason := r.target(from, res.To, res.Port, ip(res.IP))
 	if reason != "" {
 		res.Status, res.Reason = Skipped, reason
 		return
@@ -322,9 +341,20 @@ func (r *runner) test(ctx context.Context, res *Result) {
 	}
 }
 
-// target resolves the address of a test target. own is true for networks, where the checker
-// answers itself.
-func (r *runner) target(from Network, to string, p Port) (addr netip.Addr, own bool, skip string) {
+// ip is the IP version of a test; a test from before IPv6 is IPv4.
+func ip(version int) int {
+	if version == spec.IPv6 {
+		return spec.IPv6
+	}
+	return spec.IPv4
+}
+
+// target resolves the address of a test target for IP version ip. own is true for networks,
+// where the checker answers itself.
+func (r *runner) target(from Network, to string, p Port, version int) (addr netip.Addr, own bool, skip string) {
+	if version == spec.IPv6 {
+		return r.target6(from, to, p)
+	}
 	if n, ok := r.networks[to]; ok {
 		return n.Addr, true, ""
 	}
@@ -341,17 +371,50 @@ func (r *runner) target(from Network, to string, p Port) (addr netip.Addr, own b
 		}
 		return from.Gateway, false, ""
 	case spec.Internet:
-		if r.internetErr != "" {
-			return netip.Addr{}, false, r.internetErr
-		}
-		// a web server answers on these two and drops the rest, which would look like the firewall
-		if !r.opts.InternetAll && (p.Proto != "tcp" || (p.Num != 80 && p.Num != 443)) {
-			return netip.Addr{}, false, "the internet host is only tested on tcp/80 and tcp/443 (FWCHECK_INTERNET_PORTS)"
-		}
-		return r.internet, false, ""
+		return r.internetAddr(p, spec.IPv4)
 	}
 	if ip, ok := r.deviceAddr(to); ok {
 		return ip, false, ""
 	}
 	return netip.Addr{}, false, "device has no IPv4 address; resolving MAC addresses via UniFi is not supported yet"
+}
+
+// target6 is target over IPv6.
+func (r *runner) target6(from Network, to string, p Port) (addr netip.Addr, own bool, skip string) {
+	if n, ok := r.networks[to]; ok {
+		if len(n.Addrs6) == 0 {
+			return netip.Addr{}, false, fmt.Sprintf("the checker has no IPv6 address in %s (yet) (no test port to connect to)", to)
+		}
+		return n.Addrs6[0], true, ""
+	}
+	if reason, ok := r.notJoined[to]; ok {
+		return netip.Addr{}, false, reason + " (no test port to connect to)"
+	}
+	if p.Proto == "udp" && p.Num != 53 {
+		return netip.Addr{}, false, "UDP to a real target is only tested on port 53 (DNS), nothing else answers reliably"
+	}
+	switch to {
+	case spec.Gateway:
+		if !from.Gateway6.IsValid() {
+			return netip.Addr{}, false, "no IPv6 default gateway in this network"
+		}
+		return from.Gateway6, false, ""
+	case spec.Internet:
+		return r.internetAddr(p, spec.IPv6)
+	}
+	if ip, ok := r.deviceAddrFor(to, spec.IPv6); ok {
+		return ip, false, ""
+	}
+	return netip.Addr{}, false, "device has no IPv6 address"
+}
+
+func (r *runner) internetAddr(p Port, version int) (netip.Addr, bool, string) {
+	if reason := r.internetErr[version]; reason != "" {
+		return netip.Addr{}, false, reason
+	}
+	// a web server answers on these two and drops the rest, which would look like the firewall
+	if !r.opts.InternetAll && (p.Proto != "tcp" || (p.Num != 80 && p.Num != 443)) {
+		return netip.Addr{}, false, "the internet host is only tested on tcp/80 and tcp/443 (FWCHECK_INTERNET_PORTS)"
+	}
+	return r.internet[version], false, ""
 }

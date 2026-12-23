@@ -8,6 +8,8 @@ import (
 	"net"
 	"net/netip"
 	"os"
+	"slices"
+	"strings"
 	"syscall"
 	"testing"
 )
@@ -121,6 +123,61 @@ func TestARP(t *testing.T) {
 	for _, tt := range tests {
 		if got := arpReplyFrom(tt.b, to); got != tt.want {
 			t.Errorf("%s: arpReplyFrom = %v, want %v", tt.name, got, tt.want)
+		}
+	}
+}
+
+func TestGlobalIPv6(t *testing.T) {
+	ifaces := []net.Interface{
+		{Name: "lo", Flags: net.FlagUp | net.FlagLoopback},
+		{Name: "down", Flags: 0},
+		{Name: "broken", Flags: net.FlagUp},
+		{Name: "vlan5", Flags: net.FlagUp},
+	}
+	addrs := map[string][]net.Addr{
+		"lo":   {&net.IPNet{IP: net.ParseIP("::1")}},
+		"down": {&net.IPNet{IP: net.ParseIP("2001:db8::9")}},
+		"vlan5": {
+			&net.IPNet{IP: net.ParseIP("10.0.5.2")},
+			&net.IPNet{IP: net.ParseIP("fe80::2")}, // link-local: not routed through the firewall
+			&net.IPNet{IP: net.ParseIP("2001:db8:5::2")},
+			&net.IPNet{IP: net.ParseIP("fd00:5::2")},
+			&net.IPAddr{IP: net.ParseIP("2001:db8:5::3")},
+		},
+	}
+	got := globalIPv6(ifaces, func(i net.Interface) ([]net.Addr, error) {
+		if i.Name == "broken" {
+			return nil, errors.New("no addresses")
+		}
+		return addrs[i.Name], nil
+	})
+	want := []netip.Addr{netip.MustParseAddr("2001:db8:5::2"), netip.MustParseAddr("fd00:5::2")}
+	if !slices.Equal(got, want) {
+		t.Errorf("globalIPv6 = %v, want %v", got, want)
+	}
+}
+
+func TestDefaultGateway6(t *testing.T) {
+	route := []byte(strings.Join([]string{
+		"20010db8000500000000000000000000 40 00000000000000000000000000000000 00 00000000000000000000000000000000 00000100 00000001 00000000 00000001 fwc5",
+		"00000000000000000000000000000000 00 00000000000000000000000000000000 00 fe800000000000000000000000000001 00000400 00000001 00000000 00450003 fwc5",
+		"",
+	}, "\n"))
+	got, ok := defaultGateway6(route)
+	if want := netip.MustParseAddr("fe80::1%fwc5"); !ok || got != want {
+		t.Errorf("defaultGateway6 = %v %v, want %v", got, ok, want)
+	}
+	global := []byte("00000000000000000000000000000000 00 00000000000000000000000000000000 00 20010db8000500000000000000000001 00000400 00000001 00000000 00450003 fwc5\n")
+	if got, ok := defaultGateway6(global); !ok || got != netip.MustParseAddr("2001:db8:5::1") {
+		t.Errorf("defaultGateway6 = %v %v, want 2001:db8:5::1 without zone", got, ok)
+	}
+	for _, bad := range []string{
+		"00000000000000000000000000000000 00 00000000000000000000000000000000 00 00000000000000000000000000000000 00000400 00000001 00000000 00200200 lo\n",
+		"00000000000000000000000000000000 00 00000000000000000000000000000000 00 zz 00000400 00000001 00000000 00450003 fwc5\n",
+		"short line\n",
+	} {
+		if got, ok := defaultGateway6([]byte(bad)); ok {
+			t.Errorf("defaultGateway6(%q) = %v, want none", bad, got)
 		}
 	}
 }

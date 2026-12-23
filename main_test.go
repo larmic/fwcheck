@@ -584,7 +584,7 @@ func (fakeNetworks) Network(name string, vlan int) (testrun.Network, error) {
 	return testrun.Network{Name: name, VLAN: vlan, Addr: netip.MustParseAddr(fmt.Sprintf("10.0.%d.2", vlan))}, nil
 }
 
-func (fakeNetworks) Listen(testrun.Network, testrun.Port, func(netip.Addr) bool) (func() error, error) {
+func (fakeNetworks) Listen(testrun.Network, testrun.Port, int, func(netip.Addr) bool) (func() error, error) {
 	return func() error { return nil }, nil
 }
 
@@ -599,7 +599,7 @@ func (fakeNetworks) Present(context.Context, testrun.Network, netip.Addr) (bool,
 	return true, nil
 }
 
-func (fakeNetworks) Resolve(context.Context, string) (netip.Addr, error) {
+func (fakeNetworks) Resolve(context.Context, string, int) (netip.Addr, error) {
 	return netip.Addr{}, errors.New("no DNS in tests")
 }
 

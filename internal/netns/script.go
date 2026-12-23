@@ -62,8 +62,8 @@ func inner(s *Setup, src Source, data string) string {
 	).Replace(fwcheckNetns)
 }
 
-// networkData is one line per namespace, read by the scripts: VLAN, kind, address, gateway, MAC
-// and the network's name as the rest of the line.
+// networkData is one line per namespace, read by the scripts: VLAN, kind, address, gateway, MAC,
+// ipv6 or ipv4, and the network's name as the rest of the line.
 func networkData(s *Setup) string {
 	var b strings.Builder
 	for _, n := range s.Namespaces {
@@ -71,21 +71,32 @@ func networkData(s *Setup) string {
 		if n.Native {
 			kind = "native"
 		}
-		fmt.Fprintf(&b, "%-4d %-6s %-18s %-15s %s %s\n", n.VLAN, kind, n.Addr, n.Gateway, n.MAC, oneLine(n.Network))
+		fmt.Fprintf(&b, "%-4d %-6s %-18s %-15s %s %s %s\n", n.VLAN, kind, n.Addr, n.Gateway, n.MAC, family(n), oneLine(n.Network))
 	}
 	return strings.TrimSuffix(b.String(), "\n")
+}
+
+func family(n Namespace) string {
+	if n.IPv6 {
+		return "ipv6"
+	}
+	return "ipv4"
 }
 
 // table is the overview at the top of the script, as comment lines.
 func table(s *Setup) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "#   %-4s  %-16s  %-18s  %-15s  %s\n", "VLAN", "network", "address", "gateway", "MAC")
+	fmt.Fprintf(&b, "#   %-4s  %-16s  %-18s  %-15s  %-17s  %s\n", "VLAN", "network", "address", "gateway", "MAC", "IPv6")
 	for _, n := range s.Namespaces {
 		name := oneLine(n.Network)
 		if n.Native {
 			name += " *"
 		}
-		fmt.Fprintf(&b, "#   %-4d  %-16s  %-18s  %-15s  %s\n", n.VLAN, name, n.Addr, n.Gateway, n.MAC)
+		ipv6 := "-"
+		if n.IPv6 {
+			ipv6 = "SLAAC"
+		}
+		fmt.Fprintf(&b, "#   %-4d  %-16s  %-18s  %-15s  %-17s  %s\n", n.VLAN, name, n.Addr, n.Gateway, n.MAC, ipv6)
 	}
 	fmt.Fprintf(&b, "#   * untagged on %s (the network it is in): a macvlan, all others are VLAN interfaces", s.Parent)
 	for _, l := range s.Left {
@@ -216,12 +227,26 @@ systemctl restart fwcheck-netns.service || {
 # 5. every namespace sees its gateway. ARP, not ping: the firewall may block ping to the gateway
 # (a guest network usually does), but the gateway answers ARP whenever the VLAN arrives.
 echo "Checking every namespace sees its gateway (arping):"
-while read -r vlan _ addr gw _ name; do
+while read -r vlan _ addr gw _ family name; do
   if ip netns exec "$PREFIX$vlan" arping -q -c 2 -w 3 -I "fwc$vlan" "$gw" >/dev/null 2>&1; then
     echo "  ok    VLAN $vlan $name: $addr sees $gw"
   else
     echo "  FAIL  VLAN $vlan $name: $addr does not see $gw"
     status=1
+  fi
+  if [ "$family" = ipv6 ]; then
+    # SLAAC needs a router advertisement, which the gateway sends every few seconds
+    addr6=""
+    for _ in 1 2 3 4 5 6 7 8 9 10; do
+      addr6=$(ip -n "$PREFIX$vlan" -6 -o addr show dev "fwc$vlan" scope global | awk '{print $4; exit}')
+      [ -z "$addr6" ] || break
+      sleep 1
+    done
+    if [ -n "$addr6" ]; then
+      echo "  ok    VLAN $vlan $name: IPv6 $addr6"
+    else
+      echo "  warn  VLAN $vlan $name: no IPv6 address yet (no router advertisement); its IPv6 tests are skipped until it has one"
+    fi
   fi
 done <<'NETWORKS'
 @NETWORKS@
@@ -255,7 +280,7 @@ down() {
 up() {
   down
   failed=0
-  while read -r vlan kind addr gw mac name; do
+  while read -r vlan kind addr gw mac family name; do
     ns="$PREFIX$vlan"
     dev="fwc$vlan"
     ip netns add "$ns"
@@ -267,8 +292,16 @@ up() {
       ip link add link "$PARENT" name "$dev" address "$mac" type vlan id "$vlan"
     fi
     ip link set dev "$dev" netns "$ns"
-    # fwcheck tests IPv4 only: no IPv6 addresses that would show up as more clients in UniFi
-    ip netns exec "$ns" sysctl -q -w net.ipv6.conf.all.disable_ipv6=1 net.ipv6.conf.default.disable_ipv6=1
+    if [ "$family" = ipv6 ]; then
+      # IPv6 by SLAAC: address and default route from the gateway's router advertisements. A stable
+      # address from the fixed MAC, no temporary ones that would show up as more clients in UniFi
+      ip netns exec "$ns" sysctl -q -w net.ipv6.conf.all.disable_ipv6=0 net.ipv6.conf.default.disable_ipv6=0 \
+        "net.ipv6.conf.$dev.disable_ipv6=0" "net.ipv6.conf.$dev.accept_ra=1" "net.ipv6.conf.$dev.autoconf=1" \
+        "net.ipv6.conf.$dev.use_tempaddr=0" "net.ipv6.conf.$dev.addr_gen_mode=0"
+    else
+      # no IPv6 in this network: no IPv6 addresses that would show up as more clients in UniFi
+      ip netns exec "$ns" sysctl -q -w net.ipv6.conf.all.disable_ipv6=1 net.ipv6.conf.default.disable_ipv6=1
+    fi
     ip -n "$ns" link set lo up
     ip -n "$ns" link set "$dev" up
     # duplicate address detection: does another device answer for this address already?

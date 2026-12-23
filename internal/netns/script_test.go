@@ -55,15 +55,19 @@ func shellCheck(t *testing.T, text string) {
 }
 
 func TestWriteScript(t *testing.T) {
-	text := script(t, nil)
+	text := script(t, func(in *Input) {
+		for i := range in.Networks {
+			in.Networks[i].IPv6 = in.Networks[i].Name == "Home"
+		}
+	})
 
 	shellCheck(t, text)
 	inner := heredoc(t, text, "FWCHECK_NETNS")
 	shellCheck(t, inner)
 
-	data := "1    native 10.0.1.5/24        10.0.1.1        02:12:34:56:00:01 Management\n" +
-		"10   tagged 10.0.10.5/24       10.0.10.1       02:12:34:56:00:0a Home\n" +
-		"30   tagged 10.0.30.5/24       10.0.30.1       02:12:34:56:00:1e Smart Home"
+	data := "1    native 10.0.1.5/24        10.0.1.1        02:12:34:56:00:01 ipv4 Management\n" +
+		"10   tagged 10.0.10.5/24       10.0.10.1       02:12:34:56:00:0a ipv6 Home\n" +
+		"30   tagged 10.0.30.5/24       10.0.30.1       02:12:34:56:00:1e ipv4 Smart Home"
 	if got := heredoc(t, inner, "NETWORKS"); got != data {
 		t.Errorf("fwcheck-netns networks:\n%s\nwant:\n%s", got, data)
 	}
@@ -73,7 +77,11 @@ func TestWriteScript(t *testing.T) {
 	for _, want := range []string{
 		"# Written by fwcheck netns v1.2.3 from export/2026-12-20T140405Z and fwcheck.yaml.",
 		"PARENT=eth0\nPREFIX=fwcheck-vlan\n# Management (VLAN 1): the network eth0 is in, untagged\nNATIVE_SUBNET=10.0.1.0/24\nNATIVE_GATEWAY=10.0.1.1",
-		"#   1     Management *      10.0.1.5/24         10.0.1.1         02:12:34:56:00:01",
+		"#   1     Management *      10.0.1.5/24         10.0.1.1         02:12:34:56:00:01  -",
+		"#   10    Home              10.0.10.5/24        10.0.10.1        02:12:34:56:00:0a  SLAAC",
+		`if [ "$family" = ipv6 ]; then`,
+		`"net.ipv6.conf.$dev.use_tempaddr=0"`,
+		`echo "  ok    VLAN $vlan $name: IPv6 $addr6"`,
 		"#   * untagged on eth0 (the network it is in): a macvlan",
 		`*" via "* | "") die "$PARENT is not in $NATIVE_SUBNET: was this script made on another machine?"`,
 		"cat >/usr/local/sbin/fwcheck-netns.tmp <<'FWCHECK_NETNS'",

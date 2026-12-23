@@ -130,7 +130,7 @@ func reportMQTT(ctx context.Context, cfg *mqttConfig, results []testrun.Result, 
 	}
 	for _, r := range results {
 		if r.Status == testrun.Failed {
-			summary.Failures = append(summary.Failures, fmt.Sprintf("%s → %s %s: %s (line %d)", r.From, r.To, r.Port, r.Reason, r.Line))
+			summary.Failures = append(summary.Failures, fmt.Sprintf("%s → %s %s: %s (line %d)", r.From, r.Target(), r.Port, r.Reason, r.Line))
 		}
 	}
 	msgs, err := report.Messages(cfg.Topic, summary)

@@ -53,7 +53,7 @@ func Write(w io.Writer, p *plan.Plan, results []Result) error {
 
 	targetW := 0
 	for _, r := range results {
-		targetW = max(targetW, utf8.RuneCountInString(r.To))
+		targetW = max(targetW, utf8.RuneCountInString(r.Target()))
 	}
 	type row struct {
 		res   Result
@@ -66,7 +66,7 @@ func Write(w io.Writer, p *plan.Plan, results []Result) error {
 				continue
 			}
 			i := slices.IndexFunc(rows, func(x *row) bool {
-				return x.res.To == r.To && x.res.Allow == r.Allow && x.res.Status == r.Status &&
+				return x.res.Target() == r.Target() && x.res.Allow == r.Allow && x.res.Status == r.Status &&
 					x.res.Reason == r.Reason && x.res.Line == r.Line
 			})
 			if i < 0 {
@@ -84,7 +84,7 @@ func Write(w io.Writer, p *plan.Plan, results []Result) error {
 			continue
 		}
 		for _, x := range rows {
-			line := fmt.Sprintf("  %-4s  → %s  %s  %s", status(x.res.Status), pad(x.res.To, targetW), verdict(x.res.Allow), strings.Join(x.ports, ", "))
+			line := fmt.Sprintf("  %-4s  → %s  %s  %s", status(x.res.Status), pad(x.res.Target(), targetW), verdict(x.res.Allow), strings.Join(x.ports, ", "))
 			if x.res.Reason != "" {
 				line += fmt.Sprintf(": %s (line %d)", x.res.Reason, x.res.Line)
 			}

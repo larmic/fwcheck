@@ -243,7 +243,7 @@ func (siteExampleNetwork) Network(name string, vlan int) (testrun.Network, error
 	}, nil
 }
 
-func (siteExampleNetwork) Listen(testrun.Network, testrun.Port, func(netip.Addr) bool) (func() error, error) {
+func (siteExampleNetwork) Listen(testrun.Network, testrun.Port, int, func(netip.Addr) bool) (func() error, error) {
 	return func() error { return nil }, nil
 }
 
@@ -289,7 +289,7 @@ func (siteExampleNetwork) Present(context.Context, testrun.Network, netip.Addr) 
 	return true, nil
 }
 
-func (siteExampleNetwork) Resolve(context.Context, string) (netip.Addr, error) {
+func (siteExampleNetwork) Resolve(context.Context, string, int) (netip.Addr, error) {
 	return netip.Addr{}, fmt.Errorf("not used: FWCHECK_INTERNET_HOST is not set in the example")
 }
 

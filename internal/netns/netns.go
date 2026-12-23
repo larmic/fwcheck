@@ -49,6 +49,7 @@ type Namespace struct {
 	Network string
 	VLAN    int
 	Native  bool             // untagged on Parent: a macvlan instead of a VLAN interface
+	IPv6    bool             // IPv6 by SLAAC from the gateway's router advertisements; off otherwise
 	Name    string           // of the namespace, e.g. fwcheck-vlan30
 	Dev     string           // of its interface, e.g. fwc30
 	Addr    netip.Prefix     // the checker's address with the prefix of the subnet
@@ -192,6 +193,7 @@ func namespace(in Input, want spec.Network, hostNum int) (Namespace, error) {
 		Network: want.Name,
 		VLAN:    want.VLAN,
 		Native:  n.Name == in.Native,
+		IPv6:    want.IPv6,
 		Name:    in.Prefix + strconv.Itoa(want.VLAN),
 		Dev:     "fwc" + strconv.Itoa(want.VLAN),
 		Gateway: gw,
