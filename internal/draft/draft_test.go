@@ -253,9 +253,12 @@ func TestPolicies(t *testing.T) {
 			want: []string{" nas: [aa:aa:aa:aa:aa:01, 192.168.10.20]", "from: nas, to: nas"},
 		},
 		{
-			name:   "not tested with description",
-			policy: func(p *snapshot.Policy) { p.IPProtocolScope.IPVersion = "IPV6"; p.Description = "IPv6 printer" },
-			want:   []string{`policy "rule" (IPv6 only), why: IPv6 printer`},
+			name: "not tested with description",
+			policy: func(p *snapshot.Policy) {
+				p.IPProtocolScope.ProtocolFilter = &snapshot.ProtocolFilter{Protocol: &snapshot.Name{Name: "ICMP"}}
+				p.Description = "ping the printer"
+			},
+			want: []string{`policy "rule" (protocol ICMP), why: ping the printer`},
 		},
 		{
 			name: "system rules that deviate get no comment",
@@ -267,7 +270,17 @@ func TestPolicies(t *testing.T) {
 			want:   []string{"to: zone:Internal, ports: [tcp/53, udp/53], allow: true }"},
 			absent: []string{`system rule "Allow DNS"`},
 		},
-		{name: "IPv6 only", policy: func(p *snapshot.Policy) { p.IPProtocolScope.IPVersion = "IPV6" }, want: []string{"(IPv6 only)"}},
+		{
+			name:   "IPv6 only: a line for IPv6, more specific than the zone line",
+			policy: func(p *snapshot.Policy) { p.IPProtocolScope.IPVersion = "IPV6" },
+			want:   []string{"{ from: zone:IoT, to: zone:Internal, allow: true, ip: 6 }"},
+			absent: []string{"Not tested"},
+		},
+		{
+			name:   "IPv4 only",
+			policy: func(p *snapshot.Policy) { p.IPProtocolScope.IPVersion = "IPV4" },
+			want:   []string{"{ from: zone:IoT, to: zone:Internal, allow: true, ip: 4 }"},
+		},
 		{name: "ICMP", policy: func(p *snapshot.Policy) {
 			p.IPProtocolScope.ProtocolFilter = &snapshot.ProtocolFilter{Protocol: &snapshot.Name{Name: "ICMP"}}
 		}, want: []string{"(protocol ICMP)"}},
@@ -493,7 +506,7 @@ func TestAnswers(t *testing.T) {
 			},
 			want: []string{
 				`# answers blocked by system rule "Post-Authorization Restrictions" (IoT → Internal)`,
-				"{ from: zone:Internal, to: Smart Home, allow: false }",
+				"{ from: zone:Internal, to: Smart Home, allow: false, ip: 4 }",
 				`Internal → IoT: UniFi's matrix allows, but system rule "Post-Authorization Restrictions" blocks the answers`,
 			},
 		},
@@ -525,7 +538,7 @@ func TestAnswers(t *testing.T) {
 			},
 			want: []string{
 				`# answers blocked by system rule "Isolated Networks" (IoT → Internal)`,
-				"{ from: zone:Internal, to: Smart Home, allow: false }",
+				"{ from: zone:Internal, to: Smart Home, allow: false, ip: 4 }",
 			},
 		},
 		{
@@ -685,5 +698,16 @@ func TestContentFilterNote(t *testing.T) {
 	}
 	if n := strings.Count(got, note); n != 2 {
 		t.Errorf("%d notes, want 2 (not on lines that allow port 53 or block other ports):\n%s", n, got)
+	}
+}
+
+func TestIPv6Networks(t *testing.T) {
+	s := base()
+	s.Networks[0].IPv6 = &snapshot.IPv6Config{InterfaceType: "PREFIX_DELEGATION"}
+	got := render(t, s)
+	for _, want := range []string{"Home:       { vlan: 10, zone: Internal, ipv6: true }", "Smart Home: { vlan: 30, zone: IoT }"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in\n%s", want, got)
+		}
 	}
 }

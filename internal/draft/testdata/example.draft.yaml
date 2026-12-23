@@ -74,7 +74,7 @@ expect:
 
 # Not tested:
 #   Hotspot → gateway: system rule "Allow ICMP" (protocol ICMP)
-#   Hotspot → gateway: system rule "Allow DHCPv6" (IPv6 only)
+#   Hotspot → gateway: system rule "Allow DHCPv6" (source port)
 #   Hotspot → internet: system rule "Post-Authorization Restrictions" (destination subnet 192.168.0.0/16)
 #   internet → Internal: policy "Blocklist" (source is the internet)
 

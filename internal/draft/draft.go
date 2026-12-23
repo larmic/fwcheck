@@ -99,7 +99,7 @@ func (b *builder) networksAndSourceZones() []snapshot.Zone {
 		if !n.Enabled || !ok {
 			continue
 		}
-		b.spec.Networks = append(b.spec.Networks, spec.Network{Name: n.Name, VLAN: n.VLANID, Zone: z.Name})
+		b.spec.Networks = append(b.spec.Networks, spec.Network{Name: n.Name, VLAN: n.VLANID, Zone: z.Name, IPv6: n.IPv6 != nil})
 		if v, seen := minVLAN[z.ID]; !seen || n.VLANID < v {
 			minVLAN[z.ID] = n.VLANID
 		}
@@ -252,10 +252,6 @@ func (b *builder) policy(p snapshot.Policy, src, dst snapshot.Zone, defaultAllow
 	}
 	notTested := func(reason string) { b.notTested(label, p, reason) }
 
-	if p.IPProtocolScope.IPVersion == "IPV6" {
-		notTested("IPv6 only")
-		return
-	}
 	protocols, reason := protocolsOf(p.IPProtocolScope.ProtocolFilter)
 	if reason != "" {
 		notTested(reason)
@@ -340,7 +336,7 @@ func (b *builder) policy(p snapshot.Policy, src, dst snapshot.Zone, defaultAllow
 		}
 	}
 
-	line := spec.Expectation{Group: group, From: from, To: to, Ports: ports, Allow: allow, Why: why(p)}
+	line := spec.Expectation{Group: group, From: from, To: to, Ports: ports, Allow: allow, IP: ipOf(p), Why: why(p)}
 	if p.Metadata.Origin != snapshot.OriginSystem || bySubnet {
 		// own policies are named; UniFi's own rules are defaults like the zone lines, except where
 		// a subnet became a network: that line says why it is there
@@ -403,7 +399,8 @@ func (b *builder) pruneComplements() {
 		c := &b.spec.Expect[i]
 		c.Ports = slices.DeleteFunc(c.Ports, func(port string) bool {
 			return slices.ContainsFunc(b.spec.Expect, func(e spec.Expectation) bool {
-				return e.Allow && slices.Equal(e.From, c.From) && slices.Equal(e.To, c.To) && slices.Contains(e.Ports, port)
+				return e.Allow && (e.IP == 0 || e.IP == c.IP) && slices.Equal(e.From, c.From) && slices.Equal(e.To, c.To) &&
+					slices.Contains(e.Ports, port)
 			})
 		})
 		empty[i] = len(c.Ports) == 0
@@ -639,11 +636,23 @@ func (b *builder) unusedLists() {
 	}
 }
 
-// isCatchAll reports whether p matches all new traffic of its zone pair.
+// isCatchAll reports whether p matches all new traffic of its zone pair, over both IP versions:
+// a policy for one version only is a line of its own (ip: 4 or ip: 6) above the zone line.
 func isCatchAll(p snapshot.Policy) bool {
 	return p.Source.TrafficFilter == nil && p.Destination.TrafficFilter == nil &&
 		p.IPProtocolScope.ProtocolFilter == nil && len(p.ConnectionStateFilter) == 0 &&
-		p.IPProtocolScope.IPVersion != "IPV6" && p.Metadata.Origin != snapshot.OriginDerived
+		ipOf(p) == 0 && p.Metadata.Origin != snapshot.OriginDerived
+}
+
+// ipOf is the IP version a policy is limited to, 0 for both.
+func ipOf(p snapshot.Policy) int {
+	switch p.IPProtocolScope.IPVersion {
+	case "IPV4":
+		return spec.IPv4
+	case "IPV6":
+		return spec.IPv6
+	}
+	return 0
 }
 
 func allows(p snapshot.Policy) bool { return p.Action.Type == "ALLOW" }

@@ -99,8 +99,8 @@ func (b *builder) unifiDevices() {
 	var out []spec.Expectation
 	for _, e := range b.spec.Expect {
 		out = append(out, e)
-		if !fromNetworks(e.From) {
-			continue // a line for a device as source: the checker cannot send as it
+		if !fromNetworks(e.From) || e.IP == spec.IPv6 {
+			continue // a device as source: the checker cannot send as it; UniFi devices are tested over IPv4
 		}
 		var to, in []string
 		for _, d := range found {

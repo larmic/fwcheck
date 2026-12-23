@@ -101,7 +101,7 @@ func (b *builder) answers() {
 	for _, l := range lines {
 		to := byName[l.to]
 		e := spec.Expectation{
-			Group: "from zone " + l.zone, From: []string{l.from}, To: []string{l.to}, Allow: false,
+			Group: "from zone " + l.zone, From: []string{l.from}, To: []string{l.to}, Allow: false, IP: answersIP(l.policy),
 			Comment: fmt.Sprintf("answers blocked by %s (%s → %s)", ref(l.policy), zoneOf(to), l.zone),
 		}
 		last := -1
@@ -160,6 +160,17 @@ func (b *builder) answerBlocked(dst, src snapshot.Network) (snapshot.Policy, boo
 		return p, !allows(p)
 	}
 	return snapshot.Policy{}, false
+}
+
+// answersIP is the IP version a line for blocked answers is about: what matchesAnswers and covers
+// know is IPv4, so a policy that names addresses, or is about IPv4 only, blocks the answers over
+// IPv4; one for whole zones blocks them over both.
+func answersIP(p snapshot.Policy) int {
+	named := func(f *snapshot.TrafficFilter) bool { return f != nil && f.IPAddress != nil }
+	if p.IPProtocolScope.IPVersion == "IPV4" || named(p.Source.TrafficFilter) || named(p.Destination.TrafficFilter) {
+		return spec.IPv4
+	}
+	return 0
 }
 
 // matchesAnswers reports whether a policy applies to the answers of a TCP connection: established

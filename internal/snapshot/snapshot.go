@@ -69,6 +69,13 @@ type Network struct {
 	Default    bool        `json:"default"` // UniFi's default network (VLAN 1)
 	Management string      `json:"management"`
 	IPv4       *IPv4Config `json:"ipv4Configuration"`
+	IPv6       *IPv6Config `json:"ipv6Configuration"` // nil: no IPv6 in this network
+}
+
+// IPv6Config is the IPv6 setup of a network, e.g. PREFIX_DELEGATION from the WAN. Only in the
+// details of a network, like IPv4.
+type IPv6Config struct {
+	InterfaceType string `json:"interfaceType"`
 }
 
 // IPv4Config is the IPv4 setup of a network managed by the gateway: the gateway's own address
