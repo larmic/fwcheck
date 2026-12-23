@@ -62,6 +62,10 @@ const items: { q: string; a: string }[] = [
     a: 'fwcheck checked that the device answers in its own network, so it is on: the firewall or the device itself drops the packet. A device whose own firewall drops silently looks blocked. Is the device in a network without namespace? Then it is not checked, and it may simply be off.',
   },
   {
+    q: 'IPv6 tests are skipped: "no IPv6 address … (yet)"',
+    a: "The namespace has no IPv6 address. Is the network marked ipv6: true in fwcheck.yaml, and did you run fwcheck netns and the new install-netns.sh since? The address comes by SLAAC from the gateway's router advertisements: is IPv6 on for that network in UniFi? Check with sudo ip netns exec fwcheck-vlan<VLAN> ip -6 addr. Skipped IPv6 tests to the internet: FWCHECK_INTERNET_HOST has no AAAA record.",
+  },
+  {
     q: 'A block on port 53 fails: "expected block, got connected"',
     a: "Content filtering (or another DNS feature of the gateway) is on for that network: it redirects every connection to port 53, TCP and UDP, to the gateway before any policy applies. To check, connect to a DNS server on the internet from the namespace: sudo ip netns exec fwcheck-vlan<VLAN> timeout 3 bash -c '</dev/tcp/1.1.1.1/53' && echo connected. If it connects although that network may not reach the internet, the gateway answered. Turn content filtering off for that network, or expect allow for port 53 and say why. The draft marks every line that blocks port 53.",
   },

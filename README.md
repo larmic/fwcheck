@@ -219,7 +219,7 @@ ports: [tcp/22, tcp/80, tcp/443, tcp/random]   # tested where a line names no po
 
 networks:                                       # grouped by firewall zone
   # zone Internal
-  Home:       { vlan: 10, zone: Internal }
+  Home:       { vlan: 10, zone: Internal, ipv6: true }
   # zone IoT
   Smart Home: { vlan: 30, zone: IoT }
   Media:      { vlan: 31, zone: IoT }
@@ -241,17 +241,23 @@ expect:
   - { from: zone:IoT,       to: nas,           ports: [tcp/445], allow: false,
       why: backups }
   - { from: zone:IoT,       to: gateway,       ports: [tcp/53, udp/53], allow: true }
+  - { from: zone:IoT,       to: gateway,       ports: [tcp/8443], allow: true, ip: 6 }
 ```
 
 * **`networks`**: every enabled network (VLAN) with its firewall zone, grouped by zone. This is
-  where a zone is defined: `zone:IoT` means all networks listed with `zone: IoT`.
+  where a zone is defined: `zone:IoT` means all networks listed with `zone: IoT`. `ipv6: true`
+  marks a network UniFi gives IPv6 (the draft sets it from the network's IPv6 configuration): it is
+  tested over IPv6 as well, see [How a test is decided](#how-a-test-is-decided).
 * **`devices`**: single devices that rules refer to, named after the UniFi client, with the IP or
   MAC address the rule uses. A device without a known client is called `host-<address>` and marked
   `TODO`; give it a name.
 * **`expect`**: each line is a statement about the desired state. `from` and `to` take a network or
   device name, `zone:<name>` for all networks of a zone, `gateway` (the UniFi gateway itself) or
   `internet`. When lines overlap, the most specific one wins: device before network before zone,
-  with ports before without.
+  with ports before without, one IP version before both.
+* **`ip`**: `4` or `6` makes a line about that IP version only; without it a line is about both.
+  The draft sets it for policies UniFi limits to IPv4 or IPv6, so a rule that differs between the
+  two is tested as it is: above, IoT reaches tcp/8443 of the gateway over IPv6 only.
 * **`why`**: the reason for a line, shown when a test fails. It has exactly one source: the
   **description of the UniFi policy** the line comes from (Settings → Policy Engine → the policy →
   Description). A line has a `why` if and only if that policy has a description; lines from policies
@@ -315,7 +321,10 @@ A complete draft of an example network is in
   `# not testable` and only `drift` compares it. Next to it the draft adds the line the checker
   can test: the rest of the zone cannot reach the target. Both lines come from the same policy and
   share its `why`.
-* Everything else (ICMP, IPv6 only, other subnets, source ports, traffic from the internet, …) is listed as
+* A policy UniFi limits to **one IP version** becomes a line with `ip: 4` or `ip: 6`, more specific than
+  the zone line, which is about both. Lines for blocked answers are about IPv4 where the rule names
+  addresses (they are IPv4 subnets), and the UniFi devices are only tested over IPv4.
+* Everything else (ICMP, other subnets, source ports, traffic from the internet, …) is listed as
   a comment under **Not tested**, so nothing disappears silently. **Notes** lists port and address
   lists no policy uses.
 
@@ -388,7 +397,11 @@ How the tests come about:
   line names.
 * **The most specific line decides**: the target counts first (device, `gateway` or `internet`
   before network before zone), then the source (network before zone), then ports (with before
-  without). Each row names the deciding line.
+  without), then the IP version (`ip: 4` or `ip: 6` before a line about both). Each row names the
+  deciding line.
+* **IPv6**: from a network with `ipv6: true`, every target that has IPv6 is tested a second time over
+  IPv6, shown as e.g. `→ IoT (IPv6)`: the other networks with `ipv6: true`, `gateway`, `internet`
+  and devices with an IPv6 address.
 
 It also lists network pairs no line applies to (**Not covered**) and lines that never decide a test.
 Two equally specific lines that disagree are a **conflict**; `plan` then fails with exit code 1.
@@ -421,6 +434,10 @@ For every network it picks:
 * **the gateway** of the network as default route, or the gateway DHCP hands out if UniFi overrides it.
 * **a fixed MAC address**, derived from the interface's MAC and the VLAN ID (`02:` + its last three
   bytes + the VLAN ID), so UniFi shows one client per network, the same after every reboot.
+* **IPv6 by SLAAC** in a network with `ipv6: true`: address and default route come from the
+  gateway's router advertisements, a stable address from the fixed MAC, no temporary ones. Without
+  `ipv6: true` IPv6 stays off in the namespace, so UniFi sees no IPv6 addresses of the checker there.
+  After changing `ipv6` in `fwcheck.yaml`, run `netns` and the new `install-netns.sh` again.
 
 It prints that table, what the script will do and which test clients to name in UniFi once (they
 send no name of their own). The [guide](https://fwcheck.larmic.de/) shows the output for its
@@ -434,7 +451,9 @@ gateway of its network directly) and that `arping` from iputils is installed. Th
 test interfaces `fwc*` alone). Before an address is used, `fwcheck-netns` checks with `arping -D`
 that no other device answers for it; a network whose address is taken is left out and reported.
 At the end the script checks with `arping` that every namespace sees its gateway: the VLAN arrives,
-whatever the firewall allows (a guest network usually blocks ping to the gateway). Network names only ever appear in
+whatever the firewall allows (a guest network usually blocks ping to the gateway), and that every
+namespace with IPv6 has an IPv6 address after a few seconds (a warning only: its IPv6 tests are
+skipped until it has one). Network names only ever appear in
 comments and quoted data, so a name cannot run anything.
 
 UniFi does not tag its default network (VLAN 1) on a port whose native network is another one, so
@@ -494,7 +513,8 @@ from IoT (VLAN 3, zone IoT)
 
 * **Linux, root** (or `CAP_SYS_ADMIN` and `CAP_NET_ADMIN`).
 * **One network namespace per VLAN**, named `fwcheck-vlan<VLAN ID>` (e.g. `fwcheck-vlan5`), each with
-  an interface in that VLAN, an IPv4 address and a default route to the UniFi gateway. The system
+  an interface in that VLAN, an IPv4 address and a default route to the UniFi gateway, and in a
+  network with `ipv6: true` an IPv6 address and default route by SLAAC. The system
   sets them up, fwcheck only enters them; [`fwcheck netns`](#fwcheck-netns) writes the script that does it.
   A network without namespace is not joined: every test from it and to it is skipped, with the reason.
   If no network can be joined at all, `run` stops before sending anything.
@@ -569,6 +589,12 @@ so every message is acknowledged. A broker that cannot be reached or refuses mak
   default network left out by `fwcheck netns`), or a check that fails, is tested as before; then an
   offline device still looks blocked. A device that is never on is never tested: watch the list.
 * Devices given only by MAC address are skipped for now; resolving them via UniFi comes later.
+* **Over IPv6** the same, between the checker's IPv6 addresses (SLAAC) in the networks with
+  `ipv6: true`: to the test port in the target network, to the gateway at the IPv6 default route of
+  the source network (its link-local address), to the internet host at its AAAA address and to a
+  device at its first IPv6 address in the file. A namespace without IPv6 address yet (no router
+  advertisement), a host without AAAA or a device without IPv6 address skip their IPv6 tests, with the
+  reason. Devices are checked for presence by ARP, so over IPv4 only.
 
 ### Testing the namespace code
 

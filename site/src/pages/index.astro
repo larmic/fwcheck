@@ -585,9 +585,9 @@ const sources = desired.networks.length;
               <li>
                 Not tested and not written: the rows External and Gateway (the checker only sends from its networks) and
                 a zone with a single network to itself (traffic within a network never passes the firewall). Your own
-                policies there, and own rules fwcheck cannot test (ICMP, IPv6 only, subnets, …), are listed with the
-                reason as comments under <code># Not tested:</code>, and so is a zone pair without a rule for all
-                traffic. The example has none of these, so its draft ends with the last line of Hotspot.
+                policies there, and own rules fwcheck cannot test (ICMP, subnets, …), are listed with the reason as
+                comments under <code># Not tested:</code>, and so is a zone pair without a rule for all traffic. The
+                example has none of these, so its draft ends with the last line of Hotspot.
               </li>
             </ul>
           </div>
@@ -652,7 +652,10 @@ const sources = desired.networks.length;
               <dt>
                 <code>networks</code>
               </dt>
-              <dd>Name, VLAN and zone of every network the checker tests from and to.</dd>
+              <dd>
+                Name, VLAN and zone of every network the checker tests from and to; <code>ipv6: true</code> where UniFi
+                gives the network IPv6, which tests it over IPv6 as well.
+              </dd>
             </div>
             <div>
               <dt>
@@ -665,9 +668,9 @@ const sources = desired.networks.length;
                 <code>expect</code>
               </dt>
               <dd>
-                Lines of <code>from</code>, <code>to</code>, <code>ports</code> (optional), <code>allow</code> and
-                <code>why</code> (optional). Names are networks, devices, <code>zone:&lt;name&gt;</code>, and as target
-                also
+                Lines of <code>from</code>, <code>to</code>, <code>ports</code> (optional), <code>allow</code>,{' '}
+                <code>ip</code> (optional, 4 or 6 for one IP version) and <code>why</code> (optional). Names are
+                networks, devices, <code>zone:&lt;name&gt;</code>, and as target also
                 <code>gateway</code> and <code>internet</code>.
               </dd>
             </div>
@@ -944,6 +947,11 @@ const sources = desired.networks.length;
                   only: a web server drops other ports, which would look like the firewall. A device is tested at the
                   first IPv4 address in the file.
                 </li>
+                <li>
+                  <strong>IPv6</strong>: from a network with <code>ipv6: true</code> every target with IPv6 is tested a
+                  second time, as e.g. <code>→ IoT (IPv6)</code>. The namespace gets its address by SLAAC. A line with{' '}
+                  <code>ip: 4</code> or <code>ip: 6</code> is about that version only, for a policy UniFi limits to one.
+                </li>
               </ul>
               <h3>Limits</h3>
               <ul>
@@ -953,7 +961,10 @@ const sources = desired.networks.length;
                   present.
                 </li>
                 <li>A device's own firewall that silently drops looks the same as UniFi blocking.</li>
-                <li>Devices with only a MAC or IPv6 address are skipped; IPv6 and ICMP are not tested.</li>
+                <li>
+                  Devices with only a MAC address are skipped, devices are checked for presence over IPv4 only, and ICMP
+                  is not tested.
+                </li>
               </ul>
             </div>
           </details>
