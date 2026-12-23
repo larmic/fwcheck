@@ -17,7 +17,7 @@ func Write(w io.Writer, p *Plan) error {
 	bw := bufio.NewWriter(w)
 	pr := func(format string, args ...any) { _, _ = fmt.Fprintf(bw, format, args...) }
 
-	pr("%d tests from %d networks\n", len(p.Tests), len(p.Sources))
+	pr("%d tests%s from %d networks\n", len(p.Tests), OverIPv6(p.Tests), len(p.Sources))
 
 	targetW := 0
 	for _, t := range p.Tests {
@@ -87,6 +87,21 @@ func Write(w io.Writer, p *Plan) error {
 		return fmt.Errorf("write plan: %w", err)
 	}
 	return nil
+}
+
+// OverIPv6 is " (n over IPv6)" for the count of tests, or nothing without IPv6 tests: rows
+// without "(IPv6)" are IPv4.
+func OverIPv6(tests []Test) string {
+	n := 0
+	for _, t := range tests {
+		if t.IP == spec.IPv6 {
+			n++
+		}
+	}
+	if n == 0 {
+		return ""
+	}
+	return fmt.Sprintf(" (%d over IPv6)", n)
 }
 
 func verdict(allow bool) string {

@@ -46,7 +46,11 @@ func Write(w io.Writer, p *plan.Plan, results []Result) error {
 	pr := func(format string, args ...any) { _, _ = fmt.Fprintf(bw, format, args...) }
 
 	passed, failed, skipped := Counts(results)
-	pr("%d tests: %d passed, %d failed, %d skipped\n", len(results), passed, failed, skipped)
+	tests := make([]plan.Test, len(results))
+	for i, r := range results {
+		tests[i] = r.Test
+	}
+	pr("%d tests%s: %d passed, %d failed, %d skipped\n", len(results), plan.OverIPv6(tests), passed, failed, skipped)
 	if absent := NotPresent(results); len(absent) > 0 {
 		pr("not present, their tests skipped: %s\n", strings.Join(absent, ", "))
 	}

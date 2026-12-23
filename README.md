@@ -401,7 +401,8 @@ How the tests come about:
   deciding line.
 * **IPv6**: from a network with `ipv6: true`, every target that has IPv6 is tested a second time over
   IPv6, shown as e.g. `→ IoT (IPv6)`: the other networks with `ipv6: true`, `gateway`, `internet`
-  and devices with an IPv6 address.
+  and devices with an IPv6 address. Rows without `(IPv6)` are IPv4; the first line counts the IPv6
+  tests, e.g. `695 tests (62 over IPv6) from 9 networks`, and so does the first line of `run`.
 
 It also lists network pairs no line applies to (**Not covered**) and lines that never decide a test.
 Two equally specific lines that disagree are a **conflict**; `plan` then fails with exit code 1.

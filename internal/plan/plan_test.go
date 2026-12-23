@@ -292,8 +292,10 @@ func TestIPv6(t *testing.T) {
 	if err := Write(&buf, p); err != nil {
 		t.Fatal(err)
 	}
-	if want := "→ gateway (IPv6)  allow  line 13   tcp/8443"; !strings.Contains(buf.String(), want) {
-		t.Errorf("missing %q in\n%s", want, buf.String())
+	for _, want := range []string{"26 tests (8 over IPv6) from 3 networks\n", "→ gateway (IPv6)  allow  line 13   tcp/8443"} {
+		if !strings.Contains(buf.String(), want) {
+			t.Errorf("missing %q in\n%s", want, buf.String())
+		}
 	}
 	if got, want := describe(v4), "zone:Internal → nas (tcp/445) IPv4 only: allow"; got != want {
 		t.Errorf("describe = %q, want %q", got, want)

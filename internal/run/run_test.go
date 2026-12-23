@@ -473,6 +473,13 @@ func TestRunIPv6(t *testing.T) {
 			t.Errorf("%s → %s = %v %q, want %v %q", tt.from, tt.target, got.Status, got.Reason, tt.want, tt.reason)
 		}
 	}
+	var out bytes.Buffer
+	if err := Write(&out, plan.Build(s), results); err != nil {
+		t.Fatal(err)
+	}
+	if head, _, _ := strings.Cut(out.String(), "\n"); head != "14 tests (7 over IPv6): 9 passed, 3 failed, 2 skipped" {
+		t.Errorf("first line = %q", head)
+	}
 	slices.Sort(sys.listening)
 	want := []string{"Home tcp/443", "Home tcp/443 IPv6", "IoT tcp/443", "IoT tcp/443 IPv6", "Lab tcp/443"}
 	if !slices.Equal(sys.listening, want) {

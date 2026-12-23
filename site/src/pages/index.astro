@@ -949,8 +949,9 @@ const sources = desired.networks.length;
                 </li>
                 <li>
                   <strong>IPv6</strong>: from a network with <code>ipv6: true</code> every target with IPv6 is tested a
-                  second time, as e.g. <code>→ IoT (IPv6)</code>. The namespace gets its address by SLAAC. A line with{' '}
-                  <code>ip: 4</code> or <code>ip: 6</code> is about that version only, for a policy UniFi limits to one.
+                  second time, as e.g. <code>→ IoT (IPv6)</code>; rows without it are IPv4, and the first line counts
+                  the IPv6 tests. The namespace gets its address by SLAAC. A line with <code>ip: 4</code> or{' '}
+                  <code>ip: 6</code> is about that version only, for a policy UniFi limits to one.
                 </li>
               </ul>
               <h3>Limits</h3>
