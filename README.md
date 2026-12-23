@@ -291,6 +291,13 @@ A complete draft of an example network is in
   "UDP only" is a decision too; without the line nothing notices the policy widening to TCP and UDP.
   Ports another policy allows for that protocol (DNS over TCP, say) are left out, and so are ports
   fwcheck cannot test: of UDP only port 53, so a TCP-only policy rarely gets such a line.
+* A line that blocks **port 53** (tcp/53 or udp/53, to any target) gets a comment naming the networks
+  it is tested from: `# port 53 fails if content filtering is on for IoT: the gateway then answers DNS itself`.
+  UniFi's content filtering redirects every DNS connection of a network to the gateway before any
+  policy applies, so tcp/53 and udp/53 always connect there, even to an address on the internet the
+  network may not reach. The snapshot does not say where content filtering is on, so the comment
+  stands on every such line: if the test fails, turn content filtering off for that network or
+  expect allow.
 * **UniFi devices** (switches, access points; from `devices.json`) become devices of the draft,
   named after their UniFi name, with their management address: whoever reaches a switch can
   reconfigure the network. Every line to a device's zone or network gets a line below it with the

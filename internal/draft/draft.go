@@ -75,6 +75,7 @@ func Build(s *snapshot.Snapshot) *spec.Spec {
 	b.answers()
 	b.unifiDevices()
 	b.unusedLists()
+	b.contentFilterNotes()
 	return b.spec
 }
 

@@ -660,3 +660,30 @@ func TestComplement(t *testing.T) {
 		}
 	}
 }
+
+func TestContentFilterNote(t *testing.T) {
+	udp := &snapshot.ProtocolFilter{Protocol: &snapshot.Name{Name: "UDP"}}
+	s := base()
+	dns := user("ALLOW", nil, filter(`{"portFilter":{"items":[{"type":"PORT_NUMBER","value":53}]}}`), udp)
+	dns.Name = "DNS"
+	block := user("BLOCK", nil, filter(`{"portFilter":{"items":[{"type":"PORT_NUMBER","value":53}]}}`), udp)
+	block.Name = "No DNS"
+	block.Source.ZoneID, block.Destination.ZoneID = "z-int", "z-iot"
+	s.Policies = append(s.Policies, dns, block)
+
+	got := render(t, s)
+	const note = "port 53 fails if content filtering is on for "
+	for _, want := range []string{
+		// the complement of a UDP-only policy blocks tcp/53, after its own comment
+		`# only UDP is allowed, policy "DNS"; ` + note + "Smart Home: the gateway then answers DNS itself",
+		// a policy that blocks port 53 itself
+		`# policy "No DNS"; ` + note + "Home: the gateway then answers DNS itself",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in\n%s", want, got)
+		}
+	}
+	if n := strings.Count(got, note); n != 2 {
+		t.Errorf("%d notes, want 2 (not on lines that allow port 53 or block other ports):\n%s", n, got)
+	}
+}

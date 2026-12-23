@@ -62,6 +62,10 @@ const items: { q: string; a: string }[] = [
     a: 'fwcheck checked that the device answers in its own network, so it is on: the firewall or the device itself drops the packet. A device whose own firewall drops silently looks blocked. Is the device in a network without namespace? Then it is not checked, and it may simply be off.',
   },
   {
+    q: 'A block on port 53 fails: "expected block, got connected"',
+    a: "Content filtering (or another DNS feature of the gateway) is on for that network: it redirects every connection to port 53, TCP and UDP, to the gateway before any policy applies. To check, connect to a DNS server on the internet from the namespace: sudo ip netns exec fwcheck-vlan<VLAN> timeout 3 bash -c '</dev/tcp/1.1.1.1/53' && echo connected. If it connects although that network may not reach the internet, the gateway answered. Turn content filtering off for that network, or expect allow for port 53 and say why. The draft marks every line that blocks port 53.",
+  },
+  {
     q: 'Tests to a device are skipped: "does not answer … off or asleep"',
     a: 'Before the tests fwcheck asks every device with ARP in its own network. No answer means it is off or asleep, e.g. a printer at night: a test to it would time out whatever the firewall does. The run lists it under "not present", Home Assistant as the attribute not_present of Firewall. It is tested again in the next run it is on.',
   },
