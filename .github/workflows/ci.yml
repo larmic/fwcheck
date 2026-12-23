@@ -96,6 +96,9 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v7
+        with:
+          # the whole history and all tags: the notes list the commits since the previous version
+          fetch-depth: 0
 
       - uses: actions/setup-go@v7
         with:
@@ -111,8 +114,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         # a tag with a suffix (v1.2.3-rc.1) is a pre-release: not marked as latest, so the guide's
-        # download of releases/latest keeps getting the newest real release
+        # download of releases/latest keeps getting the newest real release. The notes are the
+        # commits since the previous version: --generate-notes lists pull requests, and there are none
         run: |
           flags=""
           case "${GITHUB_REF_NAME}" in *-*) flags="--prerelease" ;; esac
-          gh release create "${GITHUB_REF_NAME}" dist/* --verify-tag --generate-notes $flags
+          sh scripts/release-notes.sh "${GITHUB_REF_NAME}" > release-notes.md
+          gh release create "${GITHUB_REF_NAME}" dist/* --verify-tag --notes-file release-notes.md $flags

@@ -738,6 +738,11 @@ write access to the repository. A pre-release is downloaded by its version, e.g.
 `https://github.com/larmic/fwcheck/releases/download/v1.2.3-rc.1/fwcheck-linux-arm64`; `releases/latest`
 always gets the newest real release.
 
+The release notes are the subjects of the commits since the previous version (`scripts/release-notes.sh`):
+a release lists everything since the previous release, its candidates included; a candidate lists what is
+new since the previous tag. So a commit subject should make sense to someone who reads the notes.
+`sh scripts/release-notes.sh v1.2.3` shows them for a tag that exists.
+
 ## Dependency updates
 
 [Renovate](renovate.json) opens grouped PRs (Go toolchain, GitHub Actions + golangci-lint), waits 3 days after a
