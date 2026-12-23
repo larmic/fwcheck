@@ -14,7 +14,7 @@ func TestReadRoundTrip(t *testing.T) {
 		Ports: []string{"tcp/22", "tcp/random"},
 		Networks: []spec.Network{
 			{Name: "Home", VLAN: 10, Zone: "Internal"},
-			{Name: "Smart Home", VLAN: 30, Zone: "IoT"},
+			{Name: "Smart Home", VLAN: 30, Zone: "IoT", IPv6: true},
 		},
 		Devices: []spec.Device{
 			{Name: "nas", Addresses: []string{"192.0.2.5"}},
@@ -22,7 +22,7 @@ func TestReadRoundTrip(t *testing.T) {
 		},
 		Expect: []spec.Expectation{
 			{From: []string{"zone:Internal"}, To: []string{"zone:IoT"}, Allow: true, Why: `policy "a": it's fine`},
-			{From: []string{"Home", "Smart Home"}, To: []string{"nas", "internet"}, Ports: []string{"tcp/445"}, Allow: false},
+			{From: []string{"Home", "Smart Home"}, To: []string{"nas", "internet"}, Ports: []string{"tcp/445"}, Allow: false, IP: spec.IPv4},
 		},
 	}
 	var buf bytes.Buffer
@@ -36,7 +36,10 @@ func TestReadRoundTrip(t *testing.T) {
 	if !slices.Equal(out.Ports, in.Ports) || len(out.Networks) != 2 || len(out.Devices) != 2 || len(out.Expect) != 2 {
 		t.Fatalf("unexpected %+v", out)
 	}
-	if n := out.Networks[1]; n.Name != "Smart Home" || n.VLAN != 30 || n.Zone != "IoT" || n.Line == 0 {
+	if n := out.Networks[0]; n.IPv6 {
+		t.Errorf("network = %+v, want without IPv6", n)
+	}
+	if n := out.Networks[1]; n.Name != "Smart Home" || n.VLAN != 30 || n.Zone != "IoT" || !n.IPv6 || n.Line == 0 {
 		t.Errorf("network = %+v", n)
 	}
 	if d := out.Devices[1]; !slices.Equal(d.Addresses, in.Devices[1].Addresses) || d.Line == 0 {
@@ -44,10 +47,10 @@ func TestReadRoundTrip(t *testing.T) {
 	}
 	e := out.Expect[1]
 	if !slices.Equal(e.From, in.Expect[1].From) || !slices.Equal(e.To, in.Expect[1].To) ||
-		!slices.Equal(e.Ports, []string{"tcp/445"}) || e.Allow || e.Line == 0 {
+		!slices.Equal(e.Ports, []string{"tcp/445"}) || e.Allow || e.IP != spec.IPv4 || e.Line == 0 {
 		t.Errorf("expectation = %+v", e)
 	}
-	if out.Expect[0].Why != in.Expect[0].Why || !out.Expect[0].Allow {
+	if out.Expect[0].Why != in.Expect[0].Why || !out.Expect[0].Allow || out.Expect[0].IP != 0 {
 		t.Errorf("why/allow = %q/%v", out.Expect[0].Why, out.Expect[0].Allow)
 	}
 }
@@ -90,12 +93,15 @@ func TestReadProblems(t *testing.T) {
 		{name: "device mapping", yaml: "version: 1\nexpect: []\ndevices:\n  nas: {ip: 1}\n", want: `device "nas" must be a list`},
 		{name: "expect not a list", yaml: "version: 1\nexpect: {}\n", want: "expect must be a list"},
 		{name: "expectation not a mapping", yaml: "version: 1\nexpect: [a]\n", want: "an expectation must be a mapping"},
-		{name: "expectation unknown key", yaml: "version: 1\nexpect:\n  - { from: a, to: b, alow: true }\n", want: `line 3: unknown key "alow" (allowed: from, to, ports, allow, why)`},
+		{name: "expectation unknown key", yaml: "version: 1\nexpect:\n  - { from: a, to: b, alow: true }\n", want: `line 3: unknown key "alow" (allowed: from, to, ports, allow, ip, why)`},
 		{name: "expectation missing allow", yaml: "version: 1\nexpect:\n  - { from: a, to: b }\n", want: `line 3: missing "allow"`},
 		{name: "allow not boolean", yaml: "version: 1\nexpect:\n  - { from: a, to: b, allow: yes }\n", want: `allow must be true or false, not "yes"`},
 		{name: "allow quoted", yaml: "version: 1\nexpect:\n  - { from: a, to: b, allow: 'true' }\n", want: `allow must be true or false, not "true"`},
 		{name: "allow list", yaml: "version: 1\nexpect:\n  - { from: a, to: b, allow: [true] }\n", want: "allow must be a single value"},
 		{name: "expectation ports single", yaml: "version: 1\nexpect:\n  - { from: a, to: b, ports: tcp/22, allow: true }\n", want: "ports must be a list"},
+		{name: "ip 5", yaml: "version: 1\nexpect:\n  - { from: a, to: b, allow: true, ip: 5 }\n", want: "line 3: ip must be 4 or 6, not 5"},
+		{name: "ip text", yaml: "version: 1\nexpect:\n  - { from: a, to: b, allow: true, ip: v6 }\n", want: `ip must be a number, not "v6"`},
+		{name: "network ipv6 not boolean", yaml: "version: 1\nexpect: []\nnetworks:\n  Home: { vlan: 10, zone: A, ipv6: on }\n", want: `ipv6 must be true or false, not "on"`},
 		{name: "why list", yaml: "version: 1\nexpect:\n  - { from: a, to: b, allow: true, why: [x] }\n", want: "why must be a single value"},
 	}
 	for _, tt := range tests {

@@ -120,11 +120,12 @@ func (v *validator) expectation(e Expectation, seen map[string]Expectation) {
 	v.checkPorts(e.Ports, e.Line, "ports")
 
 	// Two lines about the same traffic must agree, otherwise neither "most specific wins" decides.
+	// A line about one IP version is more specific than one about both, so it may differ.
 	ports := slices.Clone(e.Ports)
 	slices.Sort(ports)
 	for _, from := range e.From {
 		for _, to := range e.To {
-			key := from + "\x00" + to + "\x00" + strings.Join(ports, ",")
+			key := from + "\x00" + to + "\x00" + strings.Join(ports, ",") + "\x00" + strconv.Itoa(e.IP)
 			if first, dup := seen[key]; dup {
 				if first.Allow != e.Allow {
 					v.fail(e.Line, "%s → %s contradicts line %d", from, to, first.Line)

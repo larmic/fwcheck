@@ -118,6 +118,17 @@ func (r *reader) int(n *yaml.Node, what string) (int, bool) {
 	return v, true
 }
 
+func (r *reader) bool(n *yaml.Node, what string) (bool, bool) {
+	if !r.is(n, yaml.ScalarNode, what) {
+		return false, false
+	}
+	if n.Tag != "!!bool" || !slices.Contains([]string{"true", "false"}, n.Value) {
+		r.fail(n, "%s must be true or false, not %q", what, n.Value)
+		return false, false
+	}
+	return n.Value == "true", true
+}
+
 // strings reads a single value or a list of values.
 func (r *reader) strings(n *yaml.Node, what string) []string {
 	if n.Kind == yaml.ScalarNode {
@@ -152,6 +163,8 @@ func (r *reader) networks(n *yaml.Node) {
 				net.VLAN, _ = r.int(value, "vlan")
 			case "zone":
 				net.Zone, _ = r.string(value, "zone")
+			case "ipv6":
+				net.IPv6, _ = r.bool(value, "ipv6")
 			default:
 				r.fail(value, "network %q: unknown key %q", name, key)
 			}
@@ -200,18 +213,18 @@ func (r *reader) expectations(n *yaml.Node) {
 					e.Ports = r.strings(value, "ports")
 				}
 			case "allow":
-				if r.is(value, yaml.ScalarNode, "allow") {
-					switch {
-					case value.Tag == "!!bool" && slices.Contains([]string{"true", "false"}, value.Value):
-						e.Allow = value.Value == "true"
-					default:
-						r.fail(value, "allow must be true or false, not %q", value.Value)
+				e.Allow, _ = r.bool(value, "allow")
+			case "ip":
+				if v, ok := r.int(value, "ip"); ok {
+					if v != spec.IPv4 && v != spec.IPv6 {
+						r.fail(value, "ip must be 4 or 6, not %d (without ip the line is about both)", v)
 					}
+					e.IP = v
 				}
 			case "why":
 				e.Why, _ = r.string(value, "why")
 			default:
-				r.fail(value, "unknown key %q (allowed: from, to, ports, allow, why)", key)
+				r.fail(value, "unknown key %q (allowed: from, to, ports, allow, ip, why)", key)
 			}
 		})
 		for _, key := range []string{"from", "to", "allow"} {

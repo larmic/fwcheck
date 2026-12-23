@@ -51,6 +51,11 @@ func TestValidate(t *testing.T) {
 		{name: "contradiction", change: func(s *Spec) {
 			s.Expect = append(s.Expect, Expectation{From: []string{"zone:Internal"}, To: []string{"zone:IoT"}, Allow: false, Line: 13})
 		}, want: "line 13: zone:Internal → zone:IoT contradicts line 9"},
+		{name: "contradiction for one IP version", change: func(s *Spec) {
+			s.Expect = append(s.Expect,
+				Expectation{From: []string{"zone:Internal"}, To: []string{"zone:IoT"}, Allow: false, IP: IPv6, Line: 13},
+				Expectation{From: []string{"zone:Internal"}, To: []string{"zone:IoT"}, Allow: true, IP: IPv6, Line: 14})
+		}, want: "line 14: zone:Internal → zone:IoT contradicts line 13"},
 		{name: "duplicate line", change: func(s *Spec) {
 			s.Expect = append(s.Expect, Expectation{From: []string{"ha"}, To: []string{"nas"}, Ports: []string{"tcp/445"}, Allow: true, Line: 13})
 		}, want: "line 13: ha → nas is already on line 11"},
@@ -75,6 +80,16 @@ func TestValidate(t *testing.T) {
 				t.Errorf("problems %q do not contain %q", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestLineForOneIPVersion(t *testing.T) {
+	s := valid()
+	for _, ip := range []int{IPv4, IPv6} {
+		s.Expect = append(s.Expect, Expectation{From: []string{"zone:Internal"}, To: []string{"zone:IoT"}, Allow: false, IP: ip, Line: 20 + ip})
+	}
+	if problems := Validate(s); problems != nil {
+		t.Errorf("a line for one IP version may differ from the line for both: %v", problems)
 	}
 }
 

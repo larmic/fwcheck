@@ -21,7 +21,7 @@ func Write(w io.Writer, p *Plan) error {
 
 	targetW := 0
 	for _, t := range p.Tests {
-		targetW = max(targetW, utf8.RuneCountInString(t.To))
+		targetW = max(targetW, utf8.RuneCountInString(t.Target()))
 	}
 	for _, src := range p.Sources {
 		var rows []Test
@@ -42,7 +42,7 @@ func Write(w io.Writer, p *Plan) error {
 		var out []*row
 		for _, t := range rows {
 			i := slices.IndexFunc(out, func(r *row) bool {
-				return r.test.To == t.To && r.test.Allow == t.Allow && r.test.Line == t.Line
+				return r.test.Target() == t.Target() && r.test.Allow == t.Allow && r.test.Line == t.Line
 			})
 			if i < 0 {
 				out = append(out, &row{test: t})
@@ -51,7 +51,7 @@ func Write(w io.Writer, p *Plan) error {
 			out[i].ports = append(out[i].ports, t.Port)
 		}
 		for _, r := range out {
-			pr("  → %s  %s  line %-4d %s\n", pad(r.test.To, targetW), verdict(r.test.Allow), r.test.Line, strings.Join(r.ports, ", "))
+			pr("  → %s  %s  line %-4d %s\n", pad(r.test.Target(), targetW), verdict(r.test.Allow), r.test.Line, strings.Join(r.ports, ", "))
 		}
 	}
 
@@ -64,7 +64,7 @@ func Write(w io.Writer, p *Plan) error {
 	if len(p.Uncovered) > 0 {
 		pr("\nNot covered, no line applies:\n")
 		for _, c := range p.Uncovered {
-			pr("  %s → %s\n", c.From, c.To)
+			pr("  %s → %s\n", c.From, c.Target())
 		}
 	}
 	if len(p.Unused) > 0 {
@@ -80,7 +80,7 @@ func Write(w io.Writer, p *Plan) error {
 			for i, l := range c.Lines {
 				lines[i] = fmt.Sprint(l)
 			}
-			pr("  %s → %s %s: lines %s\n", c.From, c.To, c.Port, strings.Join(lines, ", "))
+			pr("  %s → %s %s: lines %s\n", c.From, c.Target(), c.Port, strings.Join(lines, ", "))
 		}
 	}
 	if err := bw.Flush(); err != nil {
@@ -100,6 +100,9 @@ func describe(e spec.Expectation) string {
 	s := strings.Join(e.From, ", ") + " → " + strings.Join(e.To, ", ")
 	if len(e.Ports) > 0 {
 		s += " (" + strings.Join(e.Ports, ", ") + ")"
+	}
+	if e.IP != 0 {
+		s += fmt.Sprintf(" IPv%d only", e.IP)
 	}
 	return s + ": " + verdict(e.Allow)
 }

@@ -28,7 +28,8 @@ type Network struct {
 	Name string
 	VLAN int
 	Zone string
-	Line int // line in the file it was read from, 0 if not read from a file
+	IPv6 bool // UniFi gives it IPv6: tested over IPv6 as well
+	Line int  // line in the file it was read from, 0 if not read from a file
 }
 
 // Device is a named device; its addresses are resolved via the UniFi client list at run time.
@@ -47,10 +48,17 @@ type Expectation struct {
 	To      []string
 	Ports   []string
 	Allow   bool
+	IP      int    // 4 or 6: the line is about that IP version only; 0: both
 	Why     string // the description of the UniFi policy the line comes from; empty if it has none
 	Comment string
 	Line    int
 }
+
+// IP versions of Expectation.IP.
+const (
+	IPv4 = 4
+	IPv6 = 6
+)
 
 // Zone returns the name that refers to all networks of zone.
 func Zone(zone string) string { return ZonePrefix + zone }

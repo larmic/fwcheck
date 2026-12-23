@@ -175,7 +175,7 @@ func TestUntestableUnusedUncoveredConflicts(t *testing.T) {
 	if got := lines(p.Unused); !slices.Equal(got, []int{10, 16, 18}) {
 		t.Errorf("Unused = %v", got)
 	}
-	if !slices.Contains(p.Uncovered, Pair{From: "Lab", To: "Home"}) || !slices.Contains(p.Uncovered, Pair{From: "IoT", To: "Lab"}) {
+	if !slices.Contains(p.Uncovered, Pair{From: "Lab", To: "Home", IP: spec.IPv4}) || !slices.Contains(p.Uncovered, Pair{From: "IoT", To: "Lab", IP: spec.IPv4}) {
 		t.Errorf("Uncovered = %v", p.Uncovered)
 	}
 	if got := testsOf(p, "IoT", "nas"); !slices.Equal(got, []string{"tcp/445 false@13"}) {
@@ -242,4 +242,65 @@ func TestWriteError(t *testing.T) {
 	if err := Write(failingWriter{}, build(line("Home", "Lab", true))); err == nil {
 		t.Fatal("want error")
 	}
+}
+
+func TestIPv6(t *testing.T) {
+	v4 := line("zone:Internal", "nas", true, "tcp/445")
+	v4.IP = spec.IPv4
+	v6 := line("Home", "gateway", true, "tcp/8443")
+	v6.IP = spec.IPv6
+	p := Build(&spec.Spec{
+		Ports: []string{"tcp/22"},
+		Networks: []spec.Network{
+			{Name: "Home", VLAN: 10, Zone: "Internal", IPv6: true},
+			{Name: "Lab", VLAN: 11, Zone: "Internal", IPv6: true},
+			{Name: "Old", VLAN: 12, Zone: "Internal"},
+		},
+		Devices: []spec.Device{
+			{Name: "nas", Addresses: []string{"192.0.2.5"}},
+			{Name: "printer", Addresses: []string{"192.0.2.6", "2001:db8::6"}},
+		},
+		Expect: []spec.Expectation{
+			{From: []string{"zone:Internal"}, To: []string{"zone:Internal", "gateway", "printer"}, Allow: true, Line: 10},
+			{From: []string{"zone:Internal"}, To: []string{"gateway"}, Ports: []string{"tcp/8443"}, Allow: false, Line: 11},
+			withLine(v4, 12), withLine(v6, 13),
+		},
+	})
+	var got []string
+	for _, tt := range p.Tests {
+		if tt.From == "Home" {
+			got = append(got, fmt.Sprintf("%s %s %t@%d", tt.Target(), tt.Port, tt.Allow, tt.Line))
+		}
+	}
+	want := []string{
+		"Lab tcp/22 true@10", "Lab (IPv6) tcp/22 true@10",
+		"Old tcp/22 true@10",  // Old has no IPv6
+		"nas tcp/445 true@12", // a device without an IPv6 address, and an IPv4 line
+		"printer tcp/22 true@10", "printer (IPv6) tcp/22 true@10",
+		"gateway tcp/22 true@10", "gateway tcp/8443 false@11",
+		"gateway (IPv6) tcp/22 true@10", "gateway (IPv6) tcp/8443 true@13", // the IPv6 line is more specific
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("tests from Home:\n got %q\nwant %q", got, want)
+	}
+	for _, tt := range p.Tests {
+		if tt.From == "Old" && tt.IP == spec.IPv6 {
+			t.Errorf("IPv6 test from a network without IPv6: %+v", tt)
+		}
+	}
+	var buf bytes.Buffer
+	if err := Write(&buf, p); err != nil {
+		t.Fatal(err)
+	}
+	if want := "→ gateway (IPv6)  allow  line 13   tcp/8443"; !strings.Contains(buf.String(), want) {
+		t.Errorf("missing %q in\n%s", want, buf.String())
+	}
+	if got, want := describe(v4), "zone:Internal → nas (tcp/445) IPv4 only: allow"; got != want {
+		t.Errorf("describe = %q, want %q", got, want)
+	}
+}
+
+func withLine(e spec.Expectation, n int) spec.Expectation {
+	e.Line = n
+	return e
 }

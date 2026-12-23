@@ -72,7 +72,11 @@ func (p *printer) networks(networks []spec.Network) {
 		if i == 0 || n.Zone != networks[i-1].Zone {
 			p.line("  # zone " + n.Zone)
 		}
-		p.line(pad("  "+scalar(n.Name)+":", keyW) + fmt.Sprintf(" { vlan: %d, zone: %s }", n.VLAN, scalar(n.Zone)))
+		ipv6 := ""
+		if n.IPv6 {
+			ipv6 = ", ipv6: true"
+		}
+		p.line(pad("  "+scalar(n.Name)+":", keyW) + fmt.Sprintf(" { vlan: %d, zone: %s%s }", n.VLAN, scalar(n.Zone), ipv6))
 	}
 	p.line("")
 }
@@ -152,6 +156,9 @@ func (p *printer) group(expect []spec.Expectation) {
 			fmt.Fprintf(&b, "ports: %s, ", list(e.Ports))
 		}
 		fmt.Fprintf(&b, "allow: %t", e.Allow)
+		if e.IP != 0 {
+			fmt.Fprintf(&b, ", ip: %d", e.IP)
+		}
 		if e.Why != "" {
 			// The reason goes on a line of its own inside the same entry, so it can be as long
 			// as it needs without pushing the other columns apart.
