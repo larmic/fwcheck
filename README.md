@@ -552,9 +552,21 @@ Assistant finds the result by MQTT discovery: a device **fwcheck** with
 | Skipped tests | sensor                   | number                                              |
 | Failures      | sensor                   | `none`, or e.g. `2 failed: IoT → Home tcp/443: …; …`, cut at 255 characters. A state, so the logbook (Activity) and the history show what went wrong |
 | Last run      | sensor, `timestamp`      | when the last run ended                             |
+| *one per network*, named after it | sensor | `ok`, `failed`, or `skipped` when nothing was tested from it (e.g. not joined); the network, VLAN, zone, its counts and its rows as attributes |
 
-The discovery messages (`homeassistant/…/config`) and the result (`<topic>/state`, JSON) are
-retained, so Home Assistant has them after a restart. Every entity except *Last run* expires after
+The sensor of a network has the rows of the output from that network as the attribute `rows`, one
+object per row: `to`, `ip` (4 or 6), `expect` (`allow` or `block`), `status` (`ok`, `FAIL`, `skip`),
+`ports`, `reason` and `line`. Build a dashboard from them, e.g. a card per network that lists its
+failed rows. The entity belongs to the **VLAN**, not the name (`<topic>/network_vlan<VLAN>`): renaming
+a network keeps its entity and history, Home Assistant takes the new name with the next run. A new
+network gets its entity with the next run. A network that leaves `fwcheck.yaml`, or changes its VLAN,
+loses its entity: `run` remembers which VLANs it reported in `/var/lib/fwcheck/mqtt-networks.json`
+(`StateDirectory=` of the unit) and sends an empty discovery message for each that is gone, which
+deletes the entity. If that file cannot be written, `run` warns and the entity of a removed network
+stays (unavailable after two hours).
+
+The discovery messages (`homeassistant/…/config`) and the results (`<topic>/state` and
+`<topic>/network_vlan<VLAN>`, JSON) are retained, so Home Assistant has them after a restart. Every entity except *Last run* expires after
 two hours without a new result and becomes unavailable: a checker that stopped running is noticed.
 fwcheck connects only for the report and speaks MQTT 3.1.1 itself (no library), publishing with QoS 1
 so every message is acknowledged. A broker that cannot be reached or refuses makes `run` fail with

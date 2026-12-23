@@ -131,6 +131,10 @@ func TestRunReportsToMQTT(t *testing.T) {
 	original := newSystem
 	t.Cleanup(func() { newSystem = original })
 	newSystem = func(string) (testrun.System, error) { return fakeNetworks{}, nil }
+	stateDir := filepath.Join(t.TempDir(), "state")
+	originalDir := reportStateDir
+	t.Cleanup(func() { reportStateDir = originalDir })
+	reportStateDir = stateDir
 	vars := map[string]string{"FWCHECK_MQTT_URL": "mqtt://ha", "FWCHECK_MQTT_USERNAME": "fwcheck"}
 
 	// a run by hand: nothing is sent, and it says so
@@ -150,15 +154,60 @@ func TestRunReportsToMQTT(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "1 test(s) failed") {
 		t.Fatalf("err = %v, want the failed test", err)
 	}
-	if len(*sent) != 7 {
-		t.Fatalf("sent %d messages, want the discovery of 6 entities and the state", len(*sent))
+	if len(*sent) != 11 {
+		t.Fatalf("sent %d messages, want the discovery of 6 entities and the state, and discovery and state per network", len(*sent))
 	}
 	state := string((*sent)[6].Payload)
 	if (*sent)[6].Topic != "fwcheck/state" || !strings.Contains(state, `"status":"failed"`) ||
 		!strings.Contains(state, `"failures":["Home → IoT tcp/443: expected block, got connected (line 7)"]`) {
 		t.Errorf("state %s", state)
 	}
+	home := (*sent)[8]
+	if (*sent)[7].Topic != "homeassistant/sensor/fwcheck/network_vlan10/config" || home.Topic != "fwcheck/network_vlan10" ||
+		string(home.Payload) != `{"network":"Home","vlan":10,"zone":"Internal","status":"failed","passed":0,"failed":1,"skipped":0,`+
+			`"rows":[{"to":"IoT","ip":4,"expect":"block","status":"FAIL","ports":["tcp/443"],"reason":"expected block, got connected","line":7}]}` {
+		t.Errorf("Home: %s %s", home.Topic, home.Payload)
+	}
+	if iot := (*sent)[10]; iot.Topic != "fwcheck/network_vlan30" || !strings.Contains(string(iot.Payload), `"status":"skipped","passed":0,"failed":0,"skipped":0,"rows":[]`) {
+		t.Errorf("IoT: %s %s", iot.Topic, iot.Payload)
+	}
+	if vlans, err := readReported(stateDir); err != nil || !slices.Equal(vlans, []int{10, 30}) {
+		t.Errorf("remembered %v %v", vlans, err)
+	}
 
+	// IoT leaves the file: its entity is removed
+	homeOnly := "version: 1\nports: [tcp/443]\nnetworks:\n  Home: { vlan: 10, zone: Internal }\nexpect:\n  - { from: Home, to: internet, allow: true }\n"
+	if err := os.WriteFile(file, []byte(homeOnly), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	sent = fakePublish(t, nil)
+	_ = run(context.Background(), []string{"run", file}, env(vars), console{In: strings.NewReader(""), Out: &bytes.Buffer{}, Err: &bytes.Buffer{}}, time.Now)
+	var removed []string
+	for _, m := range *sent {
+		if len(m.Payload) == 0 && m.Retain {
+			removed = append(removed, m.Topic)
+		}
+	}
+	if want := []string{"homeassistant/sensor/fwcheck/network_vlan30/config", "fwcheck/network_vlan30"}; !slices.Equal(removed, want) {
+		t.Errorf("removed %v, want %v", removed, want)
+	}
+	if vlans, err := readReported(stateDir); err != nil || !slices.Equal(vlans, []int{10}) {
+		t.Errorf("remembered %v %v", vlans, err)
+	}
+
+	// a unit without StateDirectory: the report arrives, the run only warns
+	reportStateDir = filepath.Join(stateDir, "mqtt-networks.json", "below-a-file")
+	sent = fakePublish(t, nil)
+	stderr.Reset()
+	err = run(context.Background(), []string{"run", file}, env(vars), console{In: strings.NewReader(""), Out: &bytes.Buffer{}, Err: &stderr}, time.Now)
+	if err != nil || len(*sent) == 0 || !strings.Contains(stderr.String(), "warning: remember the reported networks") ||
+		!strings.Contains(stderr.String(), "warning: open ") {
+		t.Errorf("err = %v, sent %d; stderr %q", err, len(*sent), stderr.String())
+	}
+
+	if err := os.WriteFile(file, []byte(spec), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	fakePublish(t, errors.New("connect to ha:1883: refused"))
 	err = run(context.Background(), []string{"run", file}, env(vars), console{In: strings.NewReader(""), Out: &bytes.Buffer{}, Err: &bytes.Buffer{}}, time.Now)
 	if err == nil || !strings.Contains(err.Error(), "run: report to MQTT: connect to ha:1883: refused") || !strings.Contains(err.Error(), "1 test(s) failed") {

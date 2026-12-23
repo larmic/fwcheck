@@ -59,26 +59,8 @@ func Write(w io.Writer, p *plan.Plan, results []Result) error {
 	for _, r := range results {
 		targetW = max(targetW, utf8.RuneCountInString(r.Target()))
 	}
-	type row struct {
-		res   Result
-		ports []string
-	}
 	for _, src := range p.Sources {
-		var rows []*row
-		for _, r := range results {
-			if r.From != src.Name {
-				continue
-			}
-			i := slices.IndexFunc(rows, func(x *row) bool {
-				return x.res.Target() == r.Target() && x.res.Allow == r.Allow && x.res.Status == r.Status &&
-					x.res.Reason == r.Reason && x.res.Line == r.Line
-			})
-			if i < 0 {
-				rows = append(rows, &row{res: r})
-				i = len(rows) - 1
-			}
-			rows[i].ports = append(rows[i].ports, r.Port.String())
-		}
+		rows := Rows(results, src.Name)
 		if len(rows) == 0 {
 			continue
 		}
@@ -88,9 +70,9 @@ func Write(w io.Writer, p *plan.Plan, results []Result) error {
 			continue
 		}
 		for _, x := range rows {
-			line := fmt.Sprintf("  %-4s  → %s  %s  %s", status(x.res.Status), pad(x.res.Target(), targetW), verdict(x.res.Allow), strings.Join(x.ports, ", "))
-			if x.res.Reason != "" {
-				line += fmt.Sprintf(": %s (line %d)", x.res.Reason, x.res.Line)
+			line := fmt.Sprintf("  %-4s  → %s  %s  %s", x.Status, pad(x.Target(), targetW), verdict(x.Allow), strings.Join(x.Ports, ", "))
+			if x.Reason != "" {
+				line += fmt.Sprintf(": %s (line %d)", x.Reason, x.Line)
 			}
 			pr("%s\n", line)
 		}
@@ -99,6 +81,33 @@ func Write(w io.Writer, p *plan.Plan, results []Result) error {
 		return fmt.Errorf("write results: %w", err)
 	}
 	return nil
+}
+
+// Row is what the output shows as one row: the results from one network to one target with the
+// same expectation, status and reason, with their ports.
+type Row struct {
+	Result
+	Ports []string
+}
+
+// Rows groups the results from a network into rows, in the order of the plan.
+func Rows(results []Result, from string) []Row {
+	var rows []Row
+	for _, r := range results {
+		if r.From != from {
+			continue
+		}
+		i := slices.IndexFunc(rows, func(x Row) bool {
+			return x.Target() == r.Target() && x.Allow == r.Allow && x.Status == r.Status &&
+				x.Reason == r.Reason && x.Line == r.Line
+		})
+		if i < 0 {
+			rows = append(rows, Row{Result: r})
+			i = len(rows) - 1
+		}
+		rows[i].Ports = append(rows[i].Ports, r.Port.String())
+	}
+	return rows
 }
 
 // allSkippedFor reports whether every test from a source was skipped for the same reason, as for
@@ -116,7 +125,8 @@ func allSkippedFor(results []Result, from string) (n int, reason string, ok bool
 	return n, reason, n > 1
 }
 
-func status(s Status) string {
+// String is the status as the output shows it.
+func (s Status) String() string {
 	return [...]string{"ok", "FAIL", "skip"}[s]
 }
 

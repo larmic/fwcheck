@@ -97,6 +97,8 @@ Environment=FWCHECK_MQTT_REPORT=on
 CapabilityBoundingSet=CAP_SYS_ADMIN CAP_NET_BIND_SERVICE CAP_NET_RAW
 NoNewPrivileges=yes
 ProtectSystem=strict
+# writable despite ProtectSystem: which networks the last report to Home Assistant had
+StateDirectory=fwcheck
 ProtectHome=yes
 PrivateTmp=yes
 RestrictNamespaces=net

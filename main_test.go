@@ -14,6 +14,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -913,5 +914,34 @@ func TestRunCommandBusy(t *testing.T) {
 		if waits := strings.Contains(stderr.String(), "waiting for another fwcheck run to finish"); waits == terminal {
 			t.Errorf("terminal %v: stderr = %q; only a run without terminal waits", terminal, stderr.String())
 		}
+	}
+}
+
+func TestReported(t *testing.T) {
+	dir := t.TempDir()
+	if vlans, err := readReported(filepath.Join(dir, "missing")); err != nil || vlans != nil {
+		t.Errorf("no directory yet: %v %v", vlans, err)
+	}
+	if vlans, err := readReported(dir); err != nil || vlans != nil {
+		t.Errorf("no file yet: %v %v", vlans, err)
+	}
+	if err := writeReported(filepath.Join(dir, "new"), []int{2, 3}); err != nil {
+		t.Fatal(err)
+	}
+	if vlans, err := readReported(filepath.Join(dir, "new")); err != nil || !slices.Equal(vlans, []int{2, 3}) {
+		t.Errorf("read back %v %v", vlans, err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, reportedFile), []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readReported(dir); err == nil || !strings.Contains(err.Error(), "read the networks of the last report") {
+		t.Errorf("broken file: err = %v", err)
+	}
+	blocked := filepath.Join(dir, "file")
+	if err := os.WriteFile(blocked, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeReported(blocked, []int{1}); err == nil || !strings.Contains(err.Error(), "remember the reported networks") {
+		t.Errorf("not a directory: err = %v", err)
 	}
 }

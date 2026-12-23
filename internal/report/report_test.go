@@ -3,6 +3,7 @@ package report
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -154,5 +155,56 @@ func TestFailuresText(t *testing.T) {
 				t.Errorf("%d characters: Home Assistant rejects a state over %d", n, maxStateLen)
 			}
 		})
+	}
+}
+
+func TestNetworkMessages(t *testing.T) {
+	msgs, err := NetworkMessages("fwcheck/pi", "v1.2.3", []Network{
+		{Name: "Home", VLAN: 10, Zone: "Internal", Status: "ok", Passed: 2, Rows: []Row{
+			{To: "IoT", IP: 6, Expect: "allow", Status: "ok", Ports: []string{"tcp/22", "tcp/443"}, Line: 5},
+		}},
+		{Name: "Guest", VLAN: 50, Zone: "Hotspot", Status: "skipped"},
+	}, []int{10, 30, 50})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var topics []string
+	for _, m := range msgs {
+		topics = append(topics, m.Topic)
+		if !m.Retain {
+			t.Errorf("%s is not retained", m.Topic)
+		}
+	}
+	want := []string{
+		"homeassistant/sensor/fwcheck_pi/network_vlan10/config", "fwcheck/pi/network_vlan10",
+		"homeassistant/sensor/fwcheck_pi/network_vlan50/config", "fwcheck/pi/network_vlan50",
+		// VLAN 30 is gone: its entity is deleted, its state cleared
+		"homeassistant/sensor/fwcheck_pi/network_vlan30/config", "fwcheck/pi/network_vlan30",
+	}
+	if !slices.Equal(topics, want) {
+		t.Fatalf("topics = %q, want %q", topics, want)
+	}
+	var config map[string]any
+	if err := json.Unmarshal(msgs[0].Payload, &config); err != nil {
+		t.Fatal(err)
+	}
+	if config["name"] != "Home" || config["unique_id"] != "fwcheck_pi_network_vlan10" || config["state_topic"] != "fwcheck/pi/network_vlan10" ||
+		config["json_attributes_topic"] != "fwcheck/pi/network_vlan10" || config["value_template"] != "{{ value_json.status }}" ||
+		config["expire_after"] != float64(7200) {
+		t.Errorf("config = %v", config)
+	}
+	if device, _ := config["device"].(map[string]any); device["sw_version"] != "v1.2.3" {
+		t.Errorf("device = %v", config["device"])
+	}
+	wantState := `{"network":"Home","vlan":10,"zone":"Internal","status":"ok","passed":2,"failed":0,"skipped":0,` +
+		`"rows":[{"to":"IoT","ip":6,"expect":"allow","status":"ok","ports":["tcp/22","tcp/443"],"line":5}]}`
+	if got := string(msgs[1].Payload); got != wantState {
+		t.Errorf("state = %s\nwant    %s", got, wantState)
+	}
+	if got := string(msgs[3].Payload); !strings.Contains(got, `"rows":[]`) {
+		t.Errorf("state without rows = %s", got)
+	}
+	if len(msgs[4].Payload) != 0 || len(msgs[5].Payload) != 0 {
+		t.Error("the messages of a removed network must be empty")
 	}
 }

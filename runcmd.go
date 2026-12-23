@@ -4,16 +4,22 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/tls"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"io/fs"
 	"math/big"
 	"net"
+	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/larmic/fwcheck/internal/mqtt"
 	"github.com/larmic/fwcheck/internal/plan"
 	"github.com/larmic/fwcheck/internal/report"
 	testrun "github.com/larmic/fwcheck/internal/run"
+	"github.com/larmic/fwcheck/internal/spec"
 )
 
 // newSystem is the access to the networks; tests replace it.
@@ -107,7 +113,7 @@ func runRun(ctx context.Context, args []string, getenv func(string) string, con 
 	}
 	switch {
 	case cfg.MQTT != nil && cfg.Report:
-		if err := reportMQTT(ctx, cfg.MQTT, results, started); err != nil {
+		if err := reportMQTT(ctx, cfg.MQTT, p, results, started, con.Err); err != nil {
 			errs = append(errs, fmt.Errorf("run: report to MQTT: %w", err))
 		}
 	case cfg.MQTT != nil:
@@ -121,7 +127,11 @@ func runRun(ctx context.Context, args []string, getenv func(string) string, con 
 
 // reportMQTT sends the result to the MQTT broker, for Home Assistant. A broker that cannot be
 // reached is an error: otherwise nobody would notice that Home Assistant gets no results.
-func reportMQTT(ctx context.Context, cfg *mqttConfig, results []testrun.Result, started time.Time) error {
+//
+// Which networks it reported is remembered in reportStateDir, so the next report removes the entity
+// of a network that left the file. Failing to read or write that only warns on stderr: the report
+// itself arrived, and a unit without StateDirectory must not fail every run for it.
+func reportMQTT(ctx context.Context, cfg *mqttConfig, p *plan.Plan, results []testrun.Result, started time.Time, warn io.Writer) error {
 	passed, failed, skipped := testrun.Counts(results)
 	summary := report.Summary{
 		Passed: passed, Failed: failed, Skipped: skipped,
@@ -137,7 +147,119 @@ func reportMQTT(ctx context.Context, cfg *mqttConfig, results []testrun.Result, 
 	if err != nil {
 		return err
 	}
-	return publish(ctx, cfg.options(15*time.Second), msgs)
+	networks := reportNetworks(p, results)
+	vlans := make([]int, len(networks))
+	for i, n := range networks {
+		vlans[i] = n.VLAN
+	}
+	// the networks an earlier run reported: those no longer in the file lose their entity
+	earlier, err := readReported(reportStateDir)
+	if err != nil {
+		_, _ = fmt.Fprintf(warn, "warning: %v; entities of networks no longer in the file stay in Home Assistant\n", err)
+	}
+	perNetwork, err := report.NetworkMessages(cfg.Topic, version, networks, earlier)
+	if err != nil {
+		return err
+	}
+	if err := publish(ctx, cfg.options(15*time.Second), append(msgs, perNetwork...)); err != nil {
+		return err
+	}
+	if err := writeReported(reportStateDir, vlans); err != nil {
+		_, _ = fmt.Fprintf(warn, "warning: %v (is StateDirectory=fwcheck in fwcheck.service?); the next report cannot remove networks that leave the file\n", err)
+	}
+	return nil
+}
+
+// reportNetworks is the result per source network, with the rows of the output.
+func reportNetworks(p *plan.Plan, results []testrun.Result) []report.Network {
+	networks := make([]report.Network, 0, len(p.Sources))
+	for _, src := range p.Sources {
+		n := report.Network{Name: src.Name, VLAN: src.VLAN, Zone: src.Zone, Status: "ok"}
+		for _, r := range testrun.Rows(results, src.Name) {
+			expect := "block"
+			if r.Allow {
+				expect = "allow"
+			}
+			n.Rows = append(n.Rows, report.Row{
+				To: r.To, IP: ipVersion(r.IP), Expect: expect, Status: r.Status.String(),
+				Ports: r.Ports, Reason: r.Reason, Line: r.Line,
+			})
+			switch r.Status {
+			case testrun.Passed:
+				n.Passed += len(r.Ports)
+			case testrun.Failed:
+				n.Failed += len(r.Ports)
+			case testrun.Skipped:
+				n.Skipped += len(r.Ports)
+			}
+		}
+		switch {
+		case n.Failed > 0:
+			n.Status = "failed"
+		case n.Passed == 0:
+			n.Status = "skipped" // e.g. a network the checker does not join
+		}
+		networks = append(networks, n)
+	}
+	return networks
+}
+
+func ipVersion(ip int) int {
+	if ip == spec.IPv6 {
+		return spec.IPv6
+	}
+	return spec.IPv4
+}
+
+// reportStateDir keeps what the last report sent, so the next one can remove what is gone:
+// the StateDirectory of fwcheck.service. Tests replace it.
+var reportStateDir = "/var/lib/fwcheck"
+
+// reportedFile lists the VLANs whose networks the last report to Home Assistant had an entity for.
+const reportedFile = "mqtt-networks.json"
+
+// readReported returns the VLANs of the last report; none if there was none yet.
+func readReported(dir string) ([]int, error) {
+	root, err := os.OpenRoot(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("open %s: %w", dir, err)
+	}
+	defer func() { _ = root.Close() }()
+	data, err := root.ReadFile(reportedFile)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read the networks of the last report: %w", err)
+	}
+	var vlans []int
+	if err := json.Unmarshal(data, &vlans); err != nil {
+		return nil, fmt.Errorf("read the networks of the last report: %s: %w", filepath.Join(dir, reportedFile), err)
+	}
+	return vlans, nil
+}
+
+// writeReported remembers the VLANs of this report for the next one.
+func writeReported(dir string, vlans []int) error {
+	if err := os.MkdirAll(dir, 0o750); err != nil {
+		return fmt.Errorf("remember the reported networks: %w", err)
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return fmt.Errorf("remember the reported networks: %w", err)
+	}
+	defer func() { _ = root.Close() }()
+	data, err := json.Marshal(vlans)
+	if err != nil {
+		return fmt.Errorf("remember the reported networks: %w", err)
+	}
+	if err := root.WriteFile(reportedFile, append(data, '\n'), 0o600); err != nil {
+		return fmt.Errorf("remember the reported networks: %w", err)
+	}
+	return nil
 }
 
 // options are the connection options of the broker.
