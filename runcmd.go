@@ -36,8 +36,9 @@ var runLockDir = "/run/netns"
 // at a terminal is told right away instead.
 var runLockWait = 15 * time.Minute
 
-// runRun executes every test of the desired state once and prints the results. Failed tests
-// make it fail, so a scheduler can see the outcome in the exit code.
+// runRun executes every test of the desired state and prints the results; without a terminal, allow
+// tests that failed run once more after FWCHECK_RUN_RETRY_DELAY. Failed tests make it fail, so a scheduler can see the
+// outcome in the exit code.
 func runRun(ctx context.Context, args []string, getenv func(string) string, con console) error {
 	cfg, err := loadRunConfig(getenv)
 	if err != nil {
@@ -86,6 +87,13 @@ func runRun(ctx context.Context, args []string, getenv func(string) string, con 
 		return fmt.Errorf("run: %w", err)
 	}
 
+	// a person at a terminal, e.g. while working on the file, gets the result now; the timer waits
+	// out a short outage of the uplink before it reports
+	retryDelay := cfg.RetryDelay
+	if con.ErrTerminal {
+		retryDelay = 0
+	}
+
 	started := time.Now()
 	results, err := testrun.Run(ctx, sys, s, p, testrun.Options{
 		InternetHost: cfg.InternetHost,
@@ -94,6 +102,11 @@ func runRun(ctx context.Context, args []string, getenv func(string) string, con 
 		Parallel:     cfg.Parallel,
 		Timeout:      cfg.Timeout,
 		OnResult:     onResult,
+		RetryDelay:   retryDelay,
+		OnRetry: func(n int, delay time.Duration) {
+			// best effort: the line only tells why the run takes longer
+			_, _ = fmt.Fprintf(con.Err, "%d allow test(s) failed, running them once more in %s (FWCHECK_RUN_RETRY_DELAY)\n", n, delay)
+		},
 	})
 	if progress != nil {
 		progress.Clear()
@@ -139,8 +152,12 @@ func reportMQTT(ctx context.Context, cfg *mqttConfig, p *plan.Plan, results []te
 		NotPresent: testrun.NotPresent(results),
 	}
 	for _, r := range results {
-		if r.Status == testrun.Failed {
-			summary.Failures = append(summary.Failures, fmt.Sprintf("%s → %s %s: %s (line %d)", r.From, r.Target(), r.Port, r.Reason, r.Line))
+		line := fmt.Sprintf("%s → %s %s: %s (line %d)", r.From, r.Target(), r.Port, r.Reason, r.Line)
+		switch {
+		case r.Status == testrun.Failed:
+			summary.Failures = append(summary.Failures, line)
+		case r.Status == testrun.Passed && r.Retried:
+			summary.Recovered = append(summary.Recovered, line)
 		}
 	}
 	msgs, err := report.Messages(cfg.Topic, summary)
@@ -187,6 +204,9 @@ func reportNetworks(p *plan.Plan, results []testrun.Result) []report.Network {
 			switch r.Status {
 			case testrun.Passed:
 				n.Passed += len(r.Ports)
+				if r.Retried {
+					n.Recovered += len(r.Ports)
+				}
 			case testrun.Failed:
 				n.Failed += len(r.Ports)
 			case testrun.Skipped:

@@ -16,6 +16,7 @@ func TestMessages(t *testing.T) {
 	msgs, err := Messages("fwcheck", Summary{
 		Passed: 297, Failed: 2, Skipped: 104, Finished: finished, Duration: 41400 * time.Millisecond, Version: "v1.2.3",
 		NotPresent: []string{"printer"},
+		Recovered:  []string{"Home → internet (IPv6) tcp/443: passed on the retry, at first expected allow, got timeout (line 12)"},
 		Failures:   []string{"IoT → Home tcp/443: expected block, got connected (line 58)", "IoT → Home tcp/22: expected block, got connected (line 58)"},
 	})
 	if err != nil {
@@ -35,6 +36,7 @@ func TestMessages(t *testing.T) {
 		"homeassistant/sensor/fwcheck/skipped/config",
 		"homeassistant/sensor/fwcheck/failures/config",
 		"homeassistant/sensor/fwcheck/last_run/config",
+		"homeassistant/sensor/fwcheck/recovered/config",
 		"fwcheck/state",
 	}
 	if strings.Join(topics, " ") != strings.Join(want, " ") {
@@ -67,8 +69,18 @@ func TestMessages(t *testing.T) {
 		t.Errorf("last run = %v, want a timestamp that never expires", lastRun)
 	}
 
-	wantState := `{"status":"failed","passed":297,"failed":2,"skipped":104,"failures":["IoT → Home tcp/443: expected block, got connected (line 58)","IoT → Home tcp/22: expected block, got connected (line 58)"],"failures_not_listed":0,"failures_text":"2 failed: IoT → Home tcp/443: expected block, got connected (line 58); IoT → Home tcp/22: expected block, got connected (line 58)","not_present":["printer"],"finished":"2026-12-22T12:00:12Z","duration_s":41}`
-	if got := string(msgs[6].Payload); got != wantState {
+	var recovered map[string]any
+	if err := json.Unmarshal(msgs[6].Payload, &recovered); err != nil {
+		t.Fatal(err)
+	}
+	if recovered["value_template"] != "{{ value_json.recovered }}" || recovered["state_class"] != "measurement" ||
+		recovered["json_attributes_template"] != "{{ {'tests': value_json.recovered_tests} | tojson }}" || recovered["expire_after"] != float64(7200) {
+		t.Errorf("recovered = %v, want the count as state and the tests as attribute", recovered)
+	}
+
+	wantState := `{"status":"failed","passed":297,"failed":2,"skipped":104,"failures":["IoT → Home tcp/443: expected block, got connected (line 58)","IoT → Home tcp/22: expected block, got connected (line 58)"],"failures_not_listed":0,"failures_text":"2 failed: IoT → Home tcp/443: expected block, got connected (line 58); IoT → Home tcp/22: expected block, got connected (line 58)","not_present":["printer"],` +
+		`"recovered":1,"recovered_tests":["Home → internet (IPv6) tcp/443: passed on the retry, at first expected allow, got timeout (line 12)"],"finished":"2026-12-22T12:00:12Z","duration_s":41}`
+	if got := string(msgs[7].Payload); got != wantState {
 		t.Errorf("state = %s\nwant    %s", got, wantState)
 	}
 }
@@ -83,7 +95,9 @@ func TestMessagesState(t *testing.T) {
 		s    Summary
 		want string // part of the state
 	}{
-		{"all passed", Summary{Passed: 3}, `"status":"ok","passed":3,"failed":0,"skipped":0,"failures":[],"failures_not_listed":0,"failures_text":"none","not_present":[]`},
+		{"all passed", Summary{Passed: 3}, `"status":"ok","passed":3,"failed":0,"skipped":0,"failures":[],"failures_not_listed":0,"failures_text":"none","not_present":[],"recovered":0,"recovered_tests":[]`},
+		{"many recovered", Summary{Passed: 25, Recovered: many}, `"recovered":25,"recovered_tests":["failure 0",`},
+		{"many recovered, 20 listed", Summary{Passed: 25, Recovered: many}, `"failure 19"],"finished"`},
 		{"many failures", Summary{Failed: 25, Failures: many}, `"failures_not_listed":5`},
 		{"many failures as text", Summary{Failed: 25, Failures: many}, `"failures_text":"25 failed: failure 0; failure 1; `},
 	}
@@ -119,8 +133,8 @@ func TestDiscovery(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(msgs) != 6 || len(full) != 7 {
-		t.Fatalf("discovery %d, messages %d: want the 6 discovery messages, and the state on top", len(msgs), len(full))
+	if len(msgs) != 7 || len(full) != 8 {
+		t.Fatalf("discovery %d, messages %d: want the 7 discovery messages, and the state on top", len(msgs), len(full))
 	}
 	for i, m := range msgs {
 		if m.Topic != full[i].Topic || string(m.Payload) != string(full[i].Payload) || !m.Retain {
@@ -196,7 +210,7 @@ func TestNetworkMessages(t *testing.T) {
 	if device, _ := config["device"].(map[string]any); device["sw_version"] != "v1.2.3" {
 		t.Errorf("device = %v", config["device"])
 	}
-	wantState := `{"network":"Home","vlan":10,"zone":"Internal","status":"ok","passed":2,"failed":0,"skipped":0,` +
+	wantState := `{"network":"Home","vlan":10,"zone":"Internal","status":"ok","passed":2,"failed":0,"skipped":0,"recovered":0,` +
 		`"rows":[{"to":"IoT","ip":6,"expect":"allow","status":"ok","ports":["tcp/22","tcp/443"],"line":5}]}`
 	if got := string(msgs[1].Payload); got != wantState {
 		t.Errorf("state = %s\nwant    %s", got, wantState)

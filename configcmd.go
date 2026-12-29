@@ -38,6 +38,7 @@ var variables = []variable{
 	{name: "FWCHECK_INTERNET_PORTS"},
 	{name: "FWCHECK_RUN_TIMEOUT"},
 	{name: "FWCHECK_RUN_PARALLEL"},
+	{name: "FWCHECK_RUN_RETRY_DELAY"},
 	{name: "FWCHECK_MQTT_URL"},
 	{name: "FWCHECK_MQTT_USERNAME"},
 	{name: "FWCHECK_MQTT_PASSWORD", secret: true},

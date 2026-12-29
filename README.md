@@ -491,6 +491,20 @@ finished, the failures so far and the time; it is gone before the results. Witho
 under the systemd timer, there is only the line `running <n> tests from <m> networks`, so the
 journal is not filled with progress.
 
+**A second try for allow tests.** Without a terminal, e.g. under the systemd timer, an `allow` test
+that failed runs once more after `FWCHECK_RUN_RETRY_DELAY` (10 minutes by default), and only the
+second try counts. A short outage of the uplink would otherwise fail every test to the internet, as
+the provider's nightly reconnect does when it brings a new IPv6 prefix and SLAAC takes some minutes to
+follow; a rule that really drops still fails an hour later. The second try is a pass of its own: it
+joins the networks anew (new SLAAC addresses included), resolves the internet host and asks the
+devices again. The run says `<n> allow test(s) failed, running them once more in 10m0s
+(FWCHECK_RUN_RETRY_DELAY)` on stderr meanwhile. A **`block` test that failed is never retried**: a
+packet that got through where it must not is a leak, whatever happens next. A test that passed only on
+the second try counts as passed, but does not hide: the first line says `… passed (6 on the retry)`,
+its row says `passed on the retry, at first expected allow, got timeout`, and Home Assistant counts it
+in *Recovered tests*. A run at a terminal does not retry: while you work on your file you want the
+result now. `FWCHECK_RUN_RETRY_DELAY=off` turns the retry off.
+
 Only one run at a time uses the namespaces: two would open the same test ports there. A run locks
 `/run/netns` (flock; read access is enough). If another run holds it, a run at a terminal stops at
 once with "another fwcheck run is running, e.g. the one of the timer (systemctl status
@@ -530,6 +544,7 @@ from IoT (VLAN 3, zone IoT)
 | `FWCHECK_INTERNET_PORTS` | `web`         | `web`: test the internet on tcp/80 and tcp/443 only. `all`: on every port, for a host that refuses closed ports |
 | `FWCHECK_RUN_TIMEOUT`   | `3s`           | Timeout per connection attempt                                     |
 | `FWCHECK_RUN_PARALLEL`  | `16`           | Connection attempts at the same time                               |
+| `FWCHECK_RUN_RETRY_DELAY` | `10m`        | Wait before the `allow` tests that failed run once more, up to `30m`; `off` (or `0`) for no retry. Only runs without a terminal retry, see above |
 | `FWCHECK_MQTT_URL`      | –              | MQTT broker for Home Assistant: `mqtt://host` (port 1883) or `mqtts://host` (port 8883, TLS). Unset: nothing is sent |
 | `FWCHECK_MQTT_USERNAME` | –              | User name at the broker                                            |
 | `FWCHECK_MQTT_PASSWORD` | –              | Password at the broker                                             |
@@ -552,11 +567,13 @@ Assistant finds the result by MQTT discovery: a device **fwcheck** with
 | Skipped tests | sensor                   | number                                              |
 | Failures      | sensor                   | `none`, or e.g. `2 failed: IoT → Home tcp/443: …; …`, cut at 255 characters. A state, so the logbook (Activity) and the history show what went wrong |
 | Last run      | sensor, `timestamp`      | when the last run ended                             |
+| Recovered tests | sensor                 | number of tests that failed at first and passed on the retry; them (up to 20) as the attribute `tests`. No alarm, but its history shows an uplink that drops, e.g. every night |
 | *one per network*, named after it | sensor | `ok`, `failed`, or `skipped` when nothing was tested from it (e.g. not joined); the network, VLAN, zone, its counts and its rows as attributes |
 
 The sensor of a network has the rows of the output from that network as the attribute `rows`, one
 object per row: `to`, `ip` (4 or 6), `expect` (`allow` or `block`), `status` (`ok`, `FAIL`, `skip`),
-`ports`, `reason` and `line`. Build a dashboard from them, e.g. a card per network that lists its
+`ports`, `reason` and `line`; `recovered` counts the tests from that network that passed only on the
+retry. Build a dashboard from them, e.g. a card per network that lists its
 failed rows. The entity belongs to the **VLAN**, not the name (`<topic>/network_vlan<VLAN>`): renaming
 a network keeps its entity and history, Home Assistant takes the new name with the next run. A new
 network gets its entity with the next run. A network that leaves `fwcheck.yaml`, or changes its VLAN,

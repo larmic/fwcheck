@@ -141,7 +141,9 @@ file it enters the network namespace FWCHECK_NETNS_PREFIX<VLAN>, set up beforeha
 system, and connects to every target of the plan (see fwcheck plan). Between networks it
 opens a short-lived test port itself; devices, the gateway and the internet are contacted
 directly. A network without namespace is not joined: its tests are skipped, with the reason;
-if no network can be joined, run stops. Results go to the console, progress to stderr (a line
+if no network can be joined, run stops. An allow test that failed runs once more after
+FWCHECK_RUN_RETRY_DELAY, in a pass that joins the networks anew, so a short outage of the uplink
+does not fail it; a block test that failed is never retried. Results go to the console, progress to stderr (a line
 that rewrites itself at a terminal, one start line otherwise); exit code 0 if every test
 passed, 1 otherwise.
 Run it from a scheduler (systemd timer, cron) to test regularly.
@@ -152,6 +154,8 @@ Environment:
   FWCHECK_INTERNET_PORTS "web" tests it on tcp/80 and tcp/443 only (default), "all" on every port
   FWCHECK_RUN_TIMEOUT    timeout per connection attempt (default "3s")
   FWCHECK_RUN_PARALLEL   connection attempts at the same time (default 16)
+  FWCHECK_RUN_RETRY_DELAY wait before the allow tests that failed run once more, up to 30m;
+                         "off" for no retry (default "10m")
   FWCHECK_MQTT_URL       MQTT broker for Home Assistant, see fwcheck config mqtt
   FWCHECK_MQTT_USERNAME  user name at the broker
   FWCHECK_MQTT_PASSWORD  password at the broker

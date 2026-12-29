@@ -33,6 +33,7 @@ type fakeSystem struct {
 	absent    map[string]bool // addresses that do not answer ARP
 	presentEr error           // the error of every presence check
 	asked     []string        // "network addr" of every presence check
+	prefix6   string          // of the checker's IPv6 addresses, default 2001:db8
 }
 
 func (f *fakeSystem) Network(name string, vlan int) (Network, error) {
@@ -46,7 +47,11 @@ func (f *fakeSystem) Network(name string, vlan int) (Network, error) {
 		Gateway: netip.MustParseAddr(fmt.Sprintf("10.0.%d.1", vlan)),
 	}
 	if f.ipv6[vlan] {
-		n.Addrs6 = []netip.Addr{netip.MustParseAddr(fmt.Sprintf("2001:db8:%d::2", vlan))}
+		prefix := f.prefix6
+		if prefix == "" {
+			prefix = "2001:db8"
+		}
+		n.Addrs6 = []netip.Addr{netip.MustParseAddr(fmt.Sprintf("%s:%d::2", prefix, vlan))}
 		n.Gateway6 = netip.MustParseAddr(fmt.Sprintf("fe80::1%%fwc%d", vlan))
 	}
 	return n, nil
@@ -500,5 +505,167 @@ func TestRunIPv6(t *testing.T) {
 	}
 	if got := get("Home", "internet"); got.Status != Passed {
 		t.Errorf("internet = %v %q", got.Status, got.Reason)
+	}
+}
+
+// TestRunRetry: with a retry delay the allow tests that failed run once more, in a second pass that
+// joins the networks anew; a block test that failed is a leak and never runs again.
+func TestRunRetry(t *testing.T) {
+	// the first pass: Home → IoT tcp/443 passes; Home → IoT tcp/30000, Home → nas tcp/445 and IoT →
+	// gateway udp/53 fail as allow; IoT → Home tcp/443 fails as block (it connects: a leak)
+	first := func() *fakeSystem {
+		return &fakeSystem{outcomes: map[string]Outcome{"10.0.30.2 tcp/443": Connected, "10.0.10.2 tcp/443": Connected}}
+	}
+	type want struct {
+		from, to, port string
+		status         Status
+		retried        bool
+		reason         string // exact
+	}
+	tests := []struct {
+		name    string
+		delay   time.Duration
+		cancel  bool              // the run is stopped while it waits
+		between func(*fakeSystem) // what changes before the retry
+		retries int               // tests announced to OnRetry
+		want    []want
+	}{
+		{
+			name: "no retry without a delay", retries: 0,
+			want: []want{
+				{"Home", "IoT", "tcp/30000", Failed, false, "expected allow, got timeout"},
+				{"IoT", "gateway", "udp/53", Failed, false, "expected allow, got timeout"},
+			},
+		},
+		{
+			name: "allow tests run once more, block tests never", delay: time.Millisecond, retries: 3,
+			between: func(f *fakeSystem) {
+				f.outcomes["10.0.30.2 tcp/30000"] = Connected
+				f.outcomes["10.0.10.20 tcp/445"] = Refused // nas answers a closed port: reached
+				f.outcomes["10.0.10.2 tcp/443"] = Refused  // the leak is closed again, too late
+			},
+			want: []want{
+				{"Home", "IoT", "tcp/443", Passed, false, ""},
+				{"Home", "IoT", "tcp/30000", Passed, true, "passed on the retry, at first expected allow, got timeout"},
+				{"Home", "nas", "tcp/445", Passed, true, "passed on the retry, at first expected allow, got timeout"},
+				{"IoT", "gateway", "udp/53", Failed, true, "expected allow, got timeout, also on the retry"},
+				{"IoT", "Home", "tcp/443", Failed, false, "expected block, got connected"},
+			},
+		},
+		{
+			name: "a device that went off is skipped", delay: time.Millisecond, retries: 3,
+			between: func(f *fakeSystem) { f.absent = map[string]bool{"10.0.10.20": true} },
+			want: []want{
+				{"Home", "nas", "tcp/445", Skipped, true, "nas does not answer in Home (ARP): off or asleep"},
+			},
+		},
+		{
+			name: "the retry cannot join any network", delay: time.Millisecond, retries: 3,
+			between: func(f *fakeSystem) { f.missing = map[int]bool{10: true, 30: true} },
+			want: []want{
+				{"Home", "IoT", "tcp/30000", Failed, true, "expected allow, got timeout, and the retry could not run: cannot join any network, is fwcheck-netns.service running?"},
+			},
+		},
+		{
+			name: "stopped while waiting: the first pass stands", delay: time.Hour, cancel: true, retries: 3,
+			want: []want{
+				{"Home", "IoT", "tcp/30000", Failed, false, "expected allow, got timeout"},
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			sys := first()
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			announced := 0
+			var progress int
+			s := desired()
+			results, err := Run(ctx, sys, s, plan.Build(s), Options{
+				RandomPort: 30000, Timeout: time.Second, RetryDelay: tt.delay,
+				OnResult: func(Result) { sys.mu.Lock(); progress++; sys.mu.Unlock() },
+				OnRetry: func(n int, delay time.Duration) {
+					announced = n
+					if delay != tt.delay {
+						t.Errorf("OnRetry delay = %v, want %v", delay, tt.delay)
+					}
+					if tt.between != nil {
+						tt.between(sys)
+					}
+					if tt.cancel {
+						cancel()
+					}
+				},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if announced != tt.retries {
+				t.Errorf("OnRetry announced %d tests, want %d", announced, tt.retries)
+			}
+			if progress != len(results) {
+				t.Errorf("OnResult called %d times, want once per test of the plan (%d)", progress, len(results))
+			}
+			for _, w := range tt.want {
+				got := find(t, results, w.from, w.to, w.port)
+				if got.Status != w.status || got.Retried != w.retried || got.Reason != w.reason {
+					t.Errorf("%s → %s %s = %v retried %v %q, want %v retried %v %q",
+						w.from, w.to, w.port, got.Status, got.Retried, got.Reason, w.status, w.retried, w.reason)
+				}
+			}
+			if n := Recovered(results); tt.name == "allow tests run once more, block tests never" && n != 2 {
+				t.Errorf("Recovered = %d, want 2", n)
+			}
+			// a block test that failed is probed once, however the run goes on
+			leak := 0
+			for _, p := range sys.probes {
+				if p == "IoT → 10.0.10.2 tcp/443" {
+					leak++
+				}
+			}
+			if leak != 1 {
+				t.Errorf("IoT → Home tcp/443 probed %d times, want once", leak)
+			}
+		})
+	}
+}
+
+// TestRunRetryNewPrefix: the provider's nightly reconnect brings a new IPv6 prefix; the retry joins
+// the networks anew, so it tests from and to the new addresses instead of the old ones.
+func TestRunRetryNewPrefix(t *testing.T) {
+	s := &spec.Spec{
+		Ports:    []string{"tcp/443"},
+		Networks: []spec.Network{{Name: "Home", VLAN: 10, Zone: "Internal", IPv6: true}, {Name: "IoT", VLAN: 30, Zone: "IoT", IPv6: true}},
+		Expect:   []spec.Expectation{{From: []string{"Home"}, To: []string{"IoT"}, Allow: true, Line: 1}},
+	}
+	sys := &fakeSystem{
+		ipv6:     map[int]bool{10: true, 30: true},
+		outcomes: map[string]Outcome{"10.0.30.2 tcp/443": Connected, "2001:db8:30::2 tcp/443": TimedOut},
+	}
+	p := plan.Build(s)
+	results, err := Run(context.Background(), sys, s, p, Options{
+		Timeout: time.Second, RetryDelay: time.Millisecond,
+		OnRetry: func(int, time.Duration) {
+			sys.prefix6 = "2001:db9"
+			sys.outcomes["2001:db9:30::2 tcp/443"] = Connected
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if err := Write(&out, p, results); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"2 tests (1 over IPv6): 2 passed (1 on the retry), 0 failed, 0 skipped\n",
+		"  ok    → IoT (IPv6)  allow  tcp/443: passed on the retry, at first expected allow, got timeout (line 1)\n",
+	} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("missing %q in\n%s", want, out.String())
+		}
+	}
+	if !slices.Contains(sys.probes, "Home → 2001:db9:30::2 tcp/443") {
+		t.Errorf("probes = %v, want the retry to the new address", sys.probes)
 	}
 }

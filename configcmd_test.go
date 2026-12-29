@@ -154,21 +154,21 @@ func TestRunReportsToMQTT(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "1 test(s) failed") {
 		t.Fatalf("err = %v, want the failed test", err)
 	}
-	if len(*sent) != 11 {
-		t.Fatalf("sent %d messages, want the discovery of 6 entities and the state, and discovery and state per network", len(*sent))
+	if len(*sent) != 12 {
+		t.Fatalf("sent %d messages, want the discovery of 7 entities and the state, and discovery and state per network", len(*sent))
 	}
-	state := string((*sent)[6].Payload)
-	if (*sent)[6].Topic != "fwcheck/state" || !strings.Contains(state, `"status":"failed"`) ||
+	state := string((*sent)[7].Payload)
+	if (*sent)[7].Topic != "fwcheck/state" || !strings.Contains(state, `"status":"failed"`) ||
 		!strings.Contains(state, `"failures":["Home → IoT tcp/443: expected block, got connected (line 7)"]`) {
 		t.Errorf("state %s", state)
 	}
-	home := (*sent)[8]
-	if (*sent)[7].Topic != "homeassistant/sensor/fwcheck/network_vlan10/config" || home.Topic != "fwcheck/network_vlan10" ||
-		string(home.Payload) != `{"network":"Home","vlan":10,"zone":"Internal","status":"failed","passed":0,"failed":1,"skipped":0,`+
+	home := (*sent)[9]
+	if (*sent)[8].Topic != "homeassistant/sensor/fwcheck/network_vlan10/config" || home.Topic != "fwcheck/network_vlan10" ||
+		string(home.Payload) != `{"network":"Home","vlan":10,"zone":"Internal","status":"failed","passed":0,"failed":1,"skipped":0,"recovered":0,`+
 			`"rows":[{"to":"IoT","ip":4,"expect":"block","status":"FAIL","ports":["tcp/443"],"reason":"expected block, got connected","line":7}]}` {
 		t.Errorf("Home: %s %s", home.Topic, home.Payload)
 	}
-	if iot := (*sent)[10]; iot.Topic != "fwcheck/network_vlan30" || !strings.Contains(string(iot.Payload), `"status":"skipped","passed":0,"failed":0,"skipped":0,"rows":[]`) {
+	if iot := (*sent)[11]; iot.Topic != "fwcheck/network_vlan30" || !strings.Contains(string(iot.Payload), `"status":"skipped","passed":0,"failed":0,"skipped":0,"recovered":0,"rows":[]`) {
 		t.Errorf("IoT: %s %s", iot.Topic, iot.Payload)
 	}
 	if vlans, err := readReported(stateDir); err != nil || !slices.Equal(vlans, []int{10, 30}) {
@@ -294,7 +294,7 @@ func TestConfigMQTT(t *testing.T) {
 	if err != nil {
 		t.Fatalf("%v\n%s", err, stderr)
 	}
-	if len(*sent) != 6 || !strings.HasSuffix((*sent)[0].Topic, "/config") || !strings.HasSuffix((*sent)[5].Topic, "/config") ||
+	if len(*sent) != 7 || !strings.HasSuffix((*sent)[0].Topic, "/config") || !strings.HasSuffix((*sent)[6].Topic, "/config") ||
 		!strings.Contains(stderr, "Testing the connection to ha:1883 … ok") || !strings.Contains(stderr, "shows the device fwcheck") {
 		t.Errorf("want the discovery messages and no state: %v\n%s", *sent, stderr)
 	}

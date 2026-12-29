@@ -16,9 +16,11 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/larmic/fwcheck/internal/mqtt"
 	"github.com/larmic/fwcheck/internal/netns"
 	testrun "github.com/larmic/fwcheck/internal/run"
 )
@@ -702,6 +704,145 @@ func TestLoadRunConfig(t *testing.T) {
 	}
 	if _, err := loadRunConfig(env(map[string]string{"FWCHECK_RUN_PARALLEL": "1000"})); err == nil {
 		t.Error("want error for too many parallel attempts")
+	}
+}
+
+func TestLoadRunConfigRetryDelay(t *testing.T) {
+	tests := []struct {
+		raw     string
+		want    time.Duration
+		wantErr bool
+	}{
+		{raw: "", want: 10 * time.Minute},
+		{raw: "off", want: 0},
+		{raw: "0", want: 0},
+		{raw: "0s", want: 0},
+		{raw: "5m", want: 5 * time.Minute},
+		{raw: "30m", want: 30 * time.Minute},
+		{raw: "31m", wantErr: true}, // would collide with the next run of the hourly timer
+		{raw: "-1m", wantErr: true},
+		{raw: "soon", wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.raw, func(t *testing.T) {
+			cfg, err := loadRunConfig(env(map[string]string{"FWCHECK_RUN_RETRY_DELAY": tt.raw}))
+			if tt.wantErr {
+				if err == nil || !strings.Contains(err.Error(), "FWCHECK_RUN_RETRY_DELAY") {
+					t.Errorf("err = %v, want one about FWCHECK_RUN_RETRY_DELAY", err)
+				}
+				return
+			}
+			if err != nil || cfg.RetryDelay != tt.want {
+				t.Errorf("RetryDelay = %v, err = %v; want %v", cfg.RetryDelay, err, tt.want)
+			}
+		})
+	}
+}
+
+// flakyNetworks drops Home → IoT on the first attempt and lets it through from then on, like an
+// uplink that is back after a short outage; IoT → Home always gets through.
+type flakyNetworks struct {
+	fakeNetworks
+	mu       sync.Mutex
+	attempts int
+}
+
+func (f *flakyNetworks) Probe(_ context.Context, from testrun.Network, _ testrun.Port, _ netip.Addr) testrun.Outcome {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if from.Name == "IoT" {
+		return testrun.Connected
+	}
+	f.attempts++
+	if f.attempts == 1 {
+		return testrun.TimedOut
+	}
+	return testrun.Connected
+}
+
+// TestRunCommandRetry: an allow test that fails at first runs once more after FWCHECK_RUN_RETRY_DELAY
+// and passes; the run says so on stderr, in the output and to Home Assistant, and exits 0. A block
+// test that fails is not retried and still fails the run.
+func TestRunCommandRetry(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "fwcheck.yaml")
+	networks := "version: 1\nports: [tcp/443]\nnetworks:\n  Home: { vlan: 10, zone: Internal }\n  IoT:  { vlan: 30, zone: IoT }\nexpect:\n" +
+		"  - { from: Home, to: IoT, allow: true }\n"
+	originalSystem, originalDir := newSystem, reportStateDir
+	t.Cleanup(func() { newSystem, reportStateDir = originalSystem, originalDir })
+	reportStateDir = t.TempDir()
+	vars := map[string]string{"FWCHECK_RUN_RETRY_DELAY": "1ms", "FWCHECK_MQTT_URL": "mqtt://ha", "FWCHECK_MQTT_USERNAME": "fwcheck", "FWCHECK_MQTT_REPORT": "on"}
+
+	tests := []struct {
+		name       string
+		expect     string
+		terminal   bool
+		wantErr    string
+		wantStdout []string
+	}{
+		{
+			name: "allow passes on the retry",
+			wantStdout: []string{
+				"1 tests: 1 passed (1 on the retry), 0 failed, 0 skipped",
+				"ok    → IoT  allow  tcp/443: passed on the retry, at first expected allow, got timeout (line 7)",
+			},
+		},
+		{
+			name:    "block fails without retry",
+			expect:  "  - { from: IoT, to: Home, allow: false }\n",
+			wantErr: "run: 1 test(s) failed",
+			wantStdout: []string{
+				"FAIL  → Home  block  tcp/443: expected block, got connected (line 8)",
+			},
+		},
+		{
+			name: "no retry at a terminal", terminal: true, wantErr: "run: 1 test(s) failed",
+			wantStdout: []string{"FAIL  → IoT  allow  tcp/443: expected allow, got timeout (line 7)"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if err := os.WriteFile(file, []byte(networks+tt.expect), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			sys := &flakyNetworks{}
+			newSystem = func(string) (testrun.System, error) { return sys, nil }
+			sent := fakePublish(t, nil)
+			var stdout, stderr bytes.Buffer
+			err := run(context.Background(), []string{"run", file}, env(vars),
+				console{In: strings.NewReader(""), ErrTerminal: tt.terminal, Out: &stdout, Err: &stderr}, time.Now)
+			if tt.wantErr == "" && err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if tt.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tt.wantErr)) {
+				t.Fatalf("err = %v, want %q", err, tt.wantErr)
+			}
+			for _, w := range tt.wantStdout {
+				if !strings.Contains(stdout.String(), w) {
+					t.Errorf("stdout does not contain %q:\n%s", w, stdout.String())
+				}
+			}
+			if tt.terminal {
+				if sys.attempts != 1 || strings.Contains(stderr.String(), "once more") {
+					t.Errorf("tried %d times, stderr %q; want no retry at a terminal", sys.attempts, stderr.String())
+				}
+				return
+			}
+			if !strings.Contains(stderr.String(), "1 allow test(s) failed, running them once more in 1ms (FWCHECK_RUN_RETRY_DELAY)\n") {
+				t.Errorf("stderr = %q, want the retry announced", stderr.String())
+			}
+			if sys.attempts != 2 {
+				t.Errorf("Home → IoT tried %d times, want twice", sys.attempts)
+			}
+			i := slices.IndexFunc(*sent, func(m mqtt.Message) bool { return m.Topic == "fwcheck/state" })
+			if i < 0 || !strings.Contains(string((*sent)[i].Payload),
+				`"recovered":1,"recovered_tests":["Home → IoT tcp/443: passed on the retry, at first expected allow, got timeout (line 7)"]`) {
+				t.Errorf("state to Home Assistant: %v", *sent)
+			}
+			home := slices.IndexFunc(*sent, func(m mqtt.Message) bool { return m.Topic == "fwcheck/network_vlan10" })
+			if home < 0 || !strings.Contains(string((*sent)[home].Payload), `"status":"ok","passed":1,"failed":0,"skipped":0,"recovered":1,`) {
+				t.Errorf("Home to Home Assistant: %v", *sent)
+			}
+		})
 	}
 }
 

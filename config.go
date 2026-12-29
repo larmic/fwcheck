@@ -158,8 +158,9 @@ type runConfig struct {
 	InternetAll  bool
 	Timeout      time.Duration
 	Parallel     int
-	MQTT         *mqttConfig // nil: no broker configured
-	Report       bool        // FWCHECK_MQTT_REPORT=on: report this run to the broker
+	RetryDelay   time.Duration // 0: no retry
+	MQTT         *mqttConfig   // nil: no broker configured
+	Report       bool          // FWCHECK_MQTT_REPORT=on: report this run to the broker
 }
 
 // mqttConfig is where run reports its result.
@@ -178,6 +179,7 @@ type mqttConfig struct {
 //	FWCHECK_INTERNET_PORTS ports of the tests to the internet: "web" for tcp/80 and tcp/443 only, "all" for every port (default "web")
 //	FWCHECK_RUN_TIMEOUT    timeout per connection attempt (default "3s")
 //	FWCHECK_RUN_PARALLEL   connection attempts at the same time (default 16)
+//	FWCHECK_RUN_RETRY_DELAY wait before the allow tests that failed run once more, up to 30m; "0" or "off" for no retry (default "10m")
 //	FWCHECK_MQTT_URL       MQTT broker for Home Assistant, mqtt://host[:1883] or mqtts://host[:8883]; unset reports nothing
 //	FWCHECK_MQTT_REPORT    "on" reports the run to the broker; the systemd unit sets it, so a run by hand does not report
 //	FWCHECK_MQTT_USERNAME  user name at the broker
@@ -191,6 +193,7 @@ func loadRunConfig(getenv func(string) string) (runConfig, error) {
 		InternetHost: internetHost(getenv("FWCHECK_INTERNET_HOST")),
 		Timeout:      3 * time.Second,
 		Parallel:     16,
+		RetryDelay:   defaultRetryDelay,
 	}
 	var errs []error
 	if raw := getenv("FWCHECK_RUN_TIMEOUT"); raw != "" {
@@ -207,6 +210,18 @@ func loadRunConfig(getenv func(string) string) (runConfig, error) {
 			errs = append(errs, fmt.Errorf("FWCHECK_RUN_PARALLEL %q is not a number between 1 and 256", raw))
 		} else {
 			cfg.Parallel = n
+		}
+	}
+	switch raw := getenv("FWCHECK_RUN_RETRY_DELAY"); raw {
+	case "":
+	case "off", "0":
+		cfg.RetryDelay = 0
+	default:
+		d, err := time.ParseDuration(raw)
+		if err != nil || d < 0 || d > maxRetryDelay {
+			errs = append(errs, fmt.Errorf("FWCHECK_RUN_RETRY_DELAY %q is not a duration up to %s, or off", raw, maxRetryDelay))
+		} else {
+			cfg.RetryDelay = d
 		}
 	}
 	switch raw := getenv("FWCHECK_INTERNET_PORTS"); raw {
@@ -236,6 +251,14 @@ func loadRunConfig(getenv func(string) string) (runConfig, error) {
 	}
 	return cfg, errors.Join(errs...)
 }
+
+// defaultRetryDelay is long enough for the provider's nightly reconnect: IPv6 came back more than five
+// minutes after it on the checker that showed it.
+const defaultRetryDelay = 10 * time.Minute
+
+// maxRetryDelay keeps a run with retry well inside the hourly timer of the guide, which waits 15
+// minutes for a run still going (runLockWait) before it gives up.
+const maxRetryDelay = 30 * time.Minute
 
 // internetHost is the host for tests to the internet; "off" is the same as unset.
 func internetHost(raw string) string {

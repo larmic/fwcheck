@@ -19,7 +19,9 @@ type Network struct {
 	Passed  int    `json:"passed"`
 	Failed  int    `json:"failed"`
 	Skipped int    `json:"skipped"`
-	Rows    []Row  `json:"rows"`
+	// Recovered are the passed tests that failed at first and passed on the retry
+	Recovered int   `json:"recovered"`
+	Rows      []Row `json:"rows"`
 }
 
 // Row is one row of the output: a target, the IP version, the expectation, the result and the ports.

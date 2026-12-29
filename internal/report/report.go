@@ -33,6 +33,7 @@ type Summary struct {
 	Passed, Failed, Skipped int
 	Failures                []string // one line per failed test, e.g. "IoT → Home tcp/443: expected block, got connected (line 58)"
 	NotPresent              []string // devices that did not answer in their network, their tests skipped
+	Recovered               []string // one line per test that failed at first and passed on the retry
 	Finished                time.Time
 	Duration                time.Duration
 	Version                 string // of fwcheck
@@ -48,8 +49,11 @@ type state struct {
 	More      int      `json:"failures_not_listed"`
 	Text      string   `json:"failures_text"` // the state of the entity Failures: "none" or "2 failed: …"
 	Absent    []string `json:"not_present"`   // devices off or asleep: their tests were skipped
-	Finished  string   `json:"finished"`
-	DurationS int      `json:"duration_s"`
+	Recovered int      `json:"recovered"`     // tests that passed only on the retry, counted in passed
+	// the first maxFailures of them: a short outage of the uplink, not the firewall
+	RecoveredTests []string `json:"recovered_tests"`
+	Finished       string   `json:"finished"`
+	DurationS      int      `json:"duration_s"`
 }
 
 // entity is one entity of the device, as Home Assistant's MQTT discovery describes it.
@@ -81,6 +85,13 @@ func Messages(topic string, s Summary) ([]mqtt.Message, error) {
 	st.Absent = s.NotPresent
 	if st.Absent == nil {
 		st.Absent = []string{}
+	}
+	st.Recovered, st.RecoveredTests = len(s.Recovered), s.Recovered
+	if st.RecoveredTests == nil {
+		st.RecoveredTests = []string{}
+	}
+	if len(st.RecoveredTests) > maxFailures {
+		st.RecoveredTests = st.RecoveredTests[:maxFailures]
 	}
 	if len(st.Failures) > maxFailures {
 		st.More = len(st.Failures) - maxFailures
@@ -156,6 +167,13 @@ func Discovery(topic, version string) ([]mqtt.Message, error) {
 		// no expiry: when the checker stops, this still tells since when
 		{"sensor", "last_run", map[string]any{
 			"name": "Last run", "device_class": "timestamp", "value_template": "{{ value_json.finished }}",
+		}},
+		// no alarm: these passed, but a history of them shows an uplink that drops, e.g. every night
+		{"sensor", "recovered", map[string]any{
+			"name": "Recovered tests", "icon": "mdi:shield-refresh", "state_class": "measurement",
+			"value_template": "{{ value_json.recovered }}", "expire_after": expire,
+			"json_attributes_topic":    stateTopic,
+			"json_attributes_template": "{{ {'tests': value_json.recovered_tests} | tojson }}",
 		}},
 	}
 

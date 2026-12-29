@@ -86,6 +86,13 @@ export const ENV_VARS: EnvVar[] = [
     description: 'Connection attempts at the same time, 1 to 256. Lower it if an IPS reacts to the checker.',
   },
   {
+    name: 'FWCHECK_RUN_RETRY_DELAY',
+    command: 'run',
+    default: '10m',
+    description:
+      'Wait before the allow tests that failed run once more, up to 30m; off for no retry. Only the timer retries, a run at a terminal does not. A failed block test is never retried: that is a leak.',
+  },
+  {
     name: 'FWCHECK_MQTT_URL',
     command: 'run',
     description:

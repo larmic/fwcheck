@@ -26,6 +26,17 @@ func Counts(results []Result) (passed, failed, skipped int) {
 	return passed, failed, skipped
 }
 
+// Recovered counts the tests that failed at first and passed on the retry.
+func Recovered(results []Result) int {
+	n := 0
+	for _, r := range results {
+		if r.Retried && r.Status == Passed {
+			n++
+		}
+	}
+	return n
+}
+
 // NotPresent lists the devices whose tests were skipped because they did not answer in their own
 // network (off or asleep), sorted.
 func NotPresent(results []Result) []string {
@@ -50,7 +61,11 @@ func Write(w io.Writer, p *plan.Plan, results []Result) error {
 	for i, r := range results {
 		tests[i] = r.Test
 	}
-	pr("%d tests%s: %d passed, %d failed, %d skipped\n", len(results), plan.OverIPv6(tests), passed, failed, skipped)
+	onRetry := ""
+	if n := Recovered(results); n > 0 {
+		onRetry = fmt.Sprintf(" (%d on the retry)", n)
+	}
+	pr("%d tests%s: %d passed%s, %d failed, %d skipped\n", len(results), plan.OverIPv6(tests), passed, onRetry, failed, skipped)
 	if absent := NotPresent(results); len(absent) > 0 {
 		pr("not present, their tests skipped: %s\n", strings.Join(absent, ", "))
 	}

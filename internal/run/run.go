@@ -1,5 +1,6 @@
-// Package run executes the tests of a plan once: it connects from every network the checker
-// joins to every target and compares what happened with what the desired state expects.
+// Package run executes the tests of a plan: it connects from every network the checker joins to
+// every target and compares what happened with what the desired state expects. An allow test that
+// failed can be run once more after a delay (Options.RetryDelay); a block test that failed never is.
 //
 // The network access itself is behind System, so the logic here runs and is tested without
 // root and without a real network; the Linux implementation enters one network namespace per
@@ -80,7 +81,12 @@ type Options struct {
 	RandomPort   int           // the port used for tcp/random and udp/random
 	Parallel     int           // tests running at the same time
 	Timeout      time.Duration // per connection attempt
-	OnResult     func(Result)  // called after every test, from several goroutines; nil for none
+	OnResult     func(Result)  // called after every test of the first pass, from several goroutines; nil for none
+	// RetryDelay is how long to wait before the allow tests that failed run once more; 0 for no
+	// retry. See Run.
+	RetryDelay time.Duration
+	// OnRetry is called before that wait with the number of tests to retry; nil for none.
+	OnRetry func(n int, delay time.Duration)
 }
 
 // Status of a test after the run.
@@ -102,14 +108,78 @@ type Result struct {
 	Reason  string // why a test failed or was skipped
 	// NotPresent marks a test skipped because its target device did not answer in its own network
 	NotPresent bool
+	// Retried marks an allow test that failed at first and ran once more after Options.RetryDelay;
+	// Status, Outcome and NotPresent are those of the retry
+	Retried bool
 }
 
-// Run executes every test of p once and returns the results in the order of the plan.
+// Run executes every test of p and returns the results in the order of the plan.
 //
 // A network the checker cannot join (no namespace, e.g. one fwcheck netns left out) does not stop
 // the run: every test from it and to it is skipped, with the reason. Only when no network can be
 // joined at all, Run fails before sending anything: then the setup is broken.
+//
+// With opts.RetryDelay, the allow tests that failed run once more after that delay, in a second pass
+// that joins the networks, resolves the internet host and asks the devices anew: a short outage of
+// the uplink, or a new IPv6 prefix after the provider's nightly reconnect, does not fail them, while a
+// rule that really drops stays failed. A block test that failed is never retried: a packet that got
+// through where it must not is a leak, whatever happens next. What the retry says is the result; a
+// test that passed only on the retry is marked Retried and says so in its reason.
 func Run(ctx context.Context, sys System, s *spec.Spec, p *plan.Plan, opts Options) ([]Result, error) {
+	results, err := runOnce(ctx, sys, s, p.Tests, opts)
+	if err != nil || opts.RetryDelay <= 0 {
+		return results, err
+	}
+	var again []int
+	for i, r := range results {
+		if r.Status == Failed && r.Allow {
+			again = append(again, i)
+		}
+	}
+	if len(again) == 0 {
+		return results, nil
+	}
+	if opts.OnRetry != nil {
+		opts.OnRetry(len(again), opts.RetryDelay)
+	}
+	wait := time.NewTimer(opts.RetryDelay)
+	defer wait.Stop()
+	select {
+	case <-ctx.Done():
+		return results, nil // stopped while waiting: the first pass stands
+	case <-wait.C:
+	}
+
+	tests := make([]plan.Test, len(again))
+	for j, i := range again {
+		tests[j] = results[i].Test
+	}
+	retryOpts := opts
+	retryOpts.OnResult = nil // the progress counts the tests of the plan once
+	second, err := runOnce(ctx, sys, s, tests, retryOpts)
+	for j, i := range again {
+		first := results[i].Reason
+		if err != nil {
+			why, _, _ := strings.Cut(err.Error(), "\n")
+			results[i].Retried = true
+			results[i].Reason = first + ", and the retry could not run: " + why
+			continue
+		}
+		results[i] = second[j]
+		results[i].Retried = true
+		switch results[i].Status {
+		case Passed:
+			results[i].Reason = "passed on the retry, at first " + first
+		case Failed:
+			results[i].Reason += ", also on the retry"
+		case Skipped: // e.g. the device went off in between: the reason of the retry says why
+		}
+	}
+	return results, nil
+}
+
+// runOnce executes tests once and returns their results in the same order.
+func runOnce(ctx context.Context, sys System, s *spec.Spec, tests []plan.Test, opts Options) ([]Result, error) {
 	networks := make(map[string]Network, len(s.Networks))
 	notJoined := make(map[string]string)
 	var missing []string
@@ -133,11 +203,11 @@ func Run(ctx context.Context, sys System, s *spec.Spec, p *plan.Plan, opts Optio
 	for _, d := range s.Devices {
 		r.devices[d.Name] = d
 	}
-	r.resolveInternet(ctx, p.Tests)
-	r.checkPresence(ctx, p.Tests)
+	r.resolveInternet(ctx, tests)
+	r.checkPresence(ctx, tests)
 
-	results := make([]Result, len(p.Tests))
-	for i, t := range p.Tests {
+	results := make([]Result, len(tests))
+	for i, t := range tests {
 		results[i] = Result{Test: t, Port: r.port(t.Port)}
 	}
 	closers, err := r.listen(results)
